@@ -119,3 +119,62 @@ Rules:
 - do not check whether the theme is dark (`is_dark`) to choose a color: use a mix, which works in both;
 - if a shade is missing, add a mix to `tokens.py` and, if it is used by more than one component, a
   function to `colors.py`.
+
+## The stylesheet
+
+`build_stylesheet(palette, theme)` returns one stylesheet for the whole application, set by
+`apply_theme`. It is made of parts, one function each: `_buttons`, `_fields`, `_drop_surface`,
+`_group_boxes`, `_feedback` (progress bars), `_scroll_bars`, `_sections` (the collapsible sections of
+the side panels) and `_right_panel`.
+
+It styles two kinds of widgets:
+
+- the **standard Qt controls**, by class: push buttons, drop-down lists, text fields, group boxes,
+  progress bars, scroll bars. Only the exact classes are styled (`.QPushButton`, not `QPushButton`),
+  so a subclass that paints itself is not touched;
+- the **components with their own look**, by object name: `QFrame#accordion_header_frame`,
+  `QPushButton#play_stage_button`, ... The object names are constants in `constants/names/`.
+
+Since a stylesheet is rebuilt and set again at every theme switch, a widget styled here follows the
+theme without any code in the widget.
+
+## Styling a new component
+
+Follow these steps, in this order:
+
+1. **Use a standard control** (`QPushButton`, `QComboBox`, `QLineEdit`, `QGroupBox`, ...) when one does
+   the job: it already has the look of the playback bar, nothing to do.
+2. **Give the component an object name** from `constants/names/` and **write its rules in
+   `stylesheet.py`**, in an existing part or in a new `_part(palette)` added to `build_stylesheet`. Use
+   the tokens for the sizes and the palette or `colors.py` for the colors. Do not call `setStyleSheet`
+   on the widget.
+3. **For a look that changes with a state** (status, open or closed, drag over, ...), set the state as
+   a property with `set_style_property(widget, "status", "running")` and read it in the rule as
+   `[status="running"]`. `set_style_property` also restyles the widget, which Qt does not do by itself
+   when a property changes.
+4. **Use `apply_theme(colors)` only for what the stylesheet cannot reach**: the pyqtgraph plots of the
+   histograms, for example. The panels call it on their sections when `theme_changed` is emitted.
+5. **Paint by hand only for a new kind of control** (as the playback bar does with `IconButton`,
+   `LabeledButton`, `NumberStepper`, `FrameSlider`). In `paintEvent`, take the colors from
+   `plain_button_colors` / `primary_button_colors` / `focus_pen` with `self.palette()`, and the sizes
+   from the tokens: the palette changes with the theme, so the widget follows it.
+
+Example, the header of a section that changes color with the status of its step:
+
+```python
+# view: the state is a property
+set_style_property(self.header_frame, "status", self._status.value)
+
+# stylesheet.py: the rule reads it
+QFrame#accordion_header_frame[status="running"] {
+    background-color: <running_bg of STATUS_THEME_COLORS[theme]>;
+}
+```
+
+## Tests
+
+- To test the look of a widget, check the **painted color** with `painted_color(widget, x, y)` of
+  `tests/apkit4d/gui/helper.py`, not the text of a stylesheet: the widget must be shown
+  (`window.show()` or `qtbot.addWidget` and `widget.show()`).
+- To test a rule of the stylesheet, build it with `build_stylesheet(build_palette(colors), theme)`,
+  for both themes (the `THEMES` parametrization of `test_stylesheet.py`).
