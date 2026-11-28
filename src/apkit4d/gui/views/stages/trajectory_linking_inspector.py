@@ -162,12 +162,12 @@ class TrajectoryLinkingInspector(QWidget):
         self._greedy_min_len.valueChanged.connect(self.greedy_min_len_changed.emit)
         form.addRow(texts.INSPECTOR_LABEL_MIN_LEN, self._greedy_min_len)
 
-        self._use_auto_radius = QCheckBox(texts.INSPECTOR_LABEL_AUTO_RADIUS)
+        self._use_auto_radius = QCheckBox()
         self._use_auto_radius.setObjectName(names.TRACKING_INSPECTOR_AUTO_RADIUS)
         self._use_auto_radius.setChecked(False)
         self._use_auto_radius.setToolTip(texts.INSPECTOR_TOOLTIP_AUTO_RADIUS)
         self._use_auto_radius.toggled.connect(self._on_auto_radius_toggled)
-        form.addRow(self._use_auto_radius)
+        form.addRow(texts.INSPECTOR_LABEL_AUTO_RADIUS, self._use_auto_radius)
 
         self._max_dist = QDoubleSpinBox()
         self._max_dist.setObjectName(names.TRACKING_INSPECTOR_MAX_DIST)

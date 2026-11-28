@@ -35,7 +35,7 @@ def compute_xy_side_um(metadata: dict[str, Any] | None) -> float | None:
     """Extract the largest XY side length (µm) of the analyzed volume from pipeline metadata.
 
     Checks `metadata["roi"]` (physical micrometer bounds) first, then falls back to
-    `metadata["info"]` (`n_x`, `n_y`, `px_x`, `px_y`) with optional `preproc` pixel bounds.
+    `metadata["info"]` (`n_x`, `n_y`, `px_size_x`, `px_size_y`).
     Returns None if the spatial extent cannot be determined.
     """
     if not isinstance(metadata, dict):
@@ -49,20 +49,20 @@ def compute_xy_side_um(metadata: dict[str, Any] | None) -> float | None:
             side = max(dx, dy)
             if side > 0.0:
                 return float(side)
-        except (KeyError, TypeError, ValueError):
+        except KeyError, TypeError, ValueError:
             pass
 
     info = metadata.get("info")
     if not isinstance(info, dict):
         return None
 
-    pp = metadata.get("preproc") if isinstance(metadata.get("preproc"), dict) else {}
     try:
-        nx = float(pp.get("x1", info["n_x"] - 1)) - float(pp.get("x0", 0)) + 1.0
-        ny = float(pp.get("y1", info["n_y"] - 1)) - float(pp.get("y0", 0)) + 1.0
-        side = max(nx * float(info["px_x"]), ny * float(info["px_y"]))
+        side = max(
+            float(info["n_x"]) * float(info["px_size_x"]),
+            float(info["n_y"]) * float(info["px_size_y"]),
+        )
         return float(side) if side > 0.0 else None
-    except (KeyError, TypeError, ValueError):
+    except KeyError, TypeError, ValueError:
         return None
 
 

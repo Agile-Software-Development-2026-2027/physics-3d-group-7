@@ -118,6 +118,8 @@ def test_tab_switching_updates_visible_page_and_conal_rows(
 def test_auto_radius_toggles_distance_and_fraction_controls(
     inspector: TrajectoryLinkingInspector, qtbot: QtBot
 ) -> None:
+    assert inspector._use_auto_radius.text() == ""
+    assert inspector._greedy_form.labelForField(inspector._use_auto_radius) is not None
     assert not inspector._use_auto_radius.isChecked()
     assert inspector._max_dist.isEnabled()
     assert not inspector._side_fraction.isEnabled()

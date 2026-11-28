@@ -175,6 +175,14 @@ class TrajectoryLinkingController(QObject):
         detections, metadata = batch_results
         dt_s = metadata.get("info", {}).get("dt_s")
         xy_side_um = compute_xy_side_um(metadata)
+        if (
+            xy_side_um is None
+            and self._file_controller is not None
+            and self._file_controller.source is not None
+        ):
+            src_info = self._file_controller.source.info
+            side = float(max(src_info.n_x * src_info.px_size_x, src_info.n_y * src_info.px_size_y))
+            xy_side_um = side if side > 0.0 else None
 
         self._tracking_running_config = config
         self._tracking_running_generation = self._tracking_generation

@@ -99,9 +99,11 @@ def _process_recordings(
             if tracking is not None:
                 update(row, texts.MULTI_FILE_TRACKING_STATUS, "")
                 xy_side_um = compute_xy_side_um(data.metadata)
-                tracks = ParticleLinker(tracking).link(
-                    data.detections, dt_s=data.dt_s, xy_side_um=xy_side_um
-                ).tracks
+                tracks = (
+                    ParticleLinker(tracking)
+                    .link(data.detections, dt_s=data.dt_s, xy_side_um=xy_side_um)
+                    .tracks
+                )
             update(row, texts.MULTI_FILE_SAVING, "")
             result = save_batch_results(
                 data.detections,
