@@ -226,6 +226,7 @@ class MainController(QObject):
             tracking=self._tracking_controller,
         )
         self._video_export_controller = VideoExportController(
+            pipeline_controller=self._pipeline_controller,
             playback_controller=self._playback_controller,
             view=view,
             volume_controller=self._volume_controller,
