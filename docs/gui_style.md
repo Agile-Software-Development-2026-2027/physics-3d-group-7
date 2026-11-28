@@ -66,3 +66,56 @@ Where to put a new piece of code:
 
 The tests are in `tests/apkit4d/gui/`, one flat folder with a test module per view, model or controller
 (`test_roi_inspector.py`, `test_roi_controller.py`, ...); `helper.py` holds what several tests share.
+
+## Where the look lives
+
+Everything is in the package `apkit4d.gui.theme`:
+
+| Module | What it holds |
+|---|---|
+| `themes.py` | The `Theme` enum (light, dark), the base colors of each theme (`ThemeColors`) and the colors of the status of the pipeline steps (`StatusColors`). |
+| `tokens.py` | The design tokens: sizes, fonts and color mixes shared by every component. |
+| `colors.py` | Shades derived from the palette with the mixes of the tokens: `mix`, `plain_button_colors`, `primary_button_colors`, `focus_pen`. |
+| `stylesheet.py` | The stylesheet of the whole application, built from the palette, the tokens and the shades of `colors.py`. Also `set_style_property`. |
+| `apply.py` | `build_palette` and `apply_theme`, which sets the Qt style (Fusion), the palette and the stylesheet on the application. |
+
+The active theme is kept by `ThemeController` (`controllers/theme_controller.py`). It applies the
+theme at startup and every time the user switches it, and then emits `theme_changed` for the parts
+that the palette and the stylesheet do not reach.
+
+## Tokens
+
+The tokens are the measures of the playback bar. Use them instead of writing numbers:
+
+- **corners**: `BUTTON_RADIUS` (9 px) for every control, `SMALL_RADIUS` (7 px) for small surfaces such
+  as the slider bubble or the progress bar;
+- **controls**: `CONTROL_HEIGHT` (32 px), `CONTROL_PADDING`, `ICON_SIZE`, `SMALL_ICON_SIZE`, `ICON_GAP`;
+- **spacing**: `SPACING` between the items of a row, `ROW_SPACING` between rows, `GROUP_SPACING`
+  around a divider;
+- **focus**: `FOCUS_RING_WIDTH`, the ring around the control reached with the keyboard;
+- **fonts**: `FONT_POINTS`, `LARGE_FONT_POINTS`, `SMALL_FONT_POINTS`;
+- **mixes**: `BORDER_MIX`, `HOVER_MIX`, `GROOVE_MIX`, `MUTED_MIX`, ... (see below).
+
+A size that belongs to one component only (the width of the speed field, the size of the play
+button, ...) stays in `constants/appearance.py`, not in the tokens.
+
+## Colors
+
+The themes define only a few base colors (window, text, button, accent, ...), which `build_palette`
+puts in the Qt palette. Every other shade is **derived**, never written by hand:
+
+- a **mix** goes from the window color (0) to the text color (1). For example the border of a control
+  is `mix(window, text, BORDER_MIX)`, and the background under the mouse is
+  `mix(button, text, HOVER_MIX)`. The same mix gives the right shade in the light and in the dark theme;
+- `plain_button_colors` and `primary_button_colors` give background, border and text of a button in
+  each state (disabled, hovered, pressed), and `focus_pen` the ring of the focus. The stylesheet and
+  the widgets painted by hand use the same functions, so they always match;
+- the colors of the status of a step (idle, pending, running, completed) are in `STATUS_THEME_COLORS`.
+
+Rules:
+
+- do not write hex or `rgba(...)` values in a view: take the color from the palette
+  (`widget.palette()`) or from `THEME_COLORS[theme]`;
+- do not check whether the theme is dark (`is_dark`) to choose a color: use a mix, which works in both;
+- if a shade is missing, add a mix to `tokens.py` and, if it is used by more than one component, a
+  function to `colors.py`.
