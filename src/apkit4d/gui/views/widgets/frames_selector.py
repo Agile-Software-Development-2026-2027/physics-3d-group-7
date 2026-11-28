@@ -8,6 +8,27 @@ from apkit4d.gui.constants import texts
 
 
 class FramesSelector(QWidget):
+    """Pair of spinboxes to choose a range of frames inside some bounds.
+
+    Frames are zero-based and inclusive in `FrameRange` and in the signals, while the spinboxes
+    show them one-based (`start_display` / `end_display`). Methods that
+    take plain integers (`set_selected_frames`) expect the one-based values.
+
+    Without bounds (`None`) the spinboxes are disabled, show the special value "—" and there is
+    no selection.
+
+    Args:
+        frame_range: Initial bounds, or `None` when there are no frames. The whole range is
+            selected.
+        parent: Optional Qt parent widget.
+
+    Signals:
+        selected_frames_confirmed: Emitted with the new zero-based `FrameRange` when the
+            selection is confirmed by the user (editing finished) or changed programmatically,
+            and with `None` when the bounds are removed. It is not emitted while the user is
+            still typing.
+    """
+
     selected_frames_confirmed = Signal(object)
 
     def __init__(
@@ -17,7 +38,9 @@ class FramesSelector(QWidget):
     ):
         super().__init__(parent)
 
+        # the bounds in which the selected frame must stay
         self._frame_range: FrameRange | None = None
+        # the frames chosen by the user (always inside the bounds)
         self._selected_frames: FrameRange | None = None
         self._disabled = False
 
@@ -62,6 +85,7 @@ class FramesSelector(QWidget):
 
     @property
     def selected_frames(self) -> FrameRange | None:
+        """Get current selected frames (0-based)"""
         return self._selected_frames
 
     def disable(self, disabled: bool = True):
