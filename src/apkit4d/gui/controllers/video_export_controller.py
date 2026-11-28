@@ -13,9 +13,12 @@ import imageio
 from numpy.typing import NDArray
 from PySide6.QtCore import QObject, QTimer, Signal
 
+from apkit4d.core.frame_range import FrameRange
 from apkit4d.gui.controllers.file_controller import FileController, FrameSource
+from apkit4d.gui.controllers.pipeline_controller import PipelineController
 from apkit4d.gui.controllers.playback_controller import PlaybackController
 from apkit4d.gui.controllers.volume_controller import VolumeController
+from apkit4d.gui.models.pipeline_model import PipelineStep
 
 # Maps UI labels to the parameter to be passed to ffmpeg
 # Cfr. ffmpeg-codecs(1), under section "VIDEO ENCODERS"
@@ -68,6 +71,7 @@ class VideoExportController(QObject):
 
     def __init__(
         self,
+        pipeline_controller: PipelineController,
         playback_controller: PlaybackController | None = None,
         view: VideoExportView | None = None,
         volume_controller: VolumeController | None = None,
@@ -76,14 +80,13 @@ class VideoExportController(QObject):
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
+        self._pipeline_controller = pipeline_controller
         self._playback_controller = playback_controller
         self._view = view
         self._volume_controller = volume_controller
 
         self._source_loaded: bool = playback_controller is not None and playback_controller.frame_count > 0
         self._total_frames: int = playback_controller.frame_count if playback_controller is not None else 0
-        self._first_frame: int = 0
-        self._last_frame: int = max(0, self._total_frames - 1)
         self._crf: int = 23
 
         # sets the effective speed of the video and estimates the final duration
@@ -103,6 +106,10 @@ class VideoExportController(QObject):
 
         self._pending_preview_frame: int | None = None
 
+        full = FrameRange.full(self._total_frames) if self._total_frames > 0 else None
+        self._frame_bounds: FrameRange | None = full  # frames of the ROI: what can be exported
+        self._selected_frames: FrameRange | None = full  # what the user chose, always inside the bounds
+
         # since we manipulated the underlying playback, we also store its state
         # to restore it later
         self._original_playback_frame: int | None = None
@@ -117,6 +124,8 @@ class VideoExportController(QObject):
             volume_controller.volume_prepared.connect(self._on_volume_prepared)
             volume_controller.failed.connect(self._on_volume_failed)
 
+        self._pipeline_controller.model.step_params_changed.connect(self._on_pipeline_parameter_changed)
+
     @property
     def total_frames(self) -> int:
         """Total number of frames available in the active recording."""
@@ -125,19 +134,17 @@ class VideoExportController(QObject):
     @property
     def export_frame_count(self) -> int:
         """Number of frames included in the current export range."""
-        if not self._source_loaded or self.total_frames == 0 or self._last_frame < self._first_frame:
-            return 0
-        return self._last_frame - self._first_frame + 1
+        return self._selected_frames.count if self._selected_frames is not None else 0
 
     @property
     def first_frame(self) -> int:
         """0-based index of the first frame to export."""
-        return self._first_frame
+        return self._selected_frames.start if self._selected_frames is not None else 0
 
     @property
     def last_frame(self) -> int:
         """0-based index of the last frame to export (inclusive)."""
-        return self._last_frame
+        return self._selected_frames.end if self._selected_frames is not None else 0
 
     @property
     def crf(self) -> int:
@@ -174,6 +181,21 @@ class VideoExportController(QObject):
         """Whether a recording is open and ready to be exported."""
         return self.total_frames > 0
 
+    @property
+    def frame_bounds(self) -> FrameRange | None:
+        """Frames of the ROI, or None without a recording."""
+        return self._frame_bounds if self._source_loaded else None
+
+    @property
+    def selected_frames(self) -> FrameRange | None:
+        """Frames to export, always inside `frame_bounds`."""
+        return self._selected_frames if self._source_loaded else None
+
+    def _on_pipeline_parameter_changed(self, step: PipelineStep) -> None:
+        roi_frame_range = self._pipeline_controller.model.get_roi_params().frame_range
+        if step == PipelineStep.ROI and roi_frame_range != self._selected_frames:
+            self.set_selected_frames_bounds(roi_frame_range)
+
     def store_playback_state(self) -> None:
         if self._playback_controller is not None:
             self._original_playback_frame = self._playback_controller.frame
@@ -195,31 +217,46 @@ class VideoExportController(QObject):
         self._pending_preview_frame = None
         self._original_playback_playing = False
 
-    def set_first_frame(self, frame: int) -> None:
-        """Sets the start frame of the export range (0-based)."""
+    def _full_range(self) -> FrameRange | None:
+        return FrameRange.full(self._total_frames) if self._total_frames > 0 else None
 
-        frame = max(0, frame)
-        if self._first_frame != frame:
-            self._first_frame = frame
+    def set_selected_frames_bounds(self, roi: FrameRange | None) -> None:
+        """Set the selected frames bounds (None = the whole recording)"""
+        full = self._full_range()
+        bounds = roi if roi is not None else full
+        if bounds is not None and full is not None:
+            bounds = bounds.clamp(full)
+        if bounds == self._frame_bounds:
+            return
+
+        self._frame_bounds = bounds
+        if bounds is None:
+            self._selected_frames = None
+        elif self._selected_frames is None:
+            self._selected_frames = bounds
+        else:
+            self._selected_frames = self._selected_frames.clamp(bounds)
+
+        self.config_changed.emit()
+
+    def set_selected_frames(self, selection: FrameRange) -> None:
+        """Set the frames to export (0-based, inclusive), clamped into the bounds."""
+        if self._frame_bounds is None:
+            return
+
+        selection = selection.clamp(self._frame_bounds)
+
+        if selection != self._selected_frames:
+            self._selected_frames = selection
             self.config_changed.emit()
+
+    def set_first_frame(self, frame: int) -> None:
+        if self._selected_frames is not None:
+            self.set_selected_frames(self._selected_frames.with_start(frame))
 
     def set_last_frame(self, frame: int) -> None:
-        """Sets the end frame of the export range (0-based, inclusive)."""
-
-        frame = min(self.total_frames - 1, max(0, frame)) if self.total_frames > 0 else max(0, frame)
-        if self._last_frame != frame:
-            self._last_frame = frame
-            self.config_changed.emit()
-
-    def set_frame_range(self, first: int, last: int) -> None:
-        """Sets both first and last frames of the export range (0-based). Clamps them to proper valus."""
-
-        first = max(0, first)
-        last = min(self.total_frames - 1, max(0, last)) if self.total_frames > 0 else max(0, last)
-        if self._first_frame != first or self._last_frame != last:
-            self._first_frame = first
-            self._last_frame = last
-            self.config_changed.emit()
+        if self._selected_frames is not None:
+            self.set_selected_frames(self._selected_frames.with_end(frame))
 
     def set_crf(self, crf: int) -> None:
         """Sets the Constant Rate Factor that affects quality of the video (clamped to [0, 51])."""
@@ -266,8 +303,7 @@ class VideoExportController(QObject):
         n_t = getattr(source.info, "n_t", 0)
         self._source_loaded = n_t > 0
         self._total_frames = n_t
-        self._first_frame = 0
-        self._last_frame = max(0, n_t - 1)
+        self._frame_bounds = self._selected_frames = self._full_range()
 
         # default output path next to source file
         self._output_path = path.with_name(f"{path.stem}_export.mp4")
@@ -278,9 +314,8 @@ class VideoExportController(QObject):
 
         self._source_loaded = False
         self._total_frames = 0
-        self._first_frame = 0
-        self._last_frame = 0
         self._output_path = None
+        self._frame_bounds = self._selected_frames = None
         self.config_changed.emit()
 
     def get_preview_frame(self, frame: int) -> NDArray | None:
@@ -360,7 +395,7 @@ class VideoExportController(QObject):
             self.export_failed.emit(f"Failed to initialize video writer: {error}")
             return
 
-        self._export_current_frame = self._first_frame
+        self._export_current_frame = self._selected_frames.start if self._selected_frames is not None else 0
         self._request_next_export_frame()
 
     def cancel_export(self) -> None:
@@ -377,7 +412,11 @@ class VideoExportController(QObject):
         if self._is_cancelled or not self._is_exporting:
             return
 
-        if self._export_current_frame > self._last_frame:
+        if (
+            self._export_current_frame > self._selected_frames.end
+            if self._selected_frames is not None
+            else self._total_frames
+        ):
             self._finish_export()
             return
 
@@ -440,12 +479,20 @@ class VideoExportController(QObject):
             self._writer.append_data(image)
             self.preview_ready.emit(self._export_current_frame, image)
 
-            done = self._export_current_frame - self._first_frame + 1  # increase frame
+            done = (
+                self._export_current_frame
+                - (self._selected_frames.start if self._selected_frames is not None else 0)
+                + 1
+            )  # increase frame
             self.progress_changed.emit(done, self.export_frame_count)
 
             self._export_current_frame += 1
 
-            if self._export_current_frame > self._last_frame:
+            if (
+                self._export_current_frame > self._selected_frames.end
+                if self._selected_frames is not None
+                else self._total_frames
+            ):
                 self._finish_export()
             else:
                 self._request_next_export_frame()
