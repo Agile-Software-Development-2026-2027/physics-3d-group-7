@@ -4,7 +4,7 @@ from unittest.mock import MagicMock
 
 import pandas as pd
 
-from apkit4d.core.models import TrackingConfig
+from apkit4d.core.models import LinkerType, TrackingConfig
 from apkit4d.gui.controllers.pipeline_controller import PipelineController
 from apkit4d.gui.controllers.trajectory_linking_controller import (
     TrajectoryLinkingController,
@@ -111,3 +111,36 @@ def test_tracking_controller_fails_gracefully_without_detections(qtbot) -> None:
     assert model.get_status(PipelineStep.TRACKING) == StepStatus.IDLE
     assert panel.bottom_stats.summary_label.text() == "Trajectory linking failed"
     assert "No detections available" in panel.bottom_stats.details_label.text()
+
+
+def test_right_panel_linker_tab_updates_pipeline_model_and_resets_per_linker(qtbot) -> None:
+    """Switching linker tabs updates PipelineModel, marks completed stage dirty, and resets per-tab."""
+    panel = RightPanel()
+    qtbot.addWidget(panel)
+    model = PipelineModel()
+    pipeline = PipelineController(model, panel)
+
+    inspector = panel._tracking_inspector
+    assert inspector is not None
+
+    for step in (PipelineStep.ROI, PipelineStep.PREPROCESSING, PipelineStep.DETECTION, PipelineStep.TRACKING):
+        pipeline.complete_stage(step)
+    assert not model.is_step_dirty(PipelineStep.TRACKING)
+
+    # Switching tab from LAP to Conal updates PipelineModel and marks Tracking dirty
+    inspector._tab_bar.tab_button(LinkerType.CONAL.value).click()
+    params = model.get_step_params(PipelineStep.TRACKING)
+    assert params["linker_type"] == LinkerType.CONAL.value
+    assert model.is_step_dirty(PipelineStep.TRACKING)
+
+    # Adjusting a Conal parameter updates PipelineModel
+    inspector._max_angle.setValue(45.0)
+    assert model.get_step_params(PipelineStep.TRACKING)["max_angle_deg"] == 45.0
+
+    # Resetting restores Conal defaults (min_len=2, max_angle_deg=60.0) without switching back to LAP
+    inspector._reset_button.click()
+    reset_params = model.get_step_params(PipelineStep.TRACKING)
+    assert reset_params["linker_type"] == LinkerType.CONAL
+    assert reset_params["min_len"] == 2
+    assert reset_params["max_angle_deg"] == 60.0
+    assert inspector.active_linker_tab == LinkerType.CONAL.value

@@ -14,14 +14,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from apkit4d.core.models import TrackingConfig
+from apkit4d.core.models import LinkerType, TrackingConfig
 from apkit4d.gui.constants import names, texts
 from apkit4d.gui.views.widgets.segmented_tab_bar import SegmentedTabBar
 from apkit4d.gui.views.widgets.wheel_guard import install_wheel_guard
 
-LINKER_TAB_LAP: str = "lap"
-LINKER_TAB_BROWNIAN: str = "brownian"
-LINKER_TAB_CONAL: str = "conal"
+LINKER_TAB_LAP: str = LinkerType.LAP.value
+LINKER_TAB_BROWNIAN: str = LinkerType.BROWNIAN.value
+LINKER_TAB_CONAL: str = LinkerType.CONAL.value
 
 
 class _CompactStackedWidget(QStackedWidget):
@@ -247,25 +247,44 @@ class TrajectoryLinkingInspector(QWidget):
 
     def get_params(self) -> TrackingConfig:
         """Read current tracking widget values into a `TrackingConfig` instance."""
+        linker_type = LinkerType(self.active_linker_tab)
+        min_len = self._min_len.value() if linker_type == LinkerType.LAP else self._greedy_min_len.value()
         return TrackingConfig(
-            min_len=self._min_len.value(),
+            linker_type=linker_type,
+            min_len=min_len,
             max_gap=self._max_gap.value(),
             max_speed_um_s=self._max_speed.value(),
+            use_auto_radius=self._use_auto_radius.isChecked(),
             max_dist_um=self._max_dist.value(),
+            side_fraction=self._side_fraction.value(),
+            max_angle_deg=self._max_angle.value(),
+            inner_fraction=self._inner_fraction.value(),
         )
 
     def set_params(self, config: TrackingConfig) -> None:
         """Update tracking parameters without emitting change signals."""
+        self.set_active_linker_tab(config.linker_type.value, emit_signal=False)
         with (
             QSignalBlocker(self._min_len),
             QSignalBlocker(self._max_gap),
             QSignalBlocker(self._max_speed),
+            QSignalBlocker(self._greedy_min_len),
+            QSignalBlocker(self._use_auto_radius),
             QSignalBlocker(self._max_dist),
+            QSignalBlocker(self._side_fraction),
+            QSignalBlocker(self._max_angle),
+            QSignalBlocker(self._inner_fraction),
         ):
             self._min_len.setValue(config.min_len)
             self._max_gap.setValue(config.max_gap)
             self._max_speed.setValue(config.max_speed_um_s)
+            self._greedy_min_len.setValue(config.min_len)
+            self._use_auto_radius.setChecked(config.use_auto_radius)
             self._max_dist.setValue(config.max_dist_um)
+            self._side_fraction.setValue(config.side_fraction)
+            self._max_angle.setValue(config.max_angle_deg)
+            self._inner_fraction.setValue(config.inner_fraction)
+        self._sync_radius_field_states()
 
     def set_enabled_state(self, enabled: bool) -> None:
         """Enable or disable interactive tracking controls."""

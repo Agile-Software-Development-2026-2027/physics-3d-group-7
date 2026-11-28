@@ -9,7 +9,13 @@ from typing import Any, assert_never
 import pandas as pd
 from PySide6.QtCore import QObject, Signal
 
-from apkit4d.core.models import DetectionConfig, PreprocessingConfig, RoiConfig, TrackingConfig
+from apkit4d.core.models import (
+    DetectionConfig,
+    LinkerType,
+    PreprocessingConfig,
+    RoiConfig,
+    TrackingConfig,
+)
 
 
 class StepStatus(StrEnum):
@@ -207,8 +213,12 @@ class PipelineModel(QObject):
 
     def reset_step_params(self, step: PipelineStep) -> None:
         """Reset all parameters for `step` to defaults and notify listeners once."""
-
-        self._params[step] = self._default_params(step)
+        if step == PipelineStep.TRACKING:
+            raw_linker = self._params[step].get("linker_type", LinkerType.LAP)
+            active_linker = LinkerType(raw_linker)
+            self._params[step] = TrackingConfig.default_for(active_linker).model_dump()
+        else:
+            self._params[step] = self._default_params(step)
         self.step_params_changed.emit(step)
 
     def invalidate_subsequent(self, step: PipelineStep) -> None:

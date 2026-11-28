@@ -62,6 +62,7 @@ class ParticleLinker:
         compute_diagnostics: bool = False,
         dataset_name: str = "",
         dt_s: float | None = None,
+        xy_side_um: float | None = None,
     ) -> TrackingResult:
         """Link particle detections across frames into continuous trajectories.
 
@@ -105,7 +106,7 @@ class ParticleLinker:
             if col not in detections.columns:
                 raise ValueError(f"Detections DataFrame missing required column '{col}'")
 
-        effective_config = self.config.resolve_for_dt(dt_s) if dt_s is not None else self.config
+        effective_config = self.config.resolve_for_context(dt_s=dt_s, xy_side_um=xy_side_um)
         det = detections.sort_values(["frame"]).reset_index(drop=True)
         total_detections = len(det)
 

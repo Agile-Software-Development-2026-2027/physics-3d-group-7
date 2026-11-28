@@ -16,6 +16,7 @@ from apkit4d.gui.controllers.task_runner import TaskRunner
 from apkit4d.gui.controllers.trajectory_controller import TrajectoryController
 from apkit4d.gui.models.pipeline_model import PipelineModel, PipelineStep, StepStatus
 from apkit4d.tracking.linker import ParticleLinker, TrackingResult
+from apkit4d.tracking.motion import compute_xy_side_um
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +78,7 @@ class TrajectoryLinkingController(QObject):
         detections: pd.DataFrame,
         config: TrackingConfig,
         dt_s: float | None = None,
+        xy_side_um: float | None = None,
     ) -> bool:
         """Start linking detections in a background thread."""
         if self.is_running:
@@ -89,6 +91,7 @@ class TrajectoryLinkingController(QObject):
                 ParticleLinker(config).link,
                 detections,
                 dt_s=dt_s,
+                xy_side_um=xy_side_um,
             )
         )
         return True
@@ -171,13 +174,14 @@ class TrajectoryLinkingController(QObject):
 
         detections, metadata = batch_results
         dt_s = metadata.get("info", {}).get("dt_s")
+        xy_side_um = compute_xy_side_um(metadata)
 
         self._tracking_running_config = config
         self._tracking_running_generation = self._tracking_generation
         self._tracking_started_at = time.monotonic()
 
         try:
-            self.run(detections, config, dt_s=dt_s)
+            self.run(detections, config, dt_s=dt_s, xy_side_um=xy_side_um)
             if self._pipeline_controller is not None:
                 self._pipeline_controller.report_stage_progress(
                     PipelineStep.TRACKING,

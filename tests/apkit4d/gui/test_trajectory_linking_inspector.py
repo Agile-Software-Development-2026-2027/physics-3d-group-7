@@ -2,6 +2,7 @@ import pytest
 from PySide6.QtWidgets import QCheckBox, QDoubleSpinBox, QGroupBox, QPushButton, QSpinBox
 from pytestqt.qtbot import QtBot
 
+from apkit4d.core.models import LinkerType, TrackingConfig
 from apkit4d.gui.constants import names
 from apkit4d.gui.views.stages.trajectory_linking_inspector import (
     LINKER_TAB_BROWNIAN,
@@ -158,3 +159,36 @@ def test_greedy_parameter_signals(inspector: TrajectoryLinkingInspector, qtbot: 
     with qtbot.waitSignal(inspector.inner_fraction_changed) as b5:
         inspector._inner_fraction.setValue(0.20)
     assert b5.args == [0.20]
+
+
+def test_get_and_set_params_round_trip_for_all_linkers(inspector: TrajectoryLinkingInspector) -> None:
+    conal = TrackingConfig(
+        linker_type=LinkerType.CONAL,
+        min_len=3,
+        max_gap=0,
+        use_auto_radius=True,
+        max_dist_um=18.5,
+        side_fraction=0.15,
+        max_angle_deg=45.0,
+        inner_fraction=0.2,
+    )
+    inspector.set_params(conal)
+    assert inspector.active_linker_tab == LINKER_TAB_CONAL
+    assert not inspector._max_dist.isEnabled()
+    assert inspector._side_fraction.isEnabled()
+    got = inspector.get_params()
+    assert got.linker_type == LinkerType.CONAL
+    assert got.min_len == 3
+    assert got.use_auto_radius is True
+    assert got.side_fraction == pytest.approx(0.15)
+    assert got.max_angle_deg == pytest.approx(45.0)
+    assert got.inner_fraction == pytest.approx(0.2)
+
+    lap = TrackingConfig(linker_type=LinkerType.LAP, min_len=7, max_gap=4, max_speed_um_s=180.0)
+    inspector.set_params(lap)
+    assert inspector.active_linker_tab == LINKER_TAB_LAP
+    got_lap = inspector.get_params()
+    assert got_lap.linker_type == LinkerType.LAP
+    assert got_lap.min_len == 7
+    assert got_lap.max_gap == 4
+    assert got_lap.max_speed_um_s == pytest.approx(180.0)
