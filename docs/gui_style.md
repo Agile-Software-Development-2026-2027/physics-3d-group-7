@@ -178,3 +178,33 @@ QFrame#accordion_header_frame[status="running"] {
   (`window.show()` or `qtbot.addWidget` and `widget.show()`).
 - To test a rule of the stylesheet, build it with `build_stylesheet(build_palette(colors), theme)`,
   for both themes (the `THEMES` parametrization of `test_stylesheet.py`).
+
+## Left out on purpose
+
+- **Widgets that paint themselves** (the buttons and the slider of the playback bar, `NumberStepper`,
+  the dividers): the stylesheet skips them, they use the functions of `colors.py`.
+- **Number fields with arrows** (`QSpinBox`, `QDoubleSpinBox`): they keep the look of Qt (Fusion) with
+  the colors of the palette.
+- **The 3D view and the plots**: they are not Qt controls, they follow the theme through
+  `theme_changed` and `apply_theme`.
+
+## Possible future work
+
+These steps of the unification were left out to keep the pull requests small:
+
+- **Number fields**: replace `QSpinBox` and `QDoubleSpinBox` in the inspectors, the appearance section
+  and the dialogs with `NumberStepper`, which has the - and + buttons of the playback bar.
+- **Primary buttons**: give the main action of a panel or dialog (for example "Find blobs" or "Export")
+  the accent color of the play button, through a property read by the stylesheet.
+- **Labels**: align the labels of the forms of the inspectors in the same way, with the spacing of
+  the tokens.
+- **Histograms**: take the colors and fonts of the pyqtgraph plots from the palette and the tokens,
+  instead of their own values.
+- **Dialogs**: check that the dialogs (video export, performance settings, message boxes) use only
+  standard controls and the spacing of the tokens.
+- **Video export dialog**: `views/widgets/dialogs/video_export_dialog.py` imports constants and the
+  controller class from `controllers/video_export_controller.py`, against the rule that views know
+  nothing about controllers; the constants could move to `constants/` and the dialog receive what it
+  needs.
+- **Warning texts**: the warnings of the blob detection inspector still call `setStyleSheet` with the
+  danger color; they could become a rule of the stylesheet with an object name or a property.
