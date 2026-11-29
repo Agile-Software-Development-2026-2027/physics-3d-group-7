@@ -355,20 +355,25 @@ class VolumeController(QObject):
     def _request_frame(self, frame: int) -> None:
         """Show a frame from the cache or read it in the background."""
         source = self._source
+
         if source is None or not self._usable:
             return
+
+        if not self._busy or self._loading_is_preload:
+            volume = self._frame_cache.get(frame)
+
+            if volume is not None:
+                self._wanted = None
+                self._show_loaded_frame(frame, volume)
+                return
 
         if self._busy:
             if self._loading_is_preload:
                 self._wanted = frame
             else:
-                self._wanted = None if self._loading == (self._generation, frame) else frame
-            return
-
-        volume = self._frame_cache.get(frame)
-
-        if volume is not None:
-            self._show_loaded_frame(frame, volume)
+                self._wanted = (
+                    None if self._loading == (self._generation, frame) else frame
+                )
             return
 
         self._start_reading(source, frame)

@@ -586,3 +586,26 @@ def test_preload_queue_respects_cache_capacity(qtbot, cache_controller) -> None:
     assert controller._frame_cache.get(1) is not None
     assert controller._frame_cache.get(2) is not None
     assert len(controller._frame_cache) == 2
+
+def test_cached_frame_is_used_during_preloading(qtbot, cache_controller) -> None:
+    controller, view, _ = cache_controller
+    source = FakeSource()
+
+    controller.set_source(Path("test.czi"), source)
+    qtbot.waitUntil(lambda: len(view.grids) == 1, timeout=5000)
+
+    assert controller.preload_frame(1)
+    qtbot.waitUntil(lambda: not controller._busy, timeout=5000)
+
+    assert controller.preload_frame(2)
+
+    controller.show_frame(1)
+
+    assert controller._current_frame == 1
+    assert controller._wanted is None
+
+    qtbot.waitUntil(lambda: not controller._busy, timeout=5000)
+    qtbot.waitUntil(lambda: len(view.grids) == 2, timeout=5000)
+
+    assert source.read_calls == [0, 1, 2]
+    assert controller._current_frame == 1
