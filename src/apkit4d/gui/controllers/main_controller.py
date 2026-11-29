@@ -367,6 +367,12 @@ class MainController(QObject):
         self._restore_analysis_session(session, dt_s)
 
     def _capture_analysis_session(self) -> Callable[[], None] | None:
+        """Keep analysis state in memory for the next time this recording is opened.
+
+        Returns:
+            A callback that restores results and the parameters used by completed steps.
+            None if no steps are complete or reopening saved results restores the same state.
+        """
         completed = {}
         for step in PIPELINE_STEP_ORDER:
             if self._pipeline_model.get_status(step) == StepStatus.COMPLETED:
