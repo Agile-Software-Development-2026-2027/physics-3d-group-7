@@ -334,6 +334,7 @@ class PipelineController(QObject):
     def _on_model_step_params_changed(self, step: PipelineStep) -> None:
         """Keep stage inspector widgets synchronized with programmatic model parameter updates."""
         if step == PipelineStep.PREPROCESSING:
+            self._view.set_preprocessing_params(self._model.get_preproc_params())
             self._sync_detection_gate()
         elif step == PipelineStep.DETECTION:
             blob_params = DetectionConfig(**self._model.get_step_params(step))

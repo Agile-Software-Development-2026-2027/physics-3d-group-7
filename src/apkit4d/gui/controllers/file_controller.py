@@ -111,16 +111,40 @@ class FileController(QObject):
         Args:
             params_path: The `<stem>_blobs_params.json` written when the results were saved.
         """
+        resolved = self.resolve_results(params_path)
+        if resolved is not None:
+            recording, results = resolved
+            self.open_resolved_results(recording, results)
+
+    def resolve_results(self, params_path: Path) -> tuple[Path, SavedResults] | None:
+        """Find the CZI associated with a saved results file.
+
+        Args:
+            params_path: Path to the saved-results JSON file.
+
+        Returns:
+            The resolved CZI path and its saved results metadata, or None if
+            the JSON cannot be read or the CZI cannot be located.
+        """
         try:
             results = read_saved_results(params_path)
         except (OSError, ValueError) as error:
             self._window.set_status(texts.STATUS_OPEN_FAILED.format(name=params_path.name, reason=error))
-            return
+            return None
         recording = results.recording or self._window.choose_recording(results.recording_name)
         if recording is None:
             reason = texts.RECORDING_NOT_FOUND.format(name=results.recording_name)
             self._window.set_status(texts.STATUS_OPEN_FAILED.format(name=params_path.name, reason=reason))
-            return
+            return None
+        return recording.resolve(), results
+
+    def open_resolved_results(self, recording: Path, results: SavedResults) -> None:
+        """Open a recording with its saved analysis in a background thread.
+
+        Args:
+            recording: Path to the CZI recording associated with the results.
+            results: Saved results metadata used to load the analysis data.
+        """
         self.open_with(recording, partial(self._open_with_results, recording, results))
 
     def close(self) -> None:

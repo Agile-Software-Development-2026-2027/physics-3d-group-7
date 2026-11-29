@@ -1,6 +1,6 @@
 from collections.abc import Callable
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from functools import partial
 from pathlib import Path
@@ -19,10 +19,11 @@ from apkit4d.gui.controllers.trajectory_detection import detect_sequence
 from apkit4d.gui.models.pipeline_model import PipelineModel, PipelineStep
 from apkit4d.gui.views.main_window import MainWindow
 from apkit4d.io.czi import CziSource
+from apkit4d.io.saved_results import SavedResults
 from apkit4d.io.session import PrecomputedFrameSource
 from apkit4d.tracking.linker import ParticleLinker
 
-_READY_ROLE = Qt.ItemDataRole.UserRole + 1
+_STATUS_ROLE = Qt.ItemDataRole.UserRole + 1
 _PERSONALIZED_SETTINGS_INDEX = 1
 
 
@@ -150,7 +151,8 @@ class MultiFileController(QObject):
         files: Controller that opens the reference recording.
         pipeline: Model holding the current analysis parameters.
         parent: Qt parent that owns this controller.
-        show_roi: Function applying the inherited ROI to a replacement recording.
+        show_roi: Function applying the effective ROI to the active recording.
+        capture_session: Function capturing completed analysis and returning a callback to restore it.
 
     Signals:
         recording_updated: Carries the row index, status, and optional result path.
@@ -165,6 +167,7 @@ class MultiFileController(QObject):
         pipeline: PipelineModel,
         parent: QObject,
         show_roi: Callable[[RegionOfInterest | None], None],
+        capture_session: Callable[[], Callable[[], None] | None],
     ) -> None:
         super().__init__(parent)
         self._window = window
@@ -173,11 +176,18 @@ class MultiFileController(QObject):
         self._files = files
         self._pipeline = pipeline
         self._show_roi = show_roi
+        self._capture_session = capture_session
+        # Keep a function per recording to restore its analysis when switching back
+        self._sessions: dict[Path, Callable[[], None]] = {}
+        self._saved_results: dict[Path, Path] = {}
+        self._imported_results: dict[Path, SavedResults] = {}
+        self._pending_results: dict[Path, SavedResults] = {}
         # Store the new reference path, the row to remove if any, and the function
         # that restores the previous settings.
-        self._replacement: tuple[Path, int | None, Callable[[], None]] | None = None
+        self._replacement: tuple[Path, int | None, Callable[[RecordingSettings], None]] | None = None
         self._common_settings: RecordingSettings | None = None
         self._recording_settings: dict[Path, RecordingSettings] = {}
+        self._recording_rois: dict[Path, RegionOfInterest | None] = {}
         self._personalized_recordings: set[Path] = set()
         # The active CZI path, if it can be used as the batch reference
         self._reference: Path | None = None
@@ -209,12 +219,55 @@ class MultiFileController(QObject):
     def _open_files(self, paths: list[Path]) -> None:
         if not paths or self._task is not None:
             return
+        recordings, results = self._resolve_queue(paths)
+        if not recordings:
+            return
         # Keep the existing queue until the new reference opens successfully.
-        resolved_paths = [path.resolve() for path in paths]
-        self._remember_active_settings()
-        self._pending = tuple(dict.fromkeys(resolved_paths))
+        self._pending = tuple(recordings)
+        self._pending_results = results
         self._refresh()
-        self._files.open_file(self._pending[0])
+        self._open_recording(recordings[0], results)
+
+    def _resolve_queue(self, paths: list[Path]) -> tuple[list[Path], dict[Path, SavedResults]]:
+        """Resolve mixed inputs to unique CZI paths in selection order.
+
+        Args:
+            paths: CZI recordings and saved-results JSON files selected by the user.
+
+        Returns:
+            The ordered CZI paths and a mapping from each CZI to its first
+            selected results JSON, when available.
+        """
+        recordings = []
+        results_by_path = {}
+        for path in paths:
+            path = path.resolve()
+            if path.suffix.lower() == ".json":
+                resolved = self._files.resolve_results(path)
+                if resolved is None:
+                    continue
+                path, results = resolved
+                results_by_path.setdefault(path, results)
+            recordings.append(path)
+        return list(dict.fromkeys(recordings)), results_by_path
+
+    def _open_recording(self, path: Path, imported: dict[Path, SavedResults]) -> None:
+        """Open a CZI with its results when available.
+
+        Args:
+            path: CZI recording to open.
+            imported: Results supplied as JSON for the queue being opened or reviewed.
+        """
+        if path in imported:
+            self._files.open_resolved_results(path, imported[path])
+        elif path in self._saved_results and not self._pending:
+            resolved = self._files.resolve_results(self._saved_results[path])
+            if resolved is None:
+                self._open_failed(path)
+            else:
+                self._files.open_resolved_results(path, resolved[1])
+        else:
+            self._files.open_file(path)
 
     def _add_files(self, paths: list[Path]) -> None:
         """Add selected recordings to the batch queue.
@@ -227,7 +280,15 @@ class MultiFileController(QObject):
         # When starting a queue with Add files, include the active recording.
         if not self._recordings:
             self._recordings.append(self._reference)
-        new_paths = [path.resolve() for path in paths]
+        new_paths, results = self._resolve_queue(paths)
+        self._imported_results.update(results)
+        # Clear old results and settings so each recording uses its newly added json
+        for path in results:
+            self._sessions.pop(path, None)
+            self._saved_results.pop(path, None)
+            self._recording_settings.pop(path, None)
+            self._recording_rois.pop(path, None)
+            self._personalized_recordings.add(path)
         all_paths = self._recordings + new_paths
         self._recordings = list(dict.fromkeys(all_paths))
         self._show_queue()
@@ -246,20 +307,33 @@ class MultiFileController(QObject):
         if self._pending and path == self._pending[0]:
             self._recordings = list(self._pending)
             self._recording_settings.clear()
-            self._personalized_recordings.clear()
+            self._recording_rois.clear()
+            self._sessions.clear()
+            self._saved_results.clear()
+            self._imported_results = self._pending_results
+            self._pending_results = {}
+            self._personalized_recordings = set(self._imported_results)
             self._common_settings = self._capture_settings()
+            self._recording_rois[path] = self._common_settings.roi
             self._pending = ()
             self._show_queue()
         # Restore settings after switching references, then remove the old row if requested
         if self._replacement is not None and path == self._replacement[0]:
             _, row, restore_settings = self._replacement
             self._replacement = None
-            restore_settings()
+            assert self._common_settings is not None
+            restore_settings(self._settings_for_recording(path, self._common_settings))
+            if restore_session := self._sessions.get(path):
+                restore_session()
             if row is not None:
                 self._remove_row(row)
         elif self._common_settings is not None and path in self._recordings:
             settings = self._settings_for_recording(path, self._common_settings)
             self._restore_settings(settings)
+            if not isinstance(source, PrecomputedFrameSource) and (
+                restore_session := self._sessions.get(path)
+            ):
+                restore_session()
         self._mark_active_recording()
         self._refresh()
 
@@ -278,19 +352,22 @@ class MultiFileController(QObject):
 
     def _on_external_open(self) -> None:
         self._remember_active_settings()
+        self._remember_active_session()
         self._clear_pending()
 
     def _clear_pending(self) -> None:
         self._pending = ()
+        self._pending_results = {}
         self._replacement = None
         self._refresh()
 
     def _show_queue(self) -> None:
-        """Rebuild the visible queue and mark every recording as ready."""
+        """Rebuild the visible queue with any existing saved results."""
         self._panel.recordings.clear()
         for row, path in enumerate(self._recordings):
             self._panel.recordings.addItem(path.name)
-            self._show_recording_status(row, texts.MULTI_FILE_READY, "")
+            status = texts.MULTI_FILE_SAVED if self._result_path(path) else texts.MULTI_FILE_READY
+            self._show_recording_status(row, status, "")
         self._panel.status.clear()
         self._window.show_multi_file_panel()
         self._refresh()
@@ -362,17 +439,17 @@ class MultiFileController(QObject):
             row_to_remove: Queue row to remove after opening succeeds, if any.
         """
         self._remember_active_settings()
-        common = self._common_settings or self._capture_settings()
-        settings = self._settings_for_recording(path, common)
+        self._remember_active_session()
+        if self._common_settings is None:
+            self._common_settings = self._capture_settings()
         restore = partial(
             self._restore_settings,
-            settings,
             folder=self._export.output_dir.text(),
             fmt=self._export.format.currentText(),
         )
         self._replacement = (path, row_to_remove, restore)
         self._refresh()
-        self._files.open_file(path)
+        self._open_recording(path, self._imported_results)
 
     def _capture_settings(self) -> RecordingSettings:
         """Read the current analysis settings and frame bounds from the controls."""
@@ -393,9 +470,42 @@ class MultiFileController(QObject):
             return
         settings = self._capture_settings()
         if path in self._personalized_recordings:
+            imported = self._imported_results.get(path)
+            if imported is not None and path not in self._recording_settings:
+                source = self._files.source
+                if (
+                    not isinstance(source, PrecomputedFrameSource)
+                    or source.params_path != imported.params_path
+                ):
+                    return
             self._recording_settings[path] = settings
         else:
             self._common_settings = settings
+        self._recording_rois[path] = settings.roi
+
+    def _remember_active_session(self) -> None:
+        """Remember how to restore the active recording's completed analysis."""
+        path = self._reference
+        if path is None or path not in self._recordings:
+            return
+        result = self._saved_results.get(path)
+        source = self._files.source
+        if (
+            result is None
+            and path not in self._imported_results
+            and isinstance(source, PrecomputedFrameSource)
+            and source.params_path is not None
+        ):
+            self._saved_results[path] = source.params_path
+        if result is not None and (
+            not isinstance(source, PrecomputedFrameSource) or source.params_path != result
+        ):
+            return
+        session = self._capture_session()
+        if session is not None:
+            self._sessions[path] = session
+        else:
+            self._sessions.pop(path, None)
 
     def _settings_for_recording(self, path: Path, common: RecordingSettings) -> RecordingSettings:
         """Choose the settings enabled for this recording.
@@ -407,9 +517,39 @@ class MultiFileController(QObject):
         Returns:
             The recording's own settings if enabled, otherwise the shared settings.
         """
-        if path in self._personalized_recordings:
-            return self._recording_settings.get(path, common)
-        return common
+        roi = self._recording_rois.get(path)
+        imported = self._imported_results.get(path)
+        if path not in self._personalized_recordings:
+            return replace(common, roi=roi)
+        settings = self._recording_settings.get(path)
+        if settings is not None:
+            return replace(settings, roi=roi)
+        if imported is None:
+            return replace(common, roi=roi)
+        params = imported.session_parameters()
+        metadata = imported.metadata
+        return RecordingSettings(
+            preprocessing=params.preproc_params or common.preprocessing,
+            detection=params.blob_params or common.detection,
+            tracking=params.tracking_config or common.tracking,
+            roi=self._recording_rois.get(path, params.roi),
+            first=self._saved_frame(metadata.get("t0"), common.first),
+            last=self._saved_frame(metadata.get("t1"), common.last),
+            include_tracking=bool(metadata.get("tracks_table")) or params.tracking_config is not None,
+        )
+
+    @staticmethod
+    def _saved_frame(value: object, default: int) -> int:
+        """Convert a frame index from saved metadata to GUI numbering.
+
+        Args:
+            value: Zero-based frame index read from the results JSON.
+            default: One-based frame number to use if the index is missing or invalid.
+
+        Returns:
+            The one-based frame number to display.
+        """
+        return value + 1 if isinstance(value, int) and value >= 0 else default
 
     def _change_settings_mode(self, index: int) -> None:
         """Switch the active recording between common and individual settings.
@@ -430,6 +570,9 @@ class MultiFileController(QObject):
         else:
             self._personalized_recordings.discard(path)
         self._restore_settings(self._settings_for_recording(path, common))
+        row = self._recordings.index(path)
+        item = self._panel.recordings.item(row)
+        self._show_recording_status(row, item.data(_STATUS_ROLE), "")
 
     def _restore_settings(
         self, settings: RecordingSettings, *, folder: str | None = None, fmt: str | None = None
@@ -452,13 +595,22 @@ class MultiFileController(QObject):
             self._export.output_dir.setText(folder)
         if fmt is not None:
             self._export.format.setCurrentText(fmt)
+        # Show the requested frame range even when a shorter recording cannot process it.
+        source = self._files.source
+        frame_count = source.info.n_t if source is not None else 1
+        self._export.first_frame.setMaximum(max(frame_count, settings.first))
         self._export.first_frame.setValue(settings.first)
+        self._export.last_frame.setMaximum(max(frame_count, settings.last))
         self._export.last_frame.setValue(settings.last)
         self._panel.tracking.setChecked(settings.include_tracking)
 
     def _remove_row(self, row: int) -> None:
         path = self._recordings.pop(row)
         self._recording_settings.pop(path, None)
+        self._recording_rois.pop(path, None)
+        self._sessions.pop(path, None)
+        self._saved_results.pop(path, None)
+        self._imported_results.pop(path, None)
         self._personalized_recordings.discard(path)
         self._panel.recordings.takeItem(row)
         self._panel.status.clear()
@@ -509,53 +661,74 @@ class MultiFileController(QObject):
     def _show_recording_status(self, row: int, status: str, result: str) -> None:
         path = self._recordings[row]
         item = self._panel.recordings.item(row)
-        item.setText(f"{path.name}  -  {status}" + (f"  -  {result}" if result else ""))
-        item.setData(Qt.ItemDataRole.UserRole, result or None)
-        ready = status == texts.MULTI_FILE_READY
-        item.setData(_READY_ROLE, ready)
-        tooltip = f"{path}\n{result or status}"
-        if result:
-            tooltip += f"\n{texts.MULTI_FILE_OPEN_RESULT_HINT}"
-        elif ready:
-            tooltip += f"\n{texts.MULTI_FILE_OPEN_RECORDING_HINT}"
+        if result and status == texts.MULTI_FILE_SAVED and self._task is not None:
+            if path in self._imported_results and self._common_settings is not None:
+                self._recording_settings.setdefault(
+                    path, self._settings_for_recording(path, self._common_settings)
+                )
+            self._saved_results[path] = Path(result)
+            self._imported_results.pop(path, None)
+            self._sessions.pop(path, None)
+        result_path = self._result_path(path)
+        mode = (
+            texts.MULTI_FILE_PERSONAL_PROFILE
+            if path in self._personalized_recordings
+            else texts.MULTI_FILE_COMMON_PROFILE
+        )
+        label = f"{path.name}  -  {status}  -  {mode}"
+        if status == texts.MULTI_FILE_SAVED and result_path:
+            label += f"  -  {result_path}"
+        item.setText(label)
+        item.setData(_STATUS_ROLE, status)
+        hint = texts.MULTI_FILE_OPEN_RESULT_HINT if result_path else texts.MULTI_FILE_OPEN_RECORDING_HINT
+        tooltip = f"{path}\n{status}\n{mode}\n{hint}"
+        if result_path:
+            tooltip += f"\n{result_path}"
         item.setToolTip(tooltip)
         self._mark_active_result(item)
+
+    def _result_path(self, path: Path) -> Path | None:
+        """Return the JSON path associated with a CZI, if available."""
+        imported = self._imported_results.get(path)
+        return imported.params_path if imported is not None else self._saved_results.get(path)
 
     def _open_result(self, item: QListWidgetItem) -> None:
         """Open a queued recording or its saved result after a double-click.
 
         Args:
-            item: List item carrying the result path, if available.
+            item: List item for the requested recording.
         """
         if self._task is not None or self._pending or self._replacement is not None:
             return
-        result = item.data(Qt.ItemDataRole.UserRole)
-        if result:
-            self._remember_active_settings()
-            self._files.open_results(Path(result))
-        elif item.data(_READY_ROLE):
-            row = self._panel.recordings.row(item)
-            self._open_reference(self._recordings[row])
+        row = self._panel.recordings.row(item)
+        path = self._recordings[row]
+        source = self._files.source
+        if path == self._reference:
+            result = self._result_path(path)
+            if result is None or (
+                isinstance(source, PrecomputedFrameSource) and source.params_path == result
+            ):
+                return
+            # Prefer the newly generated result over the currently displayed analysis
+            self._open_reference(path)
+            if self._replacement is not None:
+                self._sessions.pop(path, None)
+        else:
+            self._open_reference(path)
 
     def _mark_active_recording(self) -> None:
         for row in range(self._panel.recordings.count()):
             self._mark_active_result(self._panel.recordings.item(row))
 
     def _mark_active_result(self, item: QListWidgetItem) -> None:
-        """Highlight a row if its saved result is open.
+        """Highlight the row for the recording currently in the viewer.
 
         Args:
-            item: List item to compare against the active result.
+            item: List item to compare against the active recording.
         """
-        source = self._files.source
-        result = item.data(Qt.ItemDataRole.UserRole)
-        active = (
-            isinstance(source, PrecomputedFrameSource)
-            and source.params_path is not None
-            and result == str(source.params_path)
-        )
+        row = self._panel.recordings.row(item)
         font = item.font()
-        font.setBold(active)
+        font.setBold(self._recordings[row] == self._reference)
         item.setFont(font)
 
     def _finished(self, task: int, completed: int) -> None:

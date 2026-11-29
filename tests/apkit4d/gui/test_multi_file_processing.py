@@ -86,8 +86,6 @@ def test_multi_file_menu_runs_independent_pipeline_exports(qapp, qtbot, tmp_path
         assert session.blobs is not None
         assert session.tracking is not None
 
-    with qtbot.assertNotEmitted(files.loaded):
-        panel.recordings.itemDoubleClicked.emit(panel.recordings.item(2))
     panel.recordings.setCurrentRow(2)
     panel.remove.click()
     assert panel.recordings.count() == 2
@@ -113,7 +111,7 @@ def test_multi_file_menu_runs_independent_pipeline_exports(qapp, qtbot, tmp_path
     with qtbot.waitSignal(files.loaded):
         panel.remove.click()
     assert files.source.path == second
-    assert not isinstance(files.source, PrecomputedFrameSource)
+    assert isinstance(files.source, PrecomputedFrameSource)
     assert controller.pipeline_model.get_step_params(PipelineStep.DETECTION)["threshold"] == 0.25
     assert export.output_dir.text() == str(output)
     assert export.format.currentText() == "csv"
@@ -126,7 +124,7 @@ def test_multi_file_menu_runs_independent_pipeline_exports(qapp, qtbot, tmp_path
     panel.remove.click()
     assert panel.recordings.count() == 1
     assert files.source.path == second
-    assert not panel.recordings.item(0).font().bold()
+    assert panel.recordings.item(0).font().bold()
 
 
 def test_add_files_starts_a_queue_with_the_active_recording(qapp, qtbot, tmp_path, monkeypatch):
@@ -221,7 +219,7 @@ def test_batch_can_mix_common_and_personalized_recording_settings(qapp, qtbot, t
     assert (results[second].metadata["t0"], results[second].metadata["t1"]) == (1, 1)
 
     qtbot.keyClick(panel.settings_mode, Qt.Key.Key_Up)
-    assert model.get_roi_params().region is None
+    assert model.get_roi_params().region == roi
     assert model.get_step_params(PipelineStep.DETECTION)["threshold"] == 0.35
     assert export.first_frame.value() == 2
     assert export.last_frame.value() == 2
@@ -231,13 +229,21 @@ def test_batch_can_mix_common_and_personalized_recording_settings(qapp, qtbot, t
     assert export.last_frame.value() == 1
     qtbot.keyClick(panel.settings_mode, Qt.Key.Key_Up)
 
+    with qtbot.waitSignal(files.loaded):
+        panel.recordings.itemDoubleClicked.emit(panel.recordings.item(1))
+    assert model.get_roi_params().region is None
+    with qtbot.waitSignal(files.loaded):
+        panel.recordings.itemDoubleClicked.emit(panel.recordings.item(0))
+    assert model.get_roi_params().region == roi
+
     panel.run.click()
     qtbot.waitUntil(panel.run.isEnabled, timeout=15000)
     assert panel.status.text() == "Saved results for 2 of 2 recordings."
 
-    # A shared crop can fit one recording and exceed the other recording's bounds.
-    common_roi = RegionOfInterest(0, 20, 0, 20, 0, 110)
-    model.set_roi_params(model.get_roi_params().with_region(common_roi))
+    with qtbot.waitSignal(files.loaded):
+        panel.recordings.itemDoubleClicked.emit(panel.recordings.item(1))
+    oversized_roi = RegionOfInterest(0, 20, 0, 20, 0, 110)
+    model.set_roi_params(model.get_roi_params().with_region(oversized_roi))
     panel.run.click()
     qtbot.waitUntil(panel.run.isEnabled, timeout=15000)
     assert panel.status.text() == "Saved results for 1 of 2 recordings."
