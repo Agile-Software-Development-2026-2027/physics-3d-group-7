@@ -351,21 +351,27 @@ class MainController(QObject):
         volume = self._volume_controller
         playback = self._playback_controller
         config = self._frame_loading_config
+        source = self._file_controller.source
 
-        if volume is None or self._file_controller.source is None:
+        if volume is None or source is None:
             return
 
-        if config.mode not in (FrameLoadingMode.AUTOMATIC, FrameLoadingMode.MANUAL):
+        if config.mode == FrameLoadingMode.LAZY:
             volume.set_preload_frames([])
             return
 
-        frames = select_preload_frames(
-            current_frame=playback.frame,
-            last_frame=playback.last_frame,
-            fps=playback.speed,
-            step=playback.step,
-            lookahead_seconds=config.lookahead_seconds,
-        )
+        if config.mode == FrameLoadingMode.FULL:
+            frames = list(range(playback.frame + 1, source.info.n_t))
+            frames.extend(range(playback.frame + 1))
+        else:
+            frames = select_preload_frames(
+                current_frame=playback.frame,
+                last_frame=playback.last_frame,
+                fps=playback.speed,
+                step=playback.step,
+                lookahead_seconds=config.lookahead_seconds,
+            )
+
         volume.set_preload_frames(frames)
 
     @property

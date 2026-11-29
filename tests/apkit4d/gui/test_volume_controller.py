@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
+from typing import cast
 
 import numpy as np
 import pytest
@@ -8,6 +9,7 @@ from numpy.typing import NDArray
 
 from apkit4d.core.models import PreprocessingConfig
 from apkit4d.core.roi import RegionOfInterest
+from apkit4d.gui.controllers.main_controller import MainController
 from apkit4d.gui.controllers.task_runner import wait_for_background_tasks
 from apkit4d.gui.controllers.volume_controller import PreparedVolume, VolumeController
 from apkit4d.gui.models.frame_loading_config import (
@@ -707,3 +709,49 @@ def test_cache_is_cleared_when_roi_changes(qtbot, cache_controller) -> None:
     assert prepared is not None
     assert prepared.cropped.raw_roi_volume.shape == (4, 8, 8)
     assert source.read_calls == [0, 1, 1]
+
+
+@pytest.mark.parametrize(
+    ("capacity", "expected_reads", "expected_cached"),
+    [
+        (5, [0, 1, 2, 3, 4], [0, 1, 2, 3, 4]),
+        (2, [0, 1, 2], [1, 2]),
+    ],
+)
+def test_full_loading(qtbot, cache_controller, capacity, expected_reads, expected_cached) -> None:
+    controller, view, _ = cache_controller
+    source = FakeSource()
+
+    config = FrameLoadingConfig(mode=FrameLoadingMode.FULL)
+    controller.set_frame_loading_config(config)
+    controller.set_source(Path("test.czi"), source)
+
+    qtbot.waitUntil(lambda: len(view.grids) == 1, timeout=5000)
+
+    prepared = controller._frame_cache.get(0)
+    assert prepared is not None
+
+    controller._memory_timer.stop()
+    controller._frame_cache.set_limit(capacity * prepared.nbytes)
+
+    main = cast(
+        MainController,
+        SimpleNamespace(
+            _volume_controller=controller,
+            _file_controller=SimpleNamespace(source=source),
+            _playback_controller=SimpleNamespace(frame=0),
+            _frame_loading_config=config,
+        ),
+    )
+
+    MainController._refresh_preloading(main)
+
+    qtbot.waitUntil(lambda: not controller._busy, timeout=5000)
+
+    assert source.read_calls == expected_reads
+    assert len(view.grids) == 1
+    assert len(controller._frame_cache) == len(expected_cached)
+    assert controller._frame_cache.size_bytes <= controller._frame_cache.max_bytes
+
+    for frame in expected_cached:
+        assert controller._frame_cache.get(frame) is not None
