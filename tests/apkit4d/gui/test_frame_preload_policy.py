@@ -8,9 +8,7 @@ def test_select_preload_frames() -> None:
 
 
 def test_frame_step() -> None:
-    assert select_preload_frames(100, 200, 5.0, 2, 2.0) == list(
-        range(102, 121, 2)
-    )
+    assert select_preload_frames(100, 200, 5.0, 2, 2.0) == list(range(102, 121, 2))
 
 
 def test_fractional_lookahead() -> None:

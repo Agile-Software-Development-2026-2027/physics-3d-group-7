@@ -14,6 +14,7 @@ How a frame is handled:
 """
 
 import math
+from collections import deque
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
@@ -131,6 +132,7 @@ class VolumeController(QObject):
         self._busy = False
         self._loading = (0, 0)  # generation and frame that are being read
         self._loading_is_preload = False
+        self._preload_queue: deque[int] = deque()
         self._frame_loading_config = FrameLoadingConfig()
         self._frame_cache = FrameCache(max_bytes=0)
         self._initial_available_bytes = 0
@@ -257,6 +259,7 @@ class VolumeController(QObject):
 
     def set_frame_loading_config(self, config: FrameLoadingConfig) -> None:
         """Apply new frame loading settings."""
+        self._preload_queue.clear()
         self._frame_loading_config = config
         self._update_memory_monitor()
 
@@ -281,6 +284,8 @@ class VolumeController(QObject):
             self._frame_cache.size_bytes,
             self._initial_available_bytes,
         )
+        if limit < self._frame_cache.max_bytes:
+            self._preload_queue.clear()
         self._frame_cache.set_limit(limit)
 
     def set_source(self, _path: Path, source: FrameSource) -> None:
@@ -291,6 +296,7 @@ class VolumeController(QObject):
             _path: Path of the file, which the signal that calls this method also carries.
             source: The open recording.
         """
+        self._preload_queue.clear()
         self._generation += 1
         self._frame_cache.clear()
         self._suggest_generation = self._generation
@@ -327,6 +333,7 @@ class VolumeController(QObject):
 
     def clear_source(self) -> None:
         """Release cached frames when the recording is closed."""
+        self._preload_queue.clear()
         self._generation += 1
         self._source = None
         self._usable = False
@@ -340,12 +347,12 @@ class VolumeController(QObject):
         self._update_memory_monitor()
 
     def show_frame(self, frame: int) -> None:
-        """
-        Show a frame from the cache or read it in the background.
+        """Show a requested frame and discard pending preloads."""
+        self._preload_queue.clear()
+        self._request_frame(frame)
 
-        Args:
-            frame: Index of the frame, starting from 0.
-        """
+    def _request_frame(self, frame: int) -> None:
+        """Show a frame from the cache or read it in the background."""
         source = self._source
         if source is None or not self._usable:
             return
@@ -354,9 +361,7 @@ class VolumeController(QObject):
             if self._loading_is_preload:
                 self._wanted = frame
             else:
-                self._wanted = (
-                    None if self._loading == (self._generation, frame) else frame
-                )
+                self._wanted = None if self._loading == (self._generation, frame) else frame
             return
 
         volume = self._frame_cache.get(frame)
@@ -387,6 +392,35 @@ class VolumeController(QObject):
         self._start_reading(source, frame, preload=True)
         return True
 
+    def set_preload_frames(self, frames: list[int]) -> None:
+        """Replace the queue of frames to preload."""
+        self._preload_queue.clear()
+
+        source = self._source
+        volume = self._current_full_volume
+        if source is None or not self._usable:
+            return
+        if volume is None or volume.nbytes == 0:
+            return
+
+        capacity = self._frame_cache.max_bytes // volume.nbytes
+        candidates = [frame for frame in dict.fromkeys(frames) if 0 <= frame < source.info.n_t]
+
+        for frame in candidates[:capacity]:
+            if self._frame_cache.get(frame) is None:
+                self._preload_queue.append(frame)
+
+        self._start_next_preload()
+
+    def _start_next_preload(self) -> None:
+        """Start the next pending preload when the reader is idle."""
+        if self._busy or self._wanted is not None:
+            return
+        while self._preload_queue:
+            frame = self._preload_queue.popleft()
+            if self.preload_frame(frame):
+                return
+
     def reset_camera(self) -> None:
         """Bring the 3D view back to its initial position, showing again the volume that is on screen."""
         if self._last_grid is not None:
@@ -408,9 +442,7 @@ class VolumeController(QObject):
         """Show or hide the orientation axes in the 3D view."""
         self._view.set_axes_visible(visible)
 
-    def _start_reading(
-        self, source: FrameSource, frame: int, *, preload: bool = False
-    ) -> None:
+    def _start_reading(self, source: FrameSource, frame: int, *, preload: bool = False) -> None:
         self._busy = True
         self._loading = (self._generation, frame)
         self._loading_is_preload = preload
@@ -452,12 +484,9 @@ class VolumeController(QObject):
 
     def _on_read_failed(self, _task_id: int, error: Exception) -> None:
         generation, frame = self._finish_reading()
-        if generation == self._generation:
-            if not self._loading_is_preload or self._wanted == frame:
-                reason = str(error) or type(error).__name__
-                self._fail(
-                    texts.STATUS_FRAME_FAILED.format(frame=frame, reason=reason)
-                )
+        if generation == self._generation and (not self._loading_is_preload or self._wanted == frame):
+            reason = str(error) or type(error).__name__
+            self._fail(texts.STATUS_FRAME_FAILED.format(frame=frame, reason=reason))
         self._read_the_next_frame()
 
     def _finish_reading(self) -> tuple[int, int]:
@@ -465,10 +494,10 @@ class VolumeController(QObject):
         return self._loading
 
     def _read_the_next_frame(self) -> None:
-        if self._wanted is None or self._source is None:
-            return
-        frame, self._wanted = self._wanted, None
-        self.show_frame(frame)
+        if self._wanted is not None and self._source is not None:
+            frame, self._wanted = self._wanted, None
+            self._request_frame(frame)
+        self._start_next_preload()
 
     def _show(
         self,
