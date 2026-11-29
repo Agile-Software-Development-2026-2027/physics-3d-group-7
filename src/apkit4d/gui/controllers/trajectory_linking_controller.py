@@ -1,10 +1,12 @@
 """Controller for asynchronous trajectory linking and Stage 4 pipeline orchestration."""
 
 import logging
+import math
 import time
 from functools import partial
 from typing import cast
 
+import numpy as np
 import pandas as pd
 from PySide6.QtCore import QObject, QTimer, Signal
 
@@ -19,6 +21,34 @@ from apkit4d.tracking.linker import ParticleLinker, TrackingResult
 from apkit4d.tracking.motion import compute_xy_side_um
 
 logger = logging.getLogger(__name__)
+
+
+def _source_info(file_controller: FileController | None) -> object | None:
+    """Return the active source's `info` object when both are available."""
+    source = file_controller.source if file_controller is not None else None
+    return getattr(source, "info", None) if source is not None else None
+
+
+def _axis_extent_um(count: object, px_size: object) -> float | None:
+    """Return finite positive physical axis extent (µm) from pixel count and spacing."""
+    if not isinstance(count, (int, float, np.number)) or isinstance(count, bool):
+        return None
+    if not isinstance(px_size, (int, float, np.number)) or isinstance(px_size, bool):
+        return None
+    extent = float(count) * float(px_size)
+    return extent if math.isfinite(extent) and extent > 0.0 else None
+
+
+def _xy_side_from_source(file_controller: FileController | None) -> float | None:
+    """Extract the largest finite positive XY extent (µm) from the open source."""
+    src_info = _source_info(file_controller)
+    if src_info is None:
+        return None
+
+    x_um = _axis_extent_um(getattr(src_info, "n_x", None), getattr(src_info, "px_size_x", None))
+    y_um = _axis_extent_um(getattr(src_info, "n_y", None), getattr(src_info, "px_size_y", None))
+    sides = [side for side in (x_um, y_um) if side is not None]
+    return max(sides) if sides else None
 
 
 class TrajectoryLinkingController(QObject):
@@ -175,14 +205,8 @@ class TrajectoryLinkingController(QObject):
         detections, metadata = batch_results
         dt_s = metadata.get("info", {}).get("dt_s")
         xy_side_um = compute_xy_side_um(metadata)
-        if (
-            xy_side_um is None
-            and self._file_controller is not None
-            and self._file_controller.source is not None
-        ):
-            src_info = self._file_controller.source.info
-            side = float(max(src_info.n_x * src_info.px_size_x, src_info.n_y * src_info.px_size_y))
-            xy_side_um = side if side > 0.0 else None
+        if xy_side_um is None:
+            xy_side_um = _xy_side_from_source(self._file_controller)
 
         self._tracking_running_config = config
         self._tracking_running_generation = self._tracking_generation
@@ -233,11 +257,10 @@ class TrajectoryLinkingController(QObject):
             return
 
         if self._trajectory_controller is not None:
-            dt_s = (
-                self._file_controller.source.info.dt_s
-                if self._file_controller is not None and self._file_controller.source is not None
-                else None
-            )
+            src_info = _source_info(self._file_controller)
+            dt_s = getattr(src_info, "dt_s", None)
+            if dt_s is None and self._pipeline_model.batch_results is not None:
+                dt_s = self._pipeline_model.batch_results[1].get("info", {}).get("dt_s")
             current_frame = self._playback_controller.frame if self._playback_controller is not None else 0
             self._trajectory_controller.set_trajectories(
                 tracking_result.tracks,
