@@ -130,6 +130,7 @@ class VolumeController(QObject):
         self._wanted: int | None = None  # the frame to read next, if one was requested meanwhile
         self._busy = False
         self._loading = (0, 0)  # generation and frame that are being read
+        self._loading_is_preload = False
         self._frame_loading_config = FrameLoadingConfig()
         self._frame_cache = FrameCache(max_bytes=0)
         self._initial_available_bytes = 0
@@ -350,7 +351,12 @@ class VolumeController(QObject):
             return
 
         if self._busy:
-            self._wanted = None if self._loading == (self._generation, frame) else frame
+            if self._loading_is_preload:
+                self._wanted = frame
+            else:
+                self._wanted = (
+                    None if self._loading == (self._generation, frame) else frame
+                )
             return
 
         volume = self._frame_cache.get(frame)
@@ -360,6 +366,26 @@ class VolumeController(QObject):
             return
 
         self._start_reading(source, frame)
+
+    def preload_frame(self, frame: int) -> bool:
+        """Read a frame in the background without displaying it."""
+        source = self._source
+        volume = self._current_full_volume
+
+        if source is None or not self._usable or self._busy:
+            return False
+
+        if not 0 <= frame < source.info.n_t:
+            return False
+
+        if volume is None or volume.nbytes > self._frame_cache.max_bytes:
+            return False
+
+        if self._frame_cache.get(frame) is not None:
+            return False
+
+        self._start_reading(source, frame, preload=True)
+        return True
 
     def reset_camera(self) -> None:
         """Bring the 3D view back to its initial position, showing again the volume that is on screen."""
@@ -382,19 +408,27 @@ class VolumeController(QObject):
         """Show or hide the orientation axes in the 3D view."""
         self._view.set_axes_visible(visible)
 
-    def _start_reading(self, source: FrameSource, frame: int) -> None:
+    def _start_reading(
+        self, source: FrameSource, frame: int, *, preload: bool = False
+    ) -> None:
         self._busy = True
         self._loading = (self._generation, frame)
+        self._loading_is_preload = preload
         self._runner.run(partial(source.read, frame))
 
     def _on_read(self, _task_id: int, volume: NDArray) -> None:
         generation, frame = self._finish_reading()
+        is_preload = self._loading_is_preload
 
         if generation == self._generation:
             if self._frame_cache.max_bytes > 0:
                 self._frame_cache.put(frame, volume)
 
-            self._show_loaded_frame(frame, volume)
+            if not is_preload:
+                self._show_loaded_frame(frame, volume)
+            elif self._wanted == frame:
+                self._wanted = None
+                self._show_loaded_frame(frame, volume)
 
         self._read_the_next_frame()
 
@@ -419,8 +453,11 @@ class VolumeController(QObject):
     def _on_read_failed(self, _task_id: int, error: Exception) -> None:
         generation, frame = self._finish_reading()
         if generation == self._generation:
-            reason = str(error) or type(error).__name__
-            self._fail(texts.STATUS_FRAME_FAILED.format(frame=frame, reason=reason))
+            if not self._loading_is_preload or self._wanted == frame:
+                reason = str(error) or type(error).__name__
+                self._fail(
+                    texts.STATUS_FRAME_FAILED.format(frame=frame, reason=reason)
+                )
         self._read_the_next_frame()
 
     def _finish_reading(self) -> tuple[int, int]:

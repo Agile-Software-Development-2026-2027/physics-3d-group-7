@@ -493,3 +493,37 @@ def test_closing_source_releases_cache(qtbot, cache_controller) -> None:
     assert len(controller._frame_cache) == 0
     assert controller._frame_cache.size_bytes == 0
     assert not controller._memory_timer.isActive()
+
+def test_preloading_does_not_display_frame(qtbot, cache_controller) -> None:
+    controller, view, _ = cache_controller
+    source = FakeSource()
+
+    controller.set_source(Path("test.czi"), source)
+    qtbot.waitUntil(lambda: len(view.grids) == 1, timeout=5000)
+
+    assert controller.preload_frame(1)
+    qtbot.waitUntil(lambda: not controller._busy, timeout=5000)
+
+    assert len(view.grids) == 1
+    assert controller._frame_cache.get(1) is not None
+    assert source.read_calls == [0, 1]
+
+    controller.show_frame(1)
+    qtbot.waitUntil(lambda: len(view.grids) == 2, timeout=5000)
+
+    assert source.read_calls == [0, 1]
+
+
+def test_requested_preloading_frame_is_displayed(qtbot, cache_controller) -> None:
+    controller, view, _ = cache_controller
+    source = FakeSource()
+
+    controller.set_source(Path("test.czi"), source)
+    qtbot.waitUntil(lambda: len(view.grids) == 1, timeout=5000)
+
+    assert controller.preload_frame(1)
+    controller.show_frame(1)
+
+    qtbot.waitUntil(lambda: len(view.grids) == 2, timeout=5000)
+
+    assert source.read_calls == [0, 1]
