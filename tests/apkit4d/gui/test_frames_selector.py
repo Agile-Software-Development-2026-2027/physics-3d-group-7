@@ -368,6 +368,13 @@ def test_set_selected_frames_sets_both_ends(selector: FramesSelector):
     assert selector._end_frame.value() == 18
 
 
+def test_set_selected_frames_can_move_past_the_previous_end(selector: FramesSelector):
+    selector.set_selected_frames(12, 13)
+    selector.set_selected_frames(16, 18)
+
+    assert selector.selected_frames == FrameRange(15, 17)
+
+
 def test_set_selected_frames_converts_to_zero_based(selector: FramesSelector):
     selector.set_selected_frames(11, 11)
 

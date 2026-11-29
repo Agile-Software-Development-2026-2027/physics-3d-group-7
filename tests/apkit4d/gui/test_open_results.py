@@ -242,3 +242,62 @@ def test_opened_results_can_be_exported_again_with_their_tracks_and_roi(qtbot, q
     assert again["tracking"]["min_len"] == 2
     assert read_table(tmp_path / "again" / again["table"])["frame"].tolist() == [0, 1, 1, 2]
     assert read_table(tmp_path / "again" / again["tracks_table"])["track_id"].tolist() == [0, 0, 0]
+
+
+def test_mixed_queue_restores_settings_and_analysis_per_recording(window, qtbot, saved, tmp_path, qapp):
+    recording, params = saved
+    raw = tmp_path / "raw.czi"
+    raw.touch()
+    controller = MainController(window, qapp, window, open_source=FakeRecording)
+    files = controller.file_controller
+    model = controller.pipeline_model
+    panel = window.multi_file_panel
+    volume = window.findChild(QAction, names.SHOW_VOLUME_ACTION)
+
+    with qtbot.waitSignal(files.loaded):
+        window.files_selected.emit([params, raw])
+    assert files.source.path == recording
+    assert panel.recordings.count() == 2
+    assert panel.settings_mode.currentIndex() == 1
+    assert "Personalized settings" in panel.recordings.item(0).text()
+    assert controller.tracking_result is not None
+    window.set_volume_visible(False)
+
+    with qtbot.waitSignal(files.loaded):
+        panel.recordings.itemDoubleClicked.emit(panel.recordings.item(1))
+    assert files.source.path == raw
+    assert panel.settings_mode.currentIndex() == 0
+    assert model.batch_results is None
+    assert controller.tracking_result is None
+    assert volume.isChecked()
+
+    model.update_step_params(PipelineStep.DETECTION, threshold=0.4)
+    model.update_step_params(PipelineStep.PREPROCESSING, gamma_correction_to_apply=1.2)
+    detections = read_table(params.with_name("sample_blobs.parquet")).iloc[:1]
+    model.set_batch_results(detections, {"czi": str(raw)})
+    for step in (PipelineStep.ROI, PipelineStep.PREPROCESSING, PipelineStep.DETECTION):
+        model.set_step_status(step, StepStatus.COMPLETED)
+    model.update_step_params(PipelineStep.DETECTION, threshold=0.5)
+
+    with qtbot.waitSignal(files.loaded):
+        panel.recordings.itemDoubleClicked.emit(panel.recordings.item(0))
+    assert model.get_step_params(PipelineStep.DETECTION)["threshold"] == 0.25
+    assert model.get_roi_params().region == ROI
+    assert controller.tracking_result is not None
+
+    panel.settings_mode.setCurrentIndex(0)
+    panel.settings_mode.activated.emit(0)
+    assert "Common settings" in panel.recordings.item(0).text()
+    assert model.get_step_params(PipelineStep.DETECTION)["threshold"] == 0.5
+    assert model.get_roi_params().region == ROI
+    preprocessing = window.right_panel.get_section(PipelineStep.PREPROCESSING)
+    assert preprocessing.get_params().gamma_correction_to_apply == 1.2
+    assert model.get_step_params(PipelineStep.PREPROCESSING)["gamma_correction_to_apply"] == 1.2
+
+    with qtbot.waitSignal(files.loaded):
+        panel.recordings.itemDoubleClicked.emit(panel.recordings.item(1))
+    assert model.get_roi_params().region is None
+    assert model.get_status(PipelineStep.DETECTION) == StepStatus.COMPLETED
+    assert model.is_step_dirty(PipelineStep.DETECTION)
+    assert model.batch_results[0].equals(detections)
+    assert controller.tracking_result is None
