@@ -453,13 +453,14 @@ class MultiFileController(QObject):
 
     def _capture_settings(self) -> RecordingSettings:
         """Read the current analysis settings and frame bounds from the controls."""
+        frames = self._export.selected_frames
         return RecordingSettings(
             preprocessing=self._pipeline.get_preproc_params(),
             detection=DetectionConfig(**self._pipeline.get_step_params(PipelineStep.DETECTION)),
             tracking=TrackingConfig(**self._pipeline.get_step_params(PipelineStep.TRACKING)),
             roi=self._pipeline.get_roi_params().region,
-            first=self._export.first_frame.value(),
-            last=self._export.last_frame.value(),
+            first=frames.start_display if frames is not None else 1,
+            last=frames.end_display if frames is not None else 1,
             include_tracking=self._panel.tracking.isChecked(),
         )
 
@@ -595,13 +596,7 @@ class MultiFileController(QObject):
             self._export.output_dir.setText(folder)
         if fmt is not None:
             self._export.format.setCurrentText(fmt)
-        # Show the requested frame range even when a shorter recording cannot process it.
-        source = self._files.source
-        frame_count = source.info.n_t if source is not None else 1
-        self._export.first_frame.setMaximum(max(frame_count, settings.first))
-        self._export.first_frame.setValue(settings.first)
-        self._export.last_frame.setMaximum(max(frame_count, settings.last))
-        self._export.last_frame.setValue(settings.last)
+        self._export.set_selected_frames(settings.first, settings.last)
         self._panel.tracking.setChecked(settings.include_tracking)
 
     def _remove_row(self, row: int) -> None:
@@ -630,6 +625,10 @@ class MultiFileController(QObject):
         if not output_dir.is_dir():
             self._panel.status.setText(texts.MULTI_FILE_OUTPUT_ERROR)
             return
+        if self._export.selected_frames is None:
+            self._panel.status.setText(texts.MULTI_FILE_NO_FRAMES_ERROR)
+            return
+
         self._remember_active_settings()
         common = self._common_settings or self._capture_settings()
         # Validate the shared settings once when all recordings use them.

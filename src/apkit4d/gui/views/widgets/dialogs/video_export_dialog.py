@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from apkit4d.core.frame_range import FrameRange
 from apkit4d.gui.constants import names, texts
 from apkit4d.gui.controllers.video_export_controller import (
     DEFAULT_RESOLUTION,
@@ -29,6 +30,7 @@ from apkit4d.gui.controllers.video_export_controller import (
     VideoExportController,
 )
 from apkit4d.gui.views.widgets.frame_slider import FrameSlider
+from apkit4d.gui.views.widgets.frames_selector import FramesSelector
 from apkit4d.gui.views.widgets.wheel_guard import install_wheel_guard
 
 
@@ -106,23 +108,9 @@ class VideoExportDialog(QDialog):
         group = QGroupBox("Frame Range")
         layout = QHBoxLayout(group)
 
-        first_frame_row = QHBoxLayout()
-        first_frame_row.addStretch()
-        first_frame_row.addWidget(QLabel(texts.EXPORT_LABEL_FIRST_FRAME))
-        self._first_frame_spin = QSpinBox()
-        self._first_frame_spin.setObjectName(names.VIDEO_EXPORT_FIRST_FRAME)
-        first_frame_row.addWidget(self._first_frame_spin)
-        first_frame_row.addStretch()
-        layout.addLayout(first_frame_row, stretch=1)
-
-        last_frame_row = QHBoxLayout()
-        last_frame_row.addStretch()
-        last_frame_row.addWidget(QLabel(texts.EXPORT_LABEL_LAST_FRAME))
-        self._last_frame_spin = QSpinBox()
-        self._last_frame_spin.setObjectName(names.VIDEO_EXPORT_LAST_FRAME)
-        last_frame_row.addWidget(self._last_frame_spin)
-        last_frame_row.addStretch()
-        layout.addLayout(last_frame_row, stretch=1)
+        self._frame_selector = FramesSelector(None)
+        self._frame_selector.setObjectName(names.VIDEO_EXPORT_FRAME_SELECTOR)
+        layout.addWidget(self._frame_selector)
 
         return group
 
@@ -255,13 +243,10 @@ class VideoExportDialog(QDialog):
     def _sync_from_controller(self) -> None:
         """Pull the current controller state into every widget."""
 
-        max_frame = max(1, self._controller.total_frames)
-
-        self._first_frame_spin.setRange(1, max_frame)
-        self._first_frame_spin.setValue(self._controller.first_frame + 1)
-
-        self._last_frame_spin.setRange(1, max_frame)
-        self._last_frame_spin.setValue(self._controller.last_frame + 1)
+        self._frame_selector.set_frame_range(self._controller.frame_bounds, True)
+        selected = self._controller.selected_frames
+        if selected is not None:
+            self._frame_selector.set_selected_frames(selected.start_display, selected.end_display)
 
         self._crf_slider.setValue(self._controller.crf)
         self._crf_value_label.setText(str(self._controller.crf))
@@ -292,8 +277,7 @@ class VideoExportDialog(QDialog):
     def _connect_widget_signals(self) -> None:
         """Connect widget signals to controller setters."""
 
-        self._first_frame_spin.valueChanged.connect(self._on_first_frame_changed)
-        self._last_frame_spin.valueChanged.connect(self._on_last_frame_changed)
+        self._frame_selector.selected_frames_confirmed.connect(self._on_selected_frames_changed)
         self._crf_slider.valueChanged.connect(self._on_crf_changed)
         self._fps_spin.valueChanged.connect(self._on_fps_changed)
         self._width_spin.valueChanged.connect(self._on_resolution_changed)
@@ -323,14 +307,15 @@ class VideoExportDialog(QDialog):
         if self._controller.total_frames > 0:
             self._controller.request_preview_frame(self._controller.first_frame)
 
-    def _on_first_frame_changed(self, value: int) -> None:
-        frame = value - 1
-        self._controller.set_first_frame(frame)
-        if self._controller.total_frames > 0:
-            self._controller.request_preview_frame(frame)
+    def _on_selected_frames_changed(self, selected: FrameRange | None):
+        if selected is None:
+            return
 
-    def _on_last_frame_changed(self, value: int) -> None:
-        self._controller.set_last_frame(value - 1)
+        self._controller.set_first_frame(selected.start)
+        if self._controller.total_frames > 0:
+            self._controller.request_preview_frame(selected.start)
+
+        self._controller.set_last_frame(selected.end)
 
     def _on_crf_changed(self, value: int) -> None:
         self._controller.set_crf(value)
@@ -439,18 +424,13 @@ class VideoExportDialog(QDialog):
     def _on_config_changed(self) -> None:
         """Updates the allowed ranges fo the spin boxes after the controller changed"""
 
-        max_frame = max(1, self._controller.total_frames)
-        self._first_frame_spin.setRange(1, max_frame)
-        self._last_frame_spin.setRange(1, max_frame)
-        self._first_frame_spin.setValue(self._controller.first_frame + 1)
-        self._last_frame_spin.setValue(self._controller.last_frame + 1)
+        self._frame_selector.set_frame_range(self._controller.frame_bounds)
         self._update_export_button_state()
 
     def _set_controls_enabled(self, enabled: bool) -> None:
         """Enables or disables all input controls."""
 
-        self._first_frame_spin.setEnabled(enabled)
-        self._last_frame_spin.setEnabled(enabled)
+        self._frame_selector.disable(not enabled)
         self._crf_slider.setEnabled(enabled)
         self._fps_spin.setEnabled(enabled)
         self._width_spin.setEnabled(enabled)

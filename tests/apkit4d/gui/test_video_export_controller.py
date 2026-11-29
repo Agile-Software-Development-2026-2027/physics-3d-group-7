@@ -6,11 +6,14 @@ import pytest
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QPushButton, QSpinBox
 
+from apkit4d.core.frame_range import FrameRange
 from apkit4d.gui.constants import names
 from apkit4d.gui.controllers.playback_controller import PlaybackController
 from apkit4d.gui.controllers.video_export_controller import VideoExportController
+from apkit4d.gui.models.pipeline_model import PipelineModel, PipelineStep
 from apkit4d.gui.views.playback.playback_bar import PlaybackBar
 from apkit4d.gui.views.widgets.dialogs.video_export_dialog import VideoExportDialog
+from apkit4d.gui.views.widgets.frames_selector import FramesSelector
 from apkit4d.io.czi import CziInfo, CziSource
 
 
@@ -70,9 +73,16 @@ def mock_source(tmp_path: Path):
     return source
 
 
+@pytest.fixture
+def pipeline_controller() -> MagicMock:
+    controller = MagicMock()
+    controller.model = PipelineModel()
+    return controller
+
+
 class TestVideoExportControllerConfig:
-    def test_initialization_defaults(self, mock_playback) -> None:
-        controller = VideoExportController(playback_controller=mock_playback)
+    def test_initialization_defaults(self, pipeline_controller, mock_playback) -> None:
+        controller = VideoExportController(pipeline_controller, playback_controller=mock_playback)
         assert controller.total_frames == 10
         assert controller.first_frame == 0
         assert controller.last_frame == 9
@@ -83,8 +93,10 @@ class TestVideoExportControllerConfig:
         assert not controller.is_exporting
         assert controller.is_available
 
-    def test_set_properties_and_emits_config_changed(self, mock_playback, qtbot, tmp_path: Path) -> None:
-        controller = VideoExportController(playback_controller=mock_playback)
+    def test_set_properties_and_emits_config_changed(
+        self, pipeline_controller, mock_playback, qtbot, tmp_path: Path
+    ) -> None:
+        controller = VideoExportController(pipeline_controller, playback_controller=mock_playback)
 
         with qtbot.waitSignal(controller.config_changed):
             controller.set_first_frame(2)
@@ -121,20 +133,23 @@ class TestVideoExportControllerConfig:
             controller.set_output_path(out_path)
         assert controller.output_path == out_path
 
-    def test_set_frame_range(self, mock_playback, qtbot) -> None:
-        controller = VideoExportController(playback_controller=mock_playback)
+    def test_set_frame_range(self, pipeline_controller, mock_playback, qtbot) -> None:
+        controller = VideoExportController(pipeline_controller, playback_controller=mock_playback)
         with qtbot.waitSignal(controller.config_changed):
-            controller.set_frame_range(1, 5)
+            controller.set_selected_frames(FrameRange(1, 5))
         assert controller.first_frame == 1
         assert controller.last_frame == 5
         assert controller.export_frame_count == 5
 
-    def test_set_and_clear_source(self, mock_playback, mock_source, tmp_path: Path) -> None:
-        controller = VideoExportController(playback_controller=mock_playback)
+    def test_set_and_clear_source(
+        self, pipeline_controller, mock_playback, mock_source, tmp_path: Path
+    ) -> None:
+        controller = VideoExportController(pipeline_controller, playback_controller=mock_playback)
         czi_path = tmp_path / "sample.czi"
 
         controller.set_source(czi_path, mock_source)
         assert controller.total_frames == 8
+        assert controller.selected_frames == FrameRange(0, 7)
         assert controller.first_frame == 0
         assert controller.last_frame == 7
         assert controller.output_path == tmp_path / "sample_export.mp4"
@@ -144,15 +159,18 @@ class TestVideoExportControllerConfig:
         assert controller.total_frames == 0
         assert controller.first_frame == 0
         assert controller.last_frame == 0
+        assert controller.selected_frames is None
         assert controller.output_path is None
         assert not controller.is_available
 
 
 class TestVideoExportExecution:
     def test_dialog_opens_output_folder_after_success(
-        self, mock_playback, qtbot, tmp_path: Path, monkeypatch
+        self, pipeline_controller, mock_playback, qtbot, tmp_path: Path, monkeypatch
     ) -> None:
-        controller = VideoExportController(playback_controller=mock_playback, view=MockView())
+        controller = VideoExportController(
+            pipeline_controller, playback_controller=mock_playback, view=MockView()
+        )
         dialog = VideoExportDialog(controller)
         qtbot.addWidget(dialog)
         button = dialog.findChild(QPushButton, names.VIDEO_EXPORT_OPEN_FOLDER_BUTTON)
@@ -172,30 +190,32 @@ class TestVideoExportExecution:
         assert len(opened_urls) == 1
         assert Path(opened_urls[0].toLocalFile()) == tmp_path
 
-    def test_dialog_uses_one_based_frame_numbers(self, mock_playback, qtbot) -> None:
+    def test_dialog_uses_one_based_frame_numbers(self, pipeline_controller, mock_playback, qtbot) -> None:
         controller = VideoExportController(
+            pipeline_controller,
             playback_controller=mock_playback,
             view=MockView(),
         )
-        controller.set_frame_range(2, 7)
+        controller.set_selected_frames(FrameRange(2, 7))
         dialog = VideoExportDialog(controller)
         qtbot.addWidget(dialog)
 
-        first_frame = dialog.findChild(QSpinBox, names.VIDEO_EXPORT_FIRST_FRAME)
-        last_frame = dialog.findChild(QSpinBox, names.VIDEO_EXPORT_LAST_FRAME)
-        assert first_frame is not None
-        assert last_frame is not None
-        assert (first_frame.value(), last_frame.value()) == (3, 8)
+        frames_selector = dialog.findChild(FramesSelector, names.VIDEO_EXPORT_FRAME_SELECTOR)
+        assert frames_selector is not None
+        assert frames_selector.selected_frames is not None
+        assert frames_selector.selected_frames.start_display == 3
+        assert frames_selector.selected_frames.end_display == 8
 
-        first_frame.setValue(4)
-        last_frame.setValue(9)
+        frames_selector.set_selected_frames(4, 9)
 
         assert (controller.first_frame, controller.last_frame) == (3, 8)
         assert mock_playback.frame == 3
 
-    def test_dialog_resolution_controls_update_export_settings(self, mock_playback, qtbot) -> None:
+    def test_dialog_resolution_controls_update_export_settings(
+        self, pipeline_controller, mock_playback, qtbot
+    ) -> None:
         view = MockView()
-        controller = VideoExportController(playback_controller=mock_playback, view=view)
+        controller = VideoExportController(pipeline_controller, playback_controller=mock_playback, view=view)
         dialog = VideoExportDialog(controller)
         qtbot.addWidget(dialog)
 
@@ -211,9 +231,10 @@ class TestVideoExportExecution:
         assert controller.resolution == (1280, 720)
         assert view.screenshot_window_sizes[-1] == (1280, 720)
 
-    def test_dialog_exit_restores_playback_frame(self, mock_playback, qtbot) -> None:
+    def test_dialog_exit_restores_playback_frame(self, pipeline_controller, mock_playback, qtbot) -> None:
         mock_playback.go_to_frame(6)
         controller = VideoExportController(
+            pipeline_controller,
             playback_controller=mock_playback,
             view=MockView(),
         )
@@ -226,16 +247,19 @@ class TestVideoExportExecution:
 
         assert mock_playback.frame == 6
 
-    def test_live_viewport_export_stepping(self, mock_playback, qtbot, tmp_path: Path) -> None:
+    def test_live_viewport_export_stepping(
+        self, pipeline_controller, mock_playback, qtbot, tmp_path: Path
+    ) -> None:
         view = MockView(shape=(32, 32, 3))
         volume = MockVolumeController()
         controller = VideoExportController(
+            pipeline_controller,
             playback_controller=mock_playback,
             view=view,
             volume_controller=volume,  # type: ignore
         )
         out = tmp_path / "live_export.mp4"
-        controller.set_frame_range(0, 2)
+        controller.set_selected_frames(FrameRange(0, 2))
         controller.set_resolution(1280, 720)
         controller.set_output_path(out)
         previewed_frames: list[int] = []
@@ -258,16 +282,17 @@ class TestVideoExportExecution:
         assert out.stat().st_size > 0
         assert view.screenshot_call_count == 3
 
-    def test_cancel_export(self, mock_playback, qtbot, tmp_path: Path) -> None:
+    def test_cancel_export(self, pipeline_controller, mock_playback, qtbot, tmp_path: Path) -> None:
         view = MockView(shape=(32, 32, 3))
         volume = MockVolumeController()
         controller = VideoExportController(
+            pipeline_controller,
             playback_controller=mock_playback,
             view=view,
             volume_controller=volume,  # type: ignore
         )
         out = tmp_path / "cancel_live.mp4"
-        controller.set_frame_range(0, 5)
+        controller.set_selected_frames(FrameRange(0, 5))
         controller.set_output_path(out)
 
         controller.start_export()
@@ -279,16 +304,19 @@ class TestVideoExportExecution:
         assert not controller.is_exporting
         assert not out.exists()
 
-    def test_volume_failure_cancels_export(self, mock_playback, qtbot, tmp_path: Path) -> None:
+    def test_volume_failure_cancels_export(
+        self, pipeline_controller, mock_playback, qtbot, tmp_path: Path
+    ) -> None:
         view = MockView(shape=(32, 32, 3))
         volume = MockVolumeController()
         controller = VideoExportController(
+            pipeline_controller,
             playback_controller=mock_playback,
             view=view,
             volume_controller=volume,  # type: ignore
         )
         out = tmp_path / "fail_live.mp4"
-        controller.set_frame_range(0, 2)
+        controller.set_selected_frames(FrameRange(0, 2))
         controller.set_output_path(out)
 
         controller.start_export()
@@ -298,3 +326,157 @@ class TestVideoExportExecution:
 
         assert not controller.is_exporting
         assert not out.exists()
+
+
+def set_roi_frames(pipeline_controller, frames: FrameRange | None) -> None:
+    model = pipeline_controller.model
+    model.set_roi_params(model.get_roi_params().with_frame_range(frames))
+
+
+class TestVideoExportControllerRoiBounds:
+    def test_selection_follows_the_roi_when_it_shrinks(self, pipeline_controller, mock_playback) -> None:
+        controller = VideoExportController(pipeline_controller, playback_controller=mock_playback)
+
+        set_roi_frames(pipeline_controller, FrameRange(3, 6))
+
+        assert controller.selected_frames == FrameRange(3, 6)
+
+    def test_selection_inside_the_new_bounds_is_kept(self, pipeline_controller, mock_playback) -> None:
+        controller = VideoExportController(pipeline_controller, playback_controller=mock_playback)
+        controller.set_selected_frames(FrameRange(4, 5))
+
+        set_roi_frames(pipeline_controller, FrameRange(2, 8))
+
+        assert controller.selected_frames == FrameRange(4, 5)
+
+    def test_only_the_end_outside_the_bounds_is_clamped(self, pipeline_controller, mock_playback) -> None:
+        controller = VideoExportController(pipeline_controller, playback_controller=mock_playback)
+        controller.set_selected_frames(FrameRange(2, 8))
+
+        set_roi_frames(pipeline_controller, FrameRange(0, 5))
+
+        assert controller.selected_frames == FrameRange(2, 5)
+
+    def test_widening_the_roi_does_not_reset_the_selection(self, pipeline_controller, mock_playback) -> None:
+        # the user's choice must survive.
+        controller = VideoExportController(pipeline_controller, playback_controller=mock_playback)
+        set_roi_frames(pipeline_controller, FrameRange(3, 8))
+        controller.set_selected_frames(FrameRange(5, 7))
+
+        set_roi_frames(pipeline_controller, FrameRange(0, 9))
+
+        assert controller.selected_frames == FrameRange(5, 7)
+
+    def test_roi_without_frame_range_means_the_whole_recording(
+        self, pipeline_controller, mock_playback
+    ) -> None:
+        controller = VideoExportController(pipeline_controller, playback_controller=mock_playback)
+        set_roi_frames(pipeline_controller, FrameRange(3, 6))
+
+        set_roi_frames(pipeline_controller, None)
+
+        # The bounds are the whole recording again; the selection stays inside them.
+        controller.set_selected_frames(FrameRange(0, 9))
+        assert controller.selected_frames == FrameRange(0, 9)
+
+    def test_roi_beyond_the_recording_is_clamped(self, pipeline_controller, mock_playback) -> None:
+        controller = VideoExportController(pipeline_controller, playback_controller=mock_playback)
+
+        set_roi_frames(pipeline_controller, FrameRange(5, 50))
+
+        assert controller.selected_frames == FrameRange(5, 9)
+
+    def test_selection_cannot_leave_the_roi(self, pipeline_controller, mock_playback) -> None:
+        controller = VideoExportController(pipeline_controller, playback_controller=mock_playback)
+        set_roi_frames(pipeline_controller, FrameRange(3, 6))
+
+        controller.set_selected_frames(FrameRange(0, 9))
+        assert controller.selected_frames == FrameRange(3, 6)
+
+        controller.set_first_frame(0)
+        assert controller.first_frame == 3
+
+        controller.set_last_frame(9)
+        assert controller.last_frame == 6
+
+    def test_roi_change_emits_config_changed(self, pipeline_controller, mock_playback, qtbot) -> None:
+        controller = VideoExportController(pipeline_controller, playback_controller=mock_playback)
+
+        with qtbot.waitSignal(controller.config_changed):
+            set_roi_frames(pipeline_controller, FrameRange(3, 6))
+
+    def test_unchanged_roi_does_not_emit(self, pipeline_controller, mock_playback, qtbot) -> None:
+        controller = VideoExportController(pipeline_controller, playback_controller=mock_playback)
+        set_roi_frames(pipeline_controller, FrameRange(3, 6))
+
+        with qtbot.assertNotEmitted(controller.config_changed):
+            set_roi_frames(pipeline_controller, FrameRange(3, 6))
+
+    def test_other_stages_do_not_touch_the_selection(self, pipeline_controller, mock_playback) -> None:
+        controller = VideoExportController(pipeline_controller, playback_controller=mock_playback)
+        controller.set_selected_frames(FrameRange(2, 5))
+
+        pipeline_controller.model.update_step_params(PipelineStep.PREPROCESSING, normalization_enabled=True)
+
+        assert controller.selected_frames == FrameRange(2, 5)
+
+    def test_new_source_selects_all_its_frames(
+        self, pipeline_controller, mock_playback, mock_source, tmp_path: Path
+    ) -> None:
+        controller = VideoExportController(pipeline_controller, playback_controller=mock_playback)
+        controller.set_selected_frames(FrameRange(3, 6))
+
+        controller.set_source(tmp_path / "sample.czi", mock_source)
+
+        assert controller.selected_frames == FrameRange(0, 7)
+
+
+class TestVideoExportControllerSelection:
+    def test_first_frame_keeps_the_last(self, pipeline_controller, mock_playback) -> None:
+        controller = VideoExportController(pipeline_controller, playback_controller=mock_playback)
+        controller.set_selected_frames(FrameRange(2, 7))
+
+        controller.set_first_frame(4)
+
+        assert controller.selected_frames == FrameRange(4, 7)
+
+    def test_last_frame_keeps_the_first(self, pipeline_controller, mock_playback) -> None:
+        controller = VideoExportController(pipeline_controller, playback_controller=mock_playback)
+        controller.set_selected_frames(FrameRange(2, 7))
+
+        controller.set_last_frame(5)
+
+        assert controller.selected_frames == FrameRange(2, 5)
+
+    def test_first_frame_above_the_last_collapses_on_the_last(
+        self, pipeline_controller, mock_playback
+    ) -> None:
+        controller = VideoExportController(pipeline_controller, playback_controller=mock_playback)
+        controller.set_selected_frames(FrameRange(2, 5))
+
+        controller.set_first_frame(8)
+
+        assert controller.selected_frames == FrameRange(5, 5)
+
+    def test_same_selection_does_not_emit(self, pipeline_controller, mock_playback, qtbot) -> None:
+        controller = VideoExportController(pipeline_controller, playback_controller=mock_playback)
+        controller.set_selected_frames(FrameRange(2, 5))
+
+        with qtbot.assertNotEmitted(controller.config_changed):
+            controller.set_selected_frames(FrameRange(2, 5))
+
+    def test_export_frame_count_follows_the_selection(self, pipeline_controller, mock_playback) -> None:
+        controller = VideoExportController(pipeline_controller, playback_controller=mock_playback)
+
+        controller.set_selected_frames(FrameRange(2, 5))
+
+        assert controller.export_frame_count == 4
+
+    def test_without_a_recording_there_is_nothing_to_select(self, pipeline_controller, mock_playback) -> None:
+        controller = VideoExportController(pipeline_controller, playback_controller=mock_playback)
+        controller.clear_source()
+
+        controller.set_selected_frames(FrameRange(1, 3))
+
+        assert controller.selected_frames is None
+        assert controller.export_frame_count == 0
