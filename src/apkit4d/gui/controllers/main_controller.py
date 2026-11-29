@@ -36,7 +36,11 @@ from apkit4d.gui.controllers.video_export_controller import (
 )
 from apkit4d.gui.controllers.vis_sub_roi_controller import VisSubRoiController
 from apkit4d.gui.controllers.volume_controller import VolumeController, VolumeView
-from apkit4d.gui.models.frame_loading_config import FrameLoadingConfig
+from apkit4d.gui.models.frame_loading_config import (
+    FrameLoadingConfig,
+    FrameLoadingMode,
+)
+from apkit4d.gui.models.frame_preload_policy import select_preload_frames
 from apkit4d.gui.models.pipeline_model import (
     PIPELINE_STEP_ORDER,
     PipelineModel,
@@ -96,6 +100,11 @@ class MainController(QObject):
             self._file_controller.loaded.connect(self._volume_controller.set_source)
             self._file_controller.closed.connect(self._volume_controller.clear_source)
             self._playback_controller.frame_changed.connect(self._volume_controller.show_frame)
+            self._playback_controller.frame_changed.connect(self._refresh_preloading)
+            self._playback_controller.speed_changed.connect(self._refresh_preloading)
+            self._playback_controller.step_changed.connect(self._refresh_preloading)
+            self._playback_controller.frame_range_changed.connect(self._refresh_preloading)
+            self._volume_controller.first_frame_loaded.connect(self._refresh_preloading)
             window.show_volume_toggled.connect(self._volume_controller.set_volume_visible)
             window.show_outline_toggled.connect(self._volume_controller.set_outline_visible)
             window.show_scalar_bar_toggled.connect(self._volume_controller.set_scalar_bar_visible)
@@ -335,6 +344,31 @@ class MainController(QObject):
 
             if self._volume_controller is not None:
                 self._volume_controller.set_frame_loading_config(self._frame_loading_config)
+                self._refresh_preloading()
+
+    def _refresh_preloading(self) -> None:
+        """Update the preload queue according to the playback settings."""
+        print("Refreshing preloading", flush=True)  # DEBUG!!!
+        volume = self._volume_controller
+        playback = self._playback_controller
+        config = self._frame_loading_config
+
+        if volume is None or self._file_controller.source is None:
+            return
+
+        if config.mode not in (FrameLoadingMode.AUTOMATIC, FrameLoadingMode.MANUAL):
+            volume.set_preload_frames([])
+            return
+
+        frames = select_preload_frames(
+            current_frame=playback.frame,
+            last_frame=playback.last_frame,
+            fps=playback.speed,
+            step=playback.step,
+            lookahead_seconds=config.lookahead_seconds,
+        )
+        print(f"Selected frames: {frames}", flush=True)  # DEBUG!!!
+        volume.set_preload_frames(frames)
 
     @property
     def trajectory_controller(self) -> TrajectoryController | None:

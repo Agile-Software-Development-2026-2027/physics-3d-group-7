@@ -117,6 +117,7 @@ class VolumeController(QObject):
     roi_volume_changed = Signal(object)
     preproc_params_changed = Signal(object)
     volume_prepared = Signal(object)  # PreparedVolume
+    first_frame_loaded = Signal()
 
     def __init__(self, window: MainWindow, view: VolumeView, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -389,6 +390,8 @@ class VolumeController(QObject):
         if self._frame_cache.get(frame) is not None:
             return False
 
+        print(f"Preloading frame: {frame}")  # DEBUG!!!!
+
         self._start_reading(source, frame, preload=True)
         return True
 
@@ -404,6 +407,7 @@ class VolumeController(QObject):
             return
 
         capacity = self._frame_cache.max_bytes // volume.nbytes
+        print(f"Cache capacity: {capacity} frames", flush=True)  # DEBUG!!!
         candidates = [frame for frame in dict.fromkeys(frames) if 0 <= frame < source.info.n_t]
 
         for frame in candidates[:capacity]:
@@ -466,9 +470,14 @@ class VolumeController(QObject):
 
     def _show_loaded_frame(self, frame: int, volume: NDArray) -> None:
         """Display a loaded frame using the current ROI and preprocessing."""
+        first_frame = self._current_full_volume is None
+
         self._current_frame = frame
         self._current_full_volume = volume
         self._apply_roi_and_show(volume)
+
+        if first_frame:
+            self.first_frame_loaded.emit()
 
     def _apply_roi_and_show(self, full_volume: Image[np.float32]) -> None:
         """Extract the ROI slice from `full_volume`, then preprocess or display it."""
