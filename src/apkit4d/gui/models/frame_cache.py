@@ -1,15 +1,21 @@
 """In-memory cache for loaded frames."""
 
 from collections import OrderedDict
+from typing import Protocol
 
-from numpy.typing import NDArray
+
+class Cacheable(Protocol):
+    """Data with a known memory size."""
+
+    @property
+    def nbytes(self) -> int: ...
 
 
-class FrameCache:
-    """Store loaded frames using a least recently used eviction policy."""
+class FrameCache[T: Cacheable]:
+    """Store frames using a least recently used eviction policy."""
 
     def __init__(self, max_bytes: int) -> None:
-        self._frames: OrderedDict[int, NDArray] = OrderedDict()
+        self._frames: OrderedDict[int, T] = OrderedDict()
         self._size_bytes = 0
         self.set_limit(max_bytes)
 
@@ -27,7 +33,7 @@ class FrameCache:
         """Return the number of cached frames."""
         return len(self._frames)
 
-    def get(self, frame: int) -> NDArray | None:
+    def get(self, frame: int) -> T | None:
         """Return a cached frame and mark it as recently used."""
         volume = self._frames.get(frame)
 
@@ -36,7 +42,7 @@ class FrameCache:
 
         return volume
 
-    def put(self, frame: int, volume: NDArray) -> bool:
+    def put(self, frame: int, volume: T) -> bool:
         """Store a frame if it fits within the cache limit."""
         if volume.nbytes > self._max_bytes:
             return False

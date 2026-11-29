@@ -11,6 +11,7 @@ from apkit4d.gui.views.histograms.roi_intensity_histogram import RoiIntensityHis
 from apkit4d.gui.views.main_window import MainWindow
 from apkit4d.gui.views.panels.right_panel import RightPanel
 from apkit4d.gui.views.stages.preprocessing_inspector import PreprocessingInspector
+from apkit4d.pipeline.contracts import CroppedFrame, PreprocessedFrame
 
 
 class FakeVolumeView:
@@ -143,13 +144,30 @@ def test_histogram_controller_updates_preprocessed_on_preproc_done(qtbot) -> Non
     )
 
     frame_0_out = np.full((4, 4, 4), 0.25, dtype=np.float32)
-    vol_ctrl._on_preproc_done(1, frame_0_out)
+    cropped = CroppedFrame(
+        frame=0,
+        raw_roi_volume=vol_ctrl._current_roi_volume,
+        voxel_um=vol_ctrl._voxel,
+        origin_xyz_um=(0.0, 0.0, 0.0),
+        voxel_offset_zyx=(0, 0, 0),
+    )
+
+    vol_ctrl._on_preproc_done(1, PreprocessedFrame(cropped, frame_0_out, vol_ctrl.preproc_params))
     assert preproc_histogram.volume is frame_0_out
 
     # Subsequent frame during playback updates the preprocessed histogram again
     frame_1_out = np.full((4, 4, 4), 0.75, dtype=np.float32)
     vol_ctrl._current_frame = 1
-    vol_ctrl._on_preproc_done(2, frame_1_out)
+
+    cropped = CroppedFrame(
+        frame=1,
+        raw_roi_volume=vol_ctrl._current_roi_volume,
+        voxel_um=vol_ctrl._voxel,
+        origin_xyz_um=(0.0, 0.0, 0.0),
+        voxel_offset_zyx=(0, 0, 0),
+    )
+
+    vol_ctrl._on_preproc_done(2, PreprocessedFrame(cropped, frame_1_out, vol_ctrl.preproc_params))
     assert preproc_histogram.volume is frame_1_out
 
 

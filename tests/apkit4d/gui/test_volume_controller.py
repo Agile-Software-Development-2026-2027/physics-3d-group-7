@@ -103,7 +103,7 @@ def test_volume_controller_preproc_failed(qtbot, monkeypatch) -> None:
     def broken_preprocess(*args, **kwargs):
         raise RuntimeError("Filter compute error")
 
-    monkeypatch.setattr("apkit4d.gui.controllers.volume_controller.preprocess", broken_preprocess)
+    monkeypatch.setattr("apkit4d.pipeline.frame_stages.preprocess", broken_preprocess)
 
     controller.apply_preproc_params(PreprocessingConfig(normalization_enabled=True))
     qtbot.waitUntil(lambda: "Preprocessing failed" in window.statusBar().currentMessage(), timeout=5000)
@@ -132,7 +132,7 @@ def test_volume_controller_preproc_runs_on_roi(qtbot, monkeypatch) -> None:
         captured.append(vol)
         return real_preprocess(vol, params, voxel)
 
-    monkeypatch.setattr("apkit4d.gui.controllers.volume_controller.preprocess", capturing_preprocess)
+    monkeypatch.setattr("apkit4d.pipeline.frame_stages.preprocess", capturing_preprocess)
 
     controller.set_roi(roi)
     qtbot.waitUntil(lambda: len(view.grids) == 2, timeout=5000)
@@ -191,7 +191,7 @@ def test_set_roi_re_triggers_preprocessing(qtbot, monkeypatch) -> None:
         captured.append(vol)
         return real_preprocess(vol, params, voxel)
 
-    monkeypatch.setattr("apkit4d.gui.controllers.volume_controller.preprocess", capturing_preprocess)
+    monkeypatch.setattr("apkit4d.pipeline.frame_stages.preprocess", capturing_preprocess)
 
     roi = RegionOfInterest(x_min=0.0, x_max=7.0, y_min=0.0, y_max=7.0, z_min=0.0, z_max=3.0)
     controller.set_roi(roi)
@@ -287,7 +287,7 @@ def test_suggest_intensity_window_uses_full_and_roi_volumes(qtbot) -> None:
             produced.append(out)
             return out
 
-        monkeypatch.setattr("apkit4d.gui.controllers.volume_controller.preprocess", fake_preprocess)
+        monkeypatch.setattr("apkit4d.pipeline.frame_stages.preprocess", fake_preprocess)
         data = np.full((8, 16, 16), 100.0, dtype=np.float32)
 
         _, _, _, announced = open_recording(qtbot, data)
@@ -364,7 +364,7 @@ def test_suggest_intensity_window_uses_full_and_roi_volumes(qtbot) -> None:
         controller.volume_prepared.connect(lambda prepared: announced.append(prepared))
         # a 2D result: the view refuses it ("not 3D") and the controller reports the failure
         monkeypatch.setattr(
-            "apkit4d.gui.controllers.volume_controller.preprocess",
+            "apkit4d.pipeline.frame_stages.preprocess",
             lambda vol, params, voxel: np.zeros((4, 4), dtype=np.float32),
         )
 
@@ -515,6 +515,42 @@ def test_preloading_does_not_display_frame(qtbot, cache_controller) -> None:
     assert source.read_calls == [0, 1]
 
 
+def test_preloaded_frame_does_not_repeat_preprocessing(qtbot, cache_controller, monkeypatch) -> None:
+    controller, view, _ = cache_controller
+    source = FakeSource()
+
+    controller.set_source(Path("test.czi"), source)
+    qtbot.waitUntil(lambda: len(view.grids) == 1, timeout=5000)
+
+    captured: list[NDArray] = []
+
+    real_preprocess = __import__(
+        "apkit4d.detection.preprocessing",
+        fromlist=["preprocess"],
+    ).preprocess
+
+    def capturing_preprocess(vol, params, voxel):
+        captured.append(vol)
+        return real_preprocess(vol, params, voxel)
+
+    monkeypatch.setattr(
+        "apkit4d.pipeline.frame_stages.preprocess",
+        capturing_preprocess,
+    )
+
+    assert controller.preload_frame(1)
+    qtbot.waitUntil(lambda: not controller._busy, timeout=5000)
+
+    assert len(captured) == 1
+    assert len(view.grids) == 1
+
+    controller.show_frame(1)
+    qtbot.waitUntil(lambda: len(view.grids) == 2, timeout=5000)
+
+    assert len(captured) == 1
+    assert source.read_calls == [0, 1]
+
+
 def test_requested_preloading_frame_is_displayed(qtbot, cache_controller) -> None:
     controller, view, _ = cache_controller
     source = FakeSource()
@@ -586,6 +622,7 @@ def test_preload_queue_respects_cache_capacity(qtbot, cache_controller) -> None:
     assert controller._frame_cache.get(1) is not None
     assert controller._frame_cache.get(2) is not None
     assert len(controller._frame_cache) == 2
+
 
 def test_cached_frame_is_used_during_preloading(qtbot, cache_controller) -> None:
     controller, view, _ = cache_controller

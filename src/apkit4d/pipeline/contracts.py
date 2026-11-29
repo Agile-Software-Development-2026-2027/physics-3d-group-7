@@ -51,6 +51,19 @@ class PreprocessedFrame:
         """Whether intensity normalization was enabled during preprocessing."""
         return self.params.normalization_enabled
 
+    @property
+    def nbytes(self) -> int:
+        """Return the memory size of the underlying image arrays."""
+        buffers: dict[int, int] = {}
+
+        for array in (self.cropped.raw_roi_volume, self.image):
+            while isinstance(array.base, np.ndarray):
+                array = array.base
+
+            buffers[id(array)] = array.nbytes
+
+        return sum(buffers.values())
+
 
 @dataclass(frozen=True)
 class FrameDetectionResult:

@@ -30,7 +30,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from apkit4d.core.image import Image
 from apkit4d.core.models import PreprocessingConfig
 from apkit4d.core.roi import Bounds6D, RegionOfInterest
-from apkit4d.detection.preprocessing import preprocess, suggest_window
+from apkit4d.detection.preprocessing import suggest_window
 from apkit4d.gui.constants import texts
 from apkit4d.gui.controllers.file_controller import FrameSource
 from apkit4d.gui.controllers.task_runner import TaskRunner
@@ -41,7 +41,8 @@ from apkit4d.gui.models.frame_loading_config import (
     FrameLoadingMode,
 )
 from apkit4d.gui.views.main_window import MainWindow
-from apkit4d.pipeline.frame_stages import crop_frame
+from apkit4d.pipeline.contracts import CroppedFrame, PreprocessedFrame
+from apkit4d.pipeline.frame_stages import crop_frame, prepare_frame, preprocess_frame
 from apkit4d.visualization.data_mapper import create_volume_grid
 
 
@@ -135,8 +136,11 @@ class VolumeController(QObject):
         self._loading_is_preload = False
         self._preload_queue: deque[int] = deque()
         self._frame_loading_config = FrameLoadingConfig()
-        self._frame_cache = FrameCache(max_bytes=0)
+        self._frame_cache = FrameCache[NDArray](max_bytes=0)
         self._initial_available_bytes = 0
+        self._preproc_generation = 0
+        self._preparation_revision = 0
+        self._loading_revision = 0
 
         self._memory_timer = QTimer(self)
         self._memory_timer.setInterval(500)
@@ -192,6 +196,8 @@ class VolumeController(QObject):
         """
         old_params = self._preproc_params
         self._preproc_params = params
+        if old_params != params:
+            self._preparation_revision += 1
         self.preproc_params_changed.emit(params)
 
         if self._current_roi_volume is None or not self._usable:
@@ -223,9 +229,19 @@ class VolumeController(QObject):
 
     def _start_preprocessing(self, roi_volume: NDArray, params: PreprocessingConfig) -> None:
         self._preproc_busy = True
-        self._preproc_runner.run(partial(preprocess, roi_volume, params, self._voxel))
+        self._preproc_generation = self._generation
 
-    def _on_preproc_done(self, _task_id: int, volume: NDArray) -> None:
+        cropped = CroppedFrame(
+            frame=self._current_frame,
+            raw_roi_volume=roi_volume,
+            voxel_um=self._voxel,
+            origin_xyz_um=self._current_roi_origin or (0.0, 0.0, 0.0),
+            voxel_offset_zyx=self._current_roi_offset,
+        )
+
+        self._preproc_runner.run(partial(preprocess_frame, cropped, params))
+
+    def _on_preproc_done(self, _task_id: int, prepared: PreprocessedFrame) -> None:
         self._preproc_busy = False
 
         if self._preproc_pending:
@@ -233,6 +249,11 @@ class VolumeController(QObject):
             if self._current_roi_volume is not None and self._usable:
                 self._start_preprocessing(self._current_roi_volume, self._preproc_params)
                 return
+
+        if self._preproc_generation != self._generation:
+            return
+
+        volume = prepared.image
 
         if self._usable:
             shown = self._show(
@@ -371,9 +392,7 @@ class VolumeController(QObject):
             if self._loading_is_preload:
                 self._wanted = frame
             else:
-                self._wanted = (
-                    None if self._loading == (self._generation, frame) else frame
-                )
+                self._wanted = None if self._loading == (self._generation, frame) else frame
             return
 
         self._start_reading(source, frame)
@@ -451,9 +470,24 @@ class VolumeController(QObject):
         """Show or hide the orientation axes in the 3D view."""
         self._view.set_axes_visible(visible)
 
+    @staticmethod
+    def _read_prepared_frame(
+        source: FrameSource,
+        frame: int,
+        voxel: tuple[float, float, float],
+        roi: RegionOfInterest | None,
+        params: PreprocessingConfig,
+    ) -> tuple[NDArray, PreprocessedFrame]:
+        """Read and prepare a frame for visualization."""
+        volume = source.read(frame)
+        prepared = prepare_frame(volume, frame, voxel, roi, params)
+
+        return volume, prepared
+
     def _start_reading(self, source: FrameSource, frame: int, *, preload: bool = False) -> None:
         self._busy = True
         self._loading = (self._generation, frame)
+        self._loading_revision = self._preparation_revision
         self._loading_is_preload = preload
         self._runner.run(partial(source.read, frame))
 
@@ -567,7 +601,8 @@ class VolumeController(QObject):
         Re-extracts the ROI from the cached full volume so no disk read is needed.
         If preprocessing is active it is re-triggered on the new cropped volume.
         """
-
+        if self._roi != roi:
+            self._preparation_revision += 1
         self._roi = roi
         if self._current_full_volume is None or not self._usable:
             return
