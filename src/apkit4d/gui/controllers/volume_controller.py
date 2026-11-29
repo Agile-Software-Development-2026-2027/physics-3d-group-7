@@ -426,8 +426,6 @@ class VolumeController(QObject):
         if self._frame_cache.get(frame) is not None:
             return False
 
-        print(f"Preloading frame: {frame}")  # DEBUG!!!!
-
         self._start_reading(source, frame, preload=True)
         return True
 
@@ -442,8 +440,6 @@ class VolumeController(QObject):
             return
 
         capacity = self._frame_cache.max_bytes // self._current_prepared_bytes
-
-        print(f"Cache capacity: {capacity} frames", flush=True)  # DEBUG!!!
         candidates = [frame for frame in dict.fromkeys(frames) if 0 <= frame < source.info.n_t]
 
         for frame in candidates[:capacity]:

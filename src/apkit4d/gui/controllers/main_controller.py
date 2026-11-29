@@ -348,7 +348,6 @@ class MainController(QObject):
 
     def _refresh_preloading(self) -> None:
         """Update the preload queue according to the playback settings."""
-        print("Refreshing preloading", flush=True)  # DEBUG!!!
         volume = self._volume_controller
         playback = self._playback_controller
         config = self._frame_loading_config
@@ -367,7 +366,6 @@ class MainController(QObject):
             step=playback.step,
             lookahead_seconds=config.lookahead_seconds,
         )
-        print(f"Selected frames: {frames}", flush=True)  # DEBUG!!!
         volume.set_preload_frames(frames)
 
     @property
