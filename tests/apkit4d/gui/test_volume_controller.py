@@ -605,7 +605,9 @@ def test_preload_queue_respects_cache_capacity(qtbot, cache_controller) -> None:
     controller.set_source(Path("test.czi"), source)
     qtbot.waitUntil(lambda: len(view.grids) == 1, timeout=5000)
 
-    frame_bytes = controller._current_full_volume.nbytes
+    prepared = controller._frame_cache.get(0)
+    assert prepared is not None
+    frame_bytes = prepared.nbytes
 
     controller.set_frame_loading_config(
         FrameLoadingConfig(
@@ -646,3 +648,62 @@ def test_cached_frame_is_used_during_preloading(qtbot, cache_controller) -> None
 
     assert source.read_calls == [0, 1, 2]
     assert controller._current_frame == 1
+
+
+def test_cache_is_cleared_when_preprocessing_changes(qtbot, cache_controller) -> None:
+    controller, view, _ = cache_controller
+    source = FakeSource()
+
+    controller.set_source(Path("test.czi"), source)
+    qtbot.waitUntil(lambda: len(view.grids) == 1, timeout=5000)
+
+    assert controller.preload_frame(1)
+    qtbot.waitUntil(lambda: not controller._busy, timeout=5000)
+    assert controller._frame_cache.get(1) is not None
+
+    params = PreprocessingConfig(normalization_enabled=False)
+    controller.apply_preproc_params(params)
+
+    assert controller._frame_cache.get(1) is None
+    qtbot.waitUntil(lambda: len(view.grids) == 2, timeout=5000)
+
+    controller.show_frame(1)
+    qtbot.waitUntil(lambda: len(view.grids) == 3, timeout=5000)
+
+    prepared = controller._frame_cache.get(1)
+    assert prepared is not None
+    assert prepared.params == params
+    assert source.read_calls == [0, 1, 1]
+
+
+def test_cache_is_cleared_when_roi_changes(qtbot, cache_controller) -> None:
+    controller, view, _ = cache_controller
+    source = FakeSource()
+
+    controller.set_source(Path("test.czi"), source)
+    qtbot.waitUntil(lambda: len(view.grids) == 1, timeout=5000)
+
+    assert controller.preload_frame(1)
+    qtbot.waitUntil(lambda: not controller._busy, timeout=5000)
+    assert controller._frame_cache.get(1) is not None
+
+    roi = RegionOfInterest(
+        x_min=0.0,
+        x_max=7.0,
+        y_min=0.0,
+        y_max=7.0,
+        z_min=0.0,
+        z_max=3.0,
+    )
+    controller.set_roi(roi)
+
+    assert controller._frame_cache.get(1) is None
+    qtbot.waitUntil(lambda: len(view.grids) == 2, timeout=5000)
+
+    controller.show_frame(1)
+    qtbot.waitUntil(lambda: len(view.grids) == 3, timeout=5000)
+
+    prepared = controller._frame_cache.get(1)
+    assert prepared is not None
+    assert prepared.cropped.raw_roi_volume.shape == (4, 8, 8)
+    assert source.read_calls == [0, 1, 1]
