@@ -39,6 +39,7 @@ class VisSubRoiSection(AccordionSection):
     bounds_edited = Signal(object)
     outside_opacity_changed = Signal(float)
     reset_clicked = Signal()
+    handles_visibility_toggled = Signal(bool)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(texts.SECTION_VIS_SUB_ROI, parent=parent)
@@ -120,9 +121,17 @@ class VisSubRoiSection(AccordionSection):
         self._status_label.setObjectName(names.VIS_SUB_ROI_STATUS_LABEL)
         self._status_label.setWordWrap(True)
 
+        # handles visibility toggle button
+        self._handles_btn = QPushButton(texts.BTN_VIS_SUB_ROI_SHOW_HANDLES)
+        self._handles_btn.setObjectName(names.VIS_SUB_ROI_HANDLES_BUTTON)
+        self._handles_btn.setCheckable(True)
+        self._handles_btn.setChecked(False)
+        self._handles_btn.toggled.connect(self._on_handles_toggled)
+
         # add all widgets to the section layout (accordion)
         self.add_widget(self._enabled_checkbox)
         self.add_widget(self._select_button)
+        self.add_widget(self._handles_btn)
         self.add_widget(VSeparator())
         self.add_widget(bounds_widget)
         self.add_widget(VSeparator())
@@ -205,6 +214,7 @@ class VisSubRoiSection(AccordionSection):
         for control in self._interactive_controls:
             control.setEnabled(self._available)
         if not self._available:
+            self._handles_btn.setEnabled(False)
             self._status_label.setText(texts.STATUS_VIS_SUB_ROI_UNAVAILABLE)
         elif self._status_label.text() == texts.STATUS_VIS_SUB_ROI_UNAVAILABLE:
             self._status_label.setText(texts.STATUS_VIS_SUB_ROI_INACTIVE)
@@ -282,3 +292,20 @@ class VisSubRoiSection(AccordionSection):
         assert state.bounds is not None
         self.set_sub_roi_bounds(state.bounds)
         self.bounds_edited.emit(state.bounds)
+
+    def _on_handles_toggled(self, visible: bool) -> None:
+        self._update_handles_button_text(visible)
+        self.handles_visibility_toggled.emit(visible)
+
+    def _update_handles_button_text(self, visible: bool) -> None:
+        self._handles_btn.setText(
+            texts.BTN_VIS_SUB_ROI_HIDE_HANDLES if visible else texts.BTN_VIS_SUB_ROI_SHOW_HANDLES
+        )
+
+    def set_handles_visible(self, visible: bool) -> None:
+        with QSignalBlocker(self._handles_btn):
+            self._handles_btn.setChecked(bool(visible))
+        self._update_handles_button_text(bool(visible))
+
+    def set_handles_toggle_enabled(self, enabled: bool) -> None:
+        self._handles_btn.setEnabled(bool(enabled))

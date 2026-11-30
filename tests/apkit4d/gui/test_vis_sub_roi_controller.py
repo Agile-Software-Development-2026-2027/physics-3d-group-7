@@ -50,6 +50,7 @@ class _FakeVisSubRoiView(QObject):
         )
         self.displayed_bounds: Bounds6D | None = None
         self.box_visible: bool = False
+        self.handles_visible: bool = False
         self.box_bounds: Bounds6D | None = None
         self.selection_starts: int = 0
         self.stop_calls: int = 0
@@ -118,13 +119,16 @@ class _FakeVisSubRoiView(QObject):
 
     def start_vis_sub_roi_selection(self) -> None:
         self.selection_starts += 1
+        self.box_visible = False
+        self.handles_visible = False
         self.events.append("start_selection")
         self.vis_sub_roi_selection_started.emit()
 
     def stop_vis_sub_roi_interaction(self) -> None:
         self.stop_calls += 1
-        was_visible = self.box_visible
+        was_visible = self.box_visible or self.handles_visible
         self.box_visible = False
+        self.handles_visible = False
         if was_visible:
             self.vis_sub_roi_interaction_ended.emit()
 
@@ -133,6 +137,7 @@ class _FakeVisSubRoiView(QObject):
         if target is None:
             return
         self.box_visible = True
+        self.handles_visible = True
         self.box_bounds = target
 
     def set_vis_sub_roi_box_visible(self, visible: bool, bounds: Bounds6D | None = None) -> None:
@@ -140,6 +145,17 @@ class _FakeVisSubRoiView(QObject):
             self.show_vis_sub_roi_box(bounds)
         else:
             self.stop_vis_sub_roi_interaction()
+
+    def set_vis_sub_roi_handles_visible(self, visible: bool, bounds: Bounds6D | None = None) -> None:
+        if visible:
+            self.events.append("show_handles")
+            self.show_vis_sub_roi_box(bounds)
+            return
+        self.handles_visible = False
+        target = bounds if bounds is not None else self._state.bounds
+        if target is not None:
+            self.box_visible = True
+            self.box_bounds = target
 
     def emit_displayed_bounds(self, bounds: Bounds6D) -> None:
         self.displayed_bounds = bounds
@@ -490,3 +506,113 @@ def test_main_controller_without_viewport_keeps_vis_sub_roi_unavailable(qtbot, q
     _complete_all_steps(mc.pipeline_model)
     assert mc.vis_sub_roi_controller.is_available is False
     assert window.left_panel.vis_sub_roi_section.is_available is False
+
+
+def test_handles_toggle_hides_only_handles_keeps_outline_and_respects_spinbox_edits(qtbot) -> None:
+    h = _make_harness(qtbot)
+    h.view.emit_displayed_bounds((0.0, 50.0, 0.0, 40.0, 0.0, 20.0))
+    _complete_all_steps(h.model)
+
+    handles_btn = h.section.findChild(QPushButton, names.VIS_SUB_ROI_HANDLES_BUTTON)
+    checkbox = h.section.findChild(QCheckBox, names.VIS_SUB_ROI_ENABLED_CHECKBOX)
+    x_min = h.section.findChild(QDoubleSpinBox, names.VIS_SUB_ROI_X_MIN)
+    assert handles_btn is not None and checkbox is not None and x_min is not None
+
+    # Before enabling Sub-ROI (no bounds yet), toggle stays disabled and unchecked
+    assert not handles_btn.isEnabled()
+    assert not handles_btn.isChecked()
+    assert handles_btn.text() == texts.BTN_VIS_SUB_ROI_SHOW_HANDLES
+
+    # Enabling Sub-ROI activates box + handles and enables toggle
+    checkbox.setChecked(True)
+    assert handles_btn.isEnabled()
+    assert handles_btn.isChecked()
+    assert handles_btn.text() == texts.BTN_VIS_SUB_ROI_HIDE_HANDLES
+    assert h.view.box_visible is True
+    assert h.view.handles_visible is True
+
+    # Clicking toggle hides ONLY handles, keeping Sub-ROI active and wireframe outline visible
+    handles_btn.click()
+    assert not handles_btn.isChecked()
+    assert handles_btn.text() == texts.BTN_VIS_SUB_ROI_SHOW_HANDLES
+    assert h.view.handles_visible is False
+    assert h.view.box_visible is True
+    assert h.view.vis_sub_roi_state.enabled is True
+
+    # Editing spinboxes while handles are hidden updates outline without re-enabling handles
+    x_min.setValue(10.0)
+    assert h.view.vis_sub_roi_state.bounds == pytest.approx((10.0, 50.0, 0.0, 40.0, 0.0, 20.0))
+    assert h.view.box_bounds == pytest.approx((10.0, 50.0, 0.0, 40.0, 0.0, 20.0))
+    assert h.view.box_visible is True
+    assert h.view.handles_visible is False
+    assert not handles_btn.isChecked()
+
+    # Clicking toggle again emits interaction_starting first and restores handles
+    h.view.events.clear()
+    h.controller.interaction_starting.connect(lambda: h.view.events.append("interaction_starting"))
+    handles_btn.click()
+    assert h.view.events == ["interaction_starting", "show_handles"]
+    assert handles_btn.isChecked()
+    assert handles_btn.text() == texts.BTN_VIS_SUB_ROI_HIDE_HANDLES
+    assert h.view.handles_visible is True
+    assert h.view.box_visible is True
+
+    # Disabling Sub-ROI hides everything and disables the toggle
+    checkbox.setChecked(False)
+    assert not handles_btn.isEnabled()
+    assert not handles_btn.isChecked()
+    assert h.view.handles_visible is False
+    assert h.view.box_visible is False
+
+
+def test_handles_toggle_on_real_viewport_keeps_outline_and_cancels_data_roi_on_restore(qtbot, qapp) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    vp = Viewport()
+    qtbot.addWidget(vp)
+    window.set_view(vp)
+
+    try:
+        mc = MainController(window, qapp, window, view=vp)
+        section = window.left_panel.vis_sub_roi_section
+        grid = pv.ImageData(dimensions=(6, 6, 6))
+        grid.point_data["values"] = np.ones(grid.n_points, dtype=np.float32)
+        vp.show_volume(grid, reset_camera=False)
+        _complete_all_steps(mc.pipeline_model)
+
+        checkbox = section.findChild(QCheckBox, names.VIS_SUB_ROI_ENABLED_CHECKBOX)
+        handles_btn = section.findChild(QPushButton, names.VIS_SUB_ROI_HANDLES_BUTTON)
+        x_min = section.findChild(QDoubleSpinBox, names.VIS_SUB_ROI_X_MIN)
+        assert checkbox is not None and handles_btn is not None and x_min is not None
+
+        checkbox.setChecked(True)
+        assert vp.vis_sub_roi_handles_visible is True
+        assert vp.vis_sub_roi_mode == VisSubRoiMode.EDITING
+        assert "vis_sub_roi_preview" in vp.plotter.actors
+
+        # Hide handles: widget turns off, wireframe outline and Sub-ROI effect remain
+        handles_btn.click()
+        assert vp.vis_sub_roi_handles_visible is False
+        assert vp.vis_sub_roi_mode == VisSubRoiMode.INACTIVE
+        assert "vis_sub_roi_preview" in vp.plotter.actors
+        assert vp.vis_sub_roi_state.enabled is True
+
+        # Spinbox edit updates bounds and outline without re-enabling handles
+        x_min.setValue(1.0)
+        assert vp.vis_sub_roi_state.bounds is not None
+        assert vp.vis_sub_roi_state.bounds[0] == pytest.approx(1.0)
+        assert vp.vis_sub_roi_handles_visible is False
+        assert "vis_sub_roi_preview" in vp.plotter.actors
+
+        # Re-showing handles while a DATA_ROI edit is active cancels DATA_ROI cleanly
+        vp.set_roi_preview(RegionOfInterest(0.5, 3.0, 0.5, 3.0, 0.5, 3.0))
+        assert vp.roi_mode == RoiMode.EDITING
+
+        handles_btn.click()
+        assert vp.roi_mode == RoiMode.INACTIVE
+        assert "roi_preview" not in vp.plotter.actors
+        assert vp.vis_sub_roi_handles_visible is True
+        assert vp.vis_sub_roi_mode == VisSubRoiMode.EDITING
+        assert "vis_sub_roi_preview" in vp.plotter.actors
+    finally:
+        vp.plotter.close()
