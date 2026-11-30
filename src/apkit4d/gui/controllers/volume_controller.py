@@ -14,6 +14,7 @@ How a frame is handled:
 """
 
 import math
+from collections import deque
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
@@ -29,7 +30,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from apkit4d.core.image import Image
 from apkit4d.core.models import PreprocessingConfig
 from apkit4d.core.roi import RegionOfInterest, voxel_center_bounds
-from apkit4d.detection.preprocessing import preprocess, suggest_window
+from apkit4d.detection.preprocessing import suggest_window
 from apkit4d.gui.constants import texts
 from apkit4d.gui.controllers.file_controller import FrameSource
 from apkit4d.gui.controllers.task_runner import TaskRunner
@@ -40,7 +41,8 @@ from apkit4d.gui.models.frame_loading_config import (
     FrameLoadingMode,
 )
 from apkit4d.gui.views.main_window import MainWindow
-from apkit4d.pipeline.frame_stages import crop_frame
+from apkit4d.pipeline.contracts import CroppedFrame, PreprocessedFrame
+from apkit4d.pipeline.frame_stages import crop_frame, prepare_frame, preprocess_frame
 from apkit4d.visualization.data_mapper import create_volume_grid
 
 
@@ -116,6 +118,7 @@ class VolumeController(QObject):
     roi_volume_changed = Signal(object)
     preproc_params_changed = Signal(object)
     volume_prepared = Signal(object)  # PreparedVolume
+    first_frame_loaded = Signal()
 
     def __init__(self, window: MainWindow, view: VolumeView, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -130,9 +133,15 @@ class VolumeController(QObject):
         self._wanted: int | None = None  # the frame to read next, if one was requested meanwhile
         self._busy = False
         self._loading = (0, 0)  # generation and frame that are being read
+        self._loading_is_preload = False
+        self._preload_queue: deque[int] = deque()
         self._frame_loading_config = FrameLoadingConfig()
-        self._frame_cache = FrameCache(max_bytes=0)
+        self._frame_cache = FrameCache[PreprocessedFrame](max_bytes=0)
+        self._current_prepared_bytes = 0
         self._initial_available_bytes = 0
+        self._preproc_generation = 0
+        self._preparation_revision = 0
+        self._loading_revision = 0
 
         self._memory_timer = QTimer(self)
         self._memory_timer.setInterval(500)
@@ -188,6 +197,10 @@ class VolumeController(QObject):
         """
         old_params = self._preproc_params
         self._preproc_params = params
+        if old_params != params:
+            self._preparation_revision += 1
+            self._frame_cache.clear()
+            self._preload_queue.clear()
         self.preproc_params_changed.emit(params)
 
         if self._current_roi_volume is None or not self._usable:
@@ -219,9 +232,19 @@ class VolumeController(QObject):
 
     def _start_preprocessing(self, roi_volume: NDArray, params: PreprocessingConfig) -> None:
         self._preproc_busy = True
-        self._preproc_runner.run(partial(preprocess, roi_volume, params, self._voxel))
+        self._preproc_generation = self._generation
 
-    def _on_preproc_done(self, _task_id: int, volume: NDArray) -> None:
+        cropped = CroppedFrame(
+            frame=self._current_frame,
+            raw_roi_volume=roi_volume,
+            voxel_um=self._voxel,
+            origin_xyz_um=self._current_roi_origin or (0.0, 0.0, 0.0),
+            voxel_offset_zyx=self._current_roi_offset,
+        )
+
+        self._preproc_runner.run(partial(preprocess_frame, cropped, params))
+
+    def _on_preproc_done(self, _task_id: int, prepared: PreprocessedFrame) -> None:
         self._preproc_busy = False
 
         if self._preproc_pending:
@@ -230,23 +253,36 @@ class VolumeController(QObject):
                 self._start_preprocessing(self._current_roi_volume, self._preproc_params)
                 return
 
-        if self._usable:
-            shown = self._show(
-                self._current_frame, volume, self._current_roi_origin, force_update=self._params_changed
-            )
-            self._params_changed = False
+        if self._preproc_generation != self._generation:
+            return
 
-            if shown and self._current_roi_volume is not None:
-                self.volume_prepared.emit(
-                    PreparedVolume(
-                        self._preproc_params.normalization_enabled,
-                        self._current_frame,
-                        self._voxel,
-                        self._current_roi_volume,
-                        volume,
-                        self._current_roi_offset,
-                    )
+        if self._usable:
+            self._display_prepared_frame(prepared)
+
+    def _display_prepared_frame(self, prepared: PreprocessedFrame) -> None:
+        """Display a prepared frame and notify downstream controllers."""
+        self._current_prepared_bytes = prepared.nbytes
+        volume = prepared.image
+
+        shown = self._show(
+            self._current_frame,
+            volume,
+            self._current_roi_origin,
+            force_update=self._params_changed,
+        )
+        self._params_changed = False
+
+        if shown and self._current_roi_volume is not None:
+            self.volume_prepared.emit(
+                PreparedVolume(
+                    prepared.is_normalized,
+                    self._current_frame,
+                    self._voxel,
+                    self._current_roi_volume,
+                    volume,
+                    self._current_roi_offset,
                 )
+            )
 
     def _on_preproc_failed(self, _task_id: int, error: Exception) -> None:
         self._preproc_busy = False
@@ -256,6 +292,7 @@ class VolumeController(QObject):
 
     def set_frame_loading_config(self, config: FrameLoadingConfig) -> None:
         """Apply new frame loading settings."""
+        self._preload_queue.clear()
         self._frame_loading_config = config
         self._update_memory_monitor()
 
@@ -280,6 +317,8 @@ class VolumeController(QObject):
             self._frame_cache.size_bytes,
             self._initial_available_bytes,
         )
+        if limit < self._frame_cache.max_bytes:
+            self._preload_queue.clear()
         self._frame_cache.set_limit(limit)
 
     def set_source(self, _path: Path, source: FrameSource) -> None:
@@ -290,8 +329,10 @@ class VolumeController(QObject):
             _path: Path of the file, which the signal that calls this method also carries.
             source: The open recording.
         """
+        self._preload_queue.clear()
         self._generation += 1
         self._frame_cache.clear()
+        self._current_prepared_bytes = 0
         self._suggest_generation = self._generation
         self._suggest_busy = False
         self._source = source
@@ -319,6 +360,8 @@ class VolumeController(QObject):
 
     def clear_source(self) -> None:
         """Release cached frames when the recording is closed."""
+        self._preload_queue.clear()
+        self._current_prepared_bytes = 0
         self._generation += 1
         self._source = None
         self._usable = False
@@ -332,27 +375,80 @@ class VolumeController(QObject):
         self._update_memory_monitor()
 
     def show_frame(self, frame: int) -> None:
-        """
-        Show a frame from the cache or read it in the background.
+        """Show a requested frame and discard pending preloads."""
+        self._preload_queue.clear()
+        self._request_frame(frame)
 
-        Args:
-            frame: Index of the frame, starting from 0.
-        """
+    def _request_frame(self, frame: int) -> None:
+        """Show a frame from the cache or read it in the background."""
         source = self._source
+
         if source is None or not self._usable:
             return
 
+        if not self._busy or self._loading_is_preload:
+            prepared = self._frame_cache.get(frame)
+
+            if prepared is not None:
+                self._wanted = None
+                self._show_prepared_frame(prepared)
+                return
+
         if self._busy:
-            self._wanted = None if self._loading == (self._generation, frame) else frame
-            return
-
-        volume = self._frame_cache.get(frame)
-
-        if volume is not None:
-            self._show_loaded_frame(frame, volume)
+            if self._loading_is_preload:
+                self._wanted = frame
+            else:
+                self._wanted = None if self._loading == (self._generation, frame) else frame
             return
 
         self._start_reading(source, frame)
+
+    def preload_frame(self, frame: int) -> bool:
+        """Read a frame in the background without displaying it."""
+        source = self._source
+
+        if source is None or not self._usable or self._busy:
+            return False
+
+        if not 0 <= frame < source.info.n_t:
+            return False
+
+        if not 0 < self._current_prepared_bytes <= self._frame_cache.max_bytes:
+            return False
+
+        if self._frame_cache.get(frame) is not None:
+            return False
+
+        self._start_reading(source, frame, preload=True)
+        return True
+
+    def set_preload_frames(self, frames: list[int]) -> None:
+        """Replace the queue of frames to preload."""
+        self._preload_queue.clear()
+
+        source = self._source
+        if source is None or not self._usable:
+            return
+        if self._current_prepared_bytes == 0:
+            return
+
+        capacity = self._frame_cache.max_bytes // self._current_prepared_bytes
+        candidates = [frame for frame in dict.fromkeys(frames) if 0 <= frame < source.info.n_t]
+
+        for frame in candidates[:capacity]:
+            if self._frame_cache.get(frame) is None:
+                self._preload_queue.append(frame)
+
+        self._start_next_preload()
+
+    def _start_next_preload(self) -> None:
+        """Start the next pending preload when the reader is idle."""
+        if self._busy or self._wanted is not None:
+            return
+        while self._preload_queue:
+            frame = self._preload_queue.popleft()
+            if self.preload_frame(frame):
+                return
 
     def reset_camera(self) -> None:
         """Bring the 3D view back to its initial position, showing again the volume that is on screen."""
@@ -375,27 +471,98 @@ class VolumeController(QObject):
         """Show or hide the orientation axes in the 3D view."""
         self._view.set_axes_visible(visible)
 
-    def _start_reading(self, source: FrameSource, frame: int) -> None:
+    @staticmethod
+    def _read_prepared_frame(
+        source: FrameSource,
+        frame: int,
+        voxel: tuple[float, float, float],
+        roi: RegionOfInterest | None,
+        params: PreprocessingConfig,
+    ) -> tuple[NDArray, PreprocessedFrame]:
+        """Read and prepare a frame for visualization."""
+        volume = source.read(frame)
+        prepared = prepare_frame(volume, frame, voxel, roi, params)
+
+        return volume, prepared
+
+    def _start_reading(self, source: FrameSource, frame: int, *, preload: bool = False) -> None:
         self._busy = True
         self._loading = (self._generation, frame)
-        self._runner.run(partial(source.read, frame))
+        self._loading_revision = self._preparation_revision
+        self._loading_is_preload = preload
 
-    def _on_read(self, _task_id: int, volume: NDArray) -> None:
+        self._runner.run(
+            partial(
+                self._read_prepared_frame,
+                source,
+                frame,
+                self._voxel,
+                self._roi,
+                self._preproc_params,
+            )
+        )
+
+    def _on_read(self, _task_id: int, result: tuple[NDArray, PreprocessedFrame]) -> None:
         generation, frame = self._finish_reading()
+        is_preload = self._loading_is_preload
+        volume, prepared = result
 
         if generation == self._generation:
-            if self._frame_cache.max_bytes > 0:
-                self._frame_cache.put(frame, volume)
+            valid = self._loading_revision == self._preparation_revision
 
-            self._show_loaded_frame(frame, volume)
+            if valid and self._frame_cache.max_bytes > 0:
+                self._frame_cache.put(frame, prepared)
+
+            if not is_preload or self._wanted == frame:
+                if self._wanted == frame:
+                    self._wanted = None
+                if valid:
+                    self._show_prepared_frame(prepared, volume)
+                else:
+                    self._show_loaded_frame(frame, volume)
 
         self._read_the_next_frame()
 
+    def _show_prepared_frame(
+        self,
+        prepared: PreprocessedFrame,
+        full_volume: NDArray | None = None,
+    ) -> None:
+        """Display a frame without repeating cropping or preprocessing."""
+        first_frame = self._current_roi_volume is None
+        cropped = prepared.cropped
+
+        if full_volume is None:
+            if self._roi is None:
+                full_volume = cropped.raw_roi_volume
+            elif self._current_frame == cropped.frame:
+                full_volume = self._current_full_volume
+
+        self._current_frame = cropped.frame
+        self._current_full_volume = full_volume
+        self._current_roi_volume = cropped.raw_roi_volume
+        self._current_roi_origin = cropped.origin_xyz_um if self._roi is not None else None
+        self._current_roi_offset = cropped.voxel_offset_zyx
+
+        self._preproc_pending = False
+        self._preproc_generation = -1
+
+        self.roi_volume_changed.emit(cropped.raw_roi_volume)
+        self._display_prepared_frame(prepared)
+
+        if first_frame:
+            self.first_frame_loaded.emit()
+
     def _show_loaded_frame(self, frame: int, volume: NDArray) -> None:
         """Display a loaded frame using the current ROI and preprocessing."""
+        first_frame = self._current_roi_volume is None
+
         self._current_frame = frame
         self._current_full_volume = volume
         self._apply_roi_and_show(volume)
+
+        if first_frame:
+            self.first_frame_loaded.emit()
 
     def _apply_roi_and_show(self, full_volume: Image[np.float32]) -> None:
         """Extract the ROI slice from `full_volume`, then preprocess or display it."""
@@ -411,7 +578,7 @@ class VolumeController(QObject):
 
     def _on_read_failed(self, _task_id: int, error: Exception) -> None:
         generation, frame = self._finish_reading()
-        if generation == self._generation:
+        if generation == self._generation and (not self._loading_is_preload or self._wanted == frame):
             reason = str(error) or type(error).__name__
             self._fail(texts.STATUS_FRAME_FAILED.format(frame=frame, reason=reason))
         self._read_the_next_frame()
@@ -421,10 +588,10 @@ class VolumeController(QObject):
         return self._loading
 
     def _read_the_next_frame(self) -> None:
-        if self._wanted is None or self._source is None:
-            return
-        frame, self._wanted = self._wanted, None
-        self.show_frame(frame)
+        if self._wanted is not None and self._source is not None:
+            frame, self._wanted = self._wanted, None
+            self._request_frame(frame)
+        self._start_next_preload()
 
     def _show(
         self,
@@ -475,16 +642,24 @@ class VolumeController(QObject):
 
     def set_roi(self, roi: RegionOfInterest | None) -> None:
         """
-        Apply or clear the active RegionOfInterest and immediately refresh the current frame.
+        Apply or clear the active ROI and refresh the current frame.
 
-        Re-extracts the ROI from the cached full volume so no disk read is needed.
-        If preprocessing is active it is re-triggered on the new cropped volume.
+        Reuse the full volume when available, otherwise reload the frame.
         """
+        if self._roi != roi:
+            self._preparation_revision += 1
+            self._frame_cache.clear()
+            self._preload_queue.clear()
 
         self._roi = roi
-        if self._current_full_volume is None or not self._usable:
+
+        if not self._usable:
             return
-        self._apply_roi_and_show(self._current_full_volume)
+
+        if self._current_full_volume is not None:
+            self._apply_roi_and_show(self._current_full_volume)
+        elif self._current_roi_volume is not None:
+            self.show_frame(self._current_frame)
 
     def suggest_intensity_window(self) -> None:
         """Compute suggested (lowest, highest) intensity bounds in a background thread."""
