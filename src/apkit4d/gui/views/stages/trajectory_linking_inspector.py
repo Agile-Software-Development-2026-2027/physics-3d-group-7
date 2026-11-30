@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
     QDoubleSpinBox,
     QFormLayout,
     QGroupBox,
+    QLabel,
     QPushButton,
     QSizePolicy,
     QSpinBox,
@@ -103,6 +104,7 @@ class TrajectoryLinkingInspector(QWidget):
 
         self._reset_button = QPushButton(texts.INSPECTOR_BUTTON_RESET_TRACKING)
         self._reset_button.setObjectName(names.TRACKING_INSPECTOR_RESET_BUTTON)
+        self._reset_button.setToolTip(texts.INSPECTOR_TOOLTIP_RESET_TRACKING)
         self._reset_button.clicked.connect(self.reset_requested.emit)
         group_layout.addWidget(self._reset_button)
 
@@ -110,6 +112,13 @@ class TrajectoryLinkingInspector(QWidget):
         self._sync_active_page(LINKER_TAB_LAP)
         self._sync_radius_field_states()
         self._wheel_guard = install_wheel_guard(self)
+
+    @staticmethod
+    def _add_field(form: QFormLayout, label_text: str, widget: QWidget, tooltip: str) -> None:
+        label = QLabel(label_text)
+        label.setToolTip(tooltip)
+        widget.setToolTip(tooltip)
+        form.addRow(label, widget)
 
     def _build_lap_page(self, config: TrackingConfig) -> QWidget:
         page = QWidget(self)
@@ -122,17 +131,15 @@ class TrajectoryLinkingInspector(QWidget):
         self._min_len.setObjectName(names.TRACKING_INSPECTOR_MIN_LEN)
         self._min_len.setRange(2, 1000)
         self._min_len.setValue(config.min_len)
-        self._min_len.setToolTip(texts.INSPECTOR_TOOLTIP_MIN_LEN)
         self._min_len.valueChanged.connect(self.min_len_changed.emit)
-        form.addRow(texts.INSPECTOR_LABEL_MIN_LEN, self._min_len)
+        self._add_field(form, texts.INSPECTOR_LABEL_MIN_LEN, self._min_len, texts.INSPECTOR_TOOLTIP_MIN_LEN)
 
         self._max_gap = QSpinBox()
         self._max_gap.setObjectName(names.TRACKING_INSPECTOR_MAX_GAP)
         self._max_gap.setRange(0, 100)
         self._max_gap.setValue(config.max_gap)
-        self._max_gap.setToolTip(texts.INSPECTOR_TOOLTIP_MAX_GAP)
         self._max_gap.valueChanged.connect(self.max_gap_changed.emit)
-        form.addRow(texts.INSPECTOR_LABEL_MAX_GAP, self._max_gap)
+        self._add_field(form, texts.INSPECTOR_LABEL_MAX_GAP, self._max_gap, texts.INSPECTOR_TOOLTIP_MAX_GAP)
 
         self._max_speed = QDoubleSpinBox()
         self._max_speed.setObjectName(names.TRACKING_INSPECTOR_MAX_SPEED)
@@ -140,9 +147,10 @@ class TrajectoryLinkingInspector(QWidget):
         self._max_speed.setDecimals(2)
         self._max_speed.setSingleStep(10.0)
         self._max_speed.setValue(config.max_speed_um_s)
-        self._max_speed.setToolTip(texts.INSPECTOR_TOOLTIP_MAX_SPEED)
         self._max_speed.valueChanged.connect(self.max_speed_changed.emit)
-        form.addRow(texts.INSPECTOR_LABEL_MAX_SPEED, self._max_speed)
+        self._add_field(
+            form, texts.INSPECTOR_LABEL_MAX_SPEED, self._max_speed, texts.INSPECTOR_TOOLTIP_MAX_SPEED
+        )
 
         return page
 
@@ -158,16 +166,21 @@ class TrajectoryLinkingInspector(QWidget):
         self._greedy_min_len.setObjectName(names.TRACKING_INSPECTOR_GREEDY_MIN_LEN)
         self._greedy_min_len.setRange(2, 1000)
         self._greedy_min_len.setValue(2)
-        self._greedy_min_len.setToolTip(texts.INSPECTOR_TOOLTIP_MIN_LEN)
         self._greedy_min_len.valueChanged.connect(self.greedy_min_len_changed.emit)
-        form.addRow(texts.INSPECTOR_LABEL_MIN_LEN, self._greedy_min_len)
+        self._add_field(
+            form, texts.INSPECTOR_LABEL_MIN_LEN, self._greedy_min_len, texts.INSPECTOR_TOOLTIP_MIN_LEN
+        )
 
         self._use_auto_radius = QCheckBox()
         self._use_auto_radius.setObjectName(names.TRACKING_INSPECTOR_AUTO_RADIUS)
         self._use_auto_radius.setChecked(False)
-        self._use_auto_radius.setToolTip(texts.INSPECTOR_TOOLTIP_AUTO_RADIUS)
         self._use_auto_radius.toggled.connect(self._on_auto_radius_toggled)
-        form.addRow(texts.INSPECTOR_LABEL_AUTO_RADIUS, self._use_auto_radius)
+        self._add_field(
+            form,
+            texts.INSPECTOR_LABEL_AUTO_RADIUS,
+            self._use_auto_radius,
+            texts.INSPECTOR_TOOLTIP_AUTO_RADIUS,
+        )
 
         self._max_dist = QDoubleSpinBox()
         self._max_dist.setObjectName(names.TRACKING_INSPECTOR_MAX_DIST)
@@ -175,9 +188,10 @@ class TrajectoryLinkingInspector(QWidget):
         self._max_dist.setDecimals(2)
         self._max_dist.setSingleStep(1.0)
         self._max_dist.setValue(config.max_dist_um)
-        self._max_dist.setToolTip(texts.INSPECTOR_TOOLTIP_MAX_DIST)
         self._max_dist.valueChanged.connect(self.max_dist_changed.emit)
-        form.addRow(texts.INSPECTOR_LABEL_MAX_DIST, self._max_dist)
+        self._add_field(
+            form, texts.INSPECTOR_LABEL_MAX_DIST, self._max_dist, texts.INSPECTOR_TOOLTIP_MAX_DIST
+        )
 
         self._side_fraction = QDoubleSpinBox()
         self._side_fraction.setObjectName(names.TRACKING_INSPECTOR_SIDE_FRACTION)
@@ -185,9 +199,13 @@ class TrajectoryLinkingInspector(QWidget):
         self._side_fraction.setDecimals(2)
         self._side_fraction.setSingleStep(0.01)
         self._side_fraction.setValue(0.10)
-        self._side_fraction.setToolTip(texts.INSPECTOR_TOOLTIP_SIDE_FRACTION)
         self._side_fraction.valueChanged.connect(self.side_fraction_changed.emit)
-        form.addRow(texts.INSPECTOR_LABEL_SIDE_FRACTION, self._side_fraction)
+        self._add_field(
+            form,
+            texts.INSPECTOR_LABEL_SIDE_FRACTION,
+            self._side_fraction,
+            texts.INSPECTOR_TOOLTIP_SIDE_FRACTION,
+        )
 
         self._max_angle = QDoubleSpinBox()
         self._max_angle.setObjectName(names.TRACKING_INSPECTOR_MAX_ANGLE)
@@ -195,9 +213,10 @@ class TrajectoryLinkingInspector(QWidget):
         self._max_angle.setDecimals(1)
         self._max_angle.setSingleStep(5.0)
         self._max_angle.setValue(60.0)
-        self._max_angle.setToolTip(texts.INSPECTOR_TOOLTIP_MAX_ANGLE)
         self._max_angle.valueChanged.connect(self.max_angle_changed.emit)
-        form.addRow(texts.INSPECTOR_LABEL_MAX_ANGLE, self._max_angle)
+        self._add_field(
+            form, texts.INSPECTOR_LABEL_MAX_ANGLE, self._max_angle, texts.INSPECTOR_TOOLTIP_MAX_ANGLE
+        )
 
         self._inner_fraction = QDoubleSpinBox()
         self._inner_fraction.setObjectName(names.TRACKING_INSPECTOR_INNER_FRACTION)
@@ -205,9 +224,13 @@ class TrajectoryLinkingInspector(QWidget):
         self._inner_fraction.setDecimals(2)
         self._inner_fraction.setSingleStep(0.01)
         self._inner_fraction.setValue(0.10)
-        self._inner_fraction.setToolTip(texts.INSPECTOR_TOOLTIP_INNER_FRACTION)
         self._inner_fraction.valueChanged.connect(self.inner_fraction_changed.emit)
-        form.addRow(texts.INSPECTOR_LABEL_INNER_FRACTION, self._inner_fraction)
+        self._add_field(
+            form,
+            texts.INSPECTOR_LABEL_INNER_FRACTION,
+            self._inner_fraction,
+            texts.INSPECTOR_TOOLTIP_INNER_FRACTION,
+        )
 
         return page
 

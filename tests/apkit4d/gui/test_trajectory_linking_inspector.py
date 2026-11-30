@@ -3,7 +3,7 @@ from PySide6.QtWidgets import QCheckBox, QDoubleSpinBox, QGroupBox, QPushButton,
 from pytestqt.qtbot import QtBot
 
 from apkit4d.core.models import LinkerType, TrackingConfig
-from apkit4d.gui.constants import names
+from apkit4d.gui.constants import names, texts
 from apkit4d.gui.views.stages.trajectory_linking_inspector import (
     LINKER_TAB_BROWNIAN,
     LINKER_TAB_CONAL,
@@ -194,3 +194,38 @@ def test_get_and_set_params_round_trip_for_all_linkers(inspector: TrajectoryLink
     assert got_lap.min_len == 7
     assert got_lap.max_gap == 4
     assert got_lap.max_speed_um_s == pytest.approx(180.0)
+
+
+def test_tabs_labels_and_controls_expose_step_tooltips(inspector: TrajectoryLinkingInspector) -> None:
+    assert inspector._tab_bar.tab_button(LINKER_TAB_LAP).toolTip() == texts.INSPECTOR_TOOLTIP_TAB_LAP
+    assert (
+        inspector._tab_bar.tab_button(LINKER_TAB_BROWNIAN).toolTip() == texts.INSPECTOR_TOOLTIP_TAB_BROWNIAN
+    )
+    assert inspector._tab_bar.tab_button(LINKER_TAB_CONAL).toolTip() == texts.INSPECTOR_TOOLTIP_TAB_CONAL
+
+    assert inspector._reset_button.toolTip() == texts.INSPECTOR_TOOLTIP_RESET_TRACKING
+
+    lap_form = inspector._lap_page.layout()
+    assert lap_form is not None
+    for widget, expected in (
+        (inspector._min_len, texts.INSPECTOR_TOOLTIP_MIN_LEN),
+        (inspector._max_gap, texts.INSPECTOR_TOOLTIP_MAX_GAP),
+        (inspector._max_speed, texts.INSPECTOR_TOOLTIP_MAX_SPEED),
+    ):
+        assert widget.toolTip() == expected
+        label = lap_form.labelForField(widget)
+        assert label is not None
+        assert label.toolTip() == expected
+
+    for widget, expected in (
+        (inspector._greedy_min_len, texts.INSPECTOR_TOOLTIP_MIN_LEN),
+        (inspector._use_auto_radius, texts.INSPECTOR_TOOLTIP_AUTO_RADIUS),
+        (inspector._max_dist, texts.INSPECTOR_TOOLTIP_MAX_DIST),
+        (inspector._side_fraction, texts.INSPECTOR_TOOLTIP_SIDE_FRACTION),
+        (inspector._max_angle, texts.INSPECTOR_TOOLTIP_MAX_ANGLE),
+        (inspector._inner_fraction, texts.INSPECTOR_TOOLTIP_INNER_FRACTION),
+    ):
+        assert widget.toolTip() == expected
+        label = inspector._greedy_form.labelForField(widget)
+        assert label is not None
+        assert label.toolTip() == expected
