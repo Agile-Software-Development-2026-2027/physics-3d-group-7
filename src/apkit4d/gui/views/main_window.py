@@ -381,7 +381,7 @@ class MainWindow(QMainWindow):
 
     def _choose_recordings(self, title: str) -> list[Path]:
         selected_filenames, _selected_filter = QFileDialog.getOpenFileNames(
-            self, title, "", texts.FILE_DIALOG_FILTER
+            self, title, "", texts.MULTI_FILE_DIALOG_FILTER
         )
         paths = []
         for filename in selected_filenames:

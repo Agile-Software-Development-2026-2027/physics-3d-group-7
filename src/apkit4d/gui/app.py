@@ -43,12 +43,12 @@ def _get_application() -> QApplication:
     return QApplication(sys.argv)
 
 
-def run(path: Path | None = None, *, mock: bool = False) -> int:
+def run(path: Path | tuple[Path, ...] | None = None, *, mock: bool = False) -> int:
     """
     Show the main window and run the Qt event loop until the window is closed.
 
     Args:
-        path: Optional file to open at startup: a .czi recording, or the json of saved results.
+        path: A startup file or an ordered queue of CZI and saved-results JSON files.
         mock: When True, open a synthetic mock recording instead of a file.
 
     Returns:
@@ -62,6 +62,8 @@ def run(path: Path | None = None, *, mock: bool = False) -> int:
     window.show()
     if mock:
         controller.open_mock()
+    elif isinstance(path, tuple):
+        window.files_selected.emit(list(path))
     elif path is not None and path.suffix.lower() == ".json":
         window.results_opened.emit(path)
     elif path is not None:

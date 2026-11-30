@@ -10,7 +10,9 @@ import numpy as np
 import pytest
 
 from apkit4d.tracking.motion import (
+    compute_radius_from_side,
     compute_search_gate,
+    compute_xy_side_um,
     predict_positions_ema,
     update_adaptive_sigma,
     update_velocity_ema,
@@ -74,3 +76,24 @@ class TestMotionModeling:
         empty_residuals = np.empty((0, 3), dtype=np.float32)
         unchanged = update_adaptive_sigma(empty_residuals, current_sigma)
         np.testing.assert_allclose(unchanged, current_sigma)
+
+    def test_compute_radius_from_side(self) -> None:
+        assert compute_radius_from_side(300.0, 0.10) == pytest.approx(30.0)
+        with pytest.raises(ValueError):
+            compute_radius_from_side(0.0, 0.10)
+        with pytest.raises(ValueError):
+            compute_radius_from_side(300.0, 0.0)
+        with pytest.raises(ValueError):
+            compute_radius_from_side(300.0, 1.5)
+
+    def test_compute_xy_side_um(self) -> None:
+        # From ROI physical bounds
+        meta_roi = {"roi": {"x_min": 10.0, "x_max": 110.0, "y_min": 0.0, "y_max": 250.0}}
+        assert compute_xy_side_um(meta_roi) == pytest.approx(250.0)
+
+        # From CziInfo-style metadata (px_size_x / px_size_y)
+        meta_czi_info = {"info": {"n_x": 300, "n_y": 200, "px_size_x": 2.81, "px_size_y": 2.81}}
+        assert compute_xy_side_um(meta_czi_info) == pytest.approx(300 * 2.81)
+
+        assert compute_xy_side_um(None) is None
+        assert compute_xy_side_um({}) is None

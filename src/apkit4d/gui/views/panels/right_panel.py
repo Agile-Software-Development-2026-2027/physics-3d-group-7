@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from apkit4d.core.frame_range import FrameRange
-from apkit4d.core.models import DetectionConfig, TrackingConfig
+from apkit4d.core.models import DetectionConfig, PreprocessingConfig, TrackingConfig
 from apkit4d.gui.constants import names, texts
 from apkit4d.gui.models.pipeline_model import PipelineStep, StepStatus
 from apkit4d.gui.theme import (
@@ -367,6 +367,12 @@ class RightPanel(SidePanel):
             if inspector is not None:
                 inspector.set_enabled_state(enabled)
 
+    def set_preprocessing_params(self, params: PreprocessingConfig) -> None:
+        """Synchronize the preprocessing inspector with the model."""
+        inspector = self.get_section(PipelineStep.PREPROCESSING)
+        if isinstance(inspector, PreprocessingInspector):
+            inspector.set_params(params)
+
     def set_detection_params(self, params: DetectionConfig) -> None:
         """Synchronize detection inspector with the model."""
         if (inspector := self.detection_inspector) is not None:
@@ -511,7 +517,15 @@ class RightPanel(SidePanel):
                     tracking_inspector.setObjectName(names.TRACKING_INSPECTOR_STEP)
                     sec.add_widget(tracking_inspector)
 
+                    tracking_inspector.linker_type_changed.connect(
+                        lambda value: self.notify_param_changed(
+                            PipelineStep.TRACKING.value, "linker_type", value
+                        )
+                    )
                     tracking_inspector.min_len_changed.connect(
+                        lambda value: self.notify_param_changed(PipelineStep.TRACKING.value, "min_len", value)
+                    )
+                    tracking_inspector.greedy_min_len_changed.connect(
                         lambda value: self.notify_param_changed(PipelineStep.TRACKING.value, "min_len", value)
                     )
                     tracking_inspector.max_gap_changed.connect(
@@ -520,6 +534,31 @@ class RightPanel(SidePanel):
                     tracking_inspector.max_speed_changed.connect(
                         lambda value: self.notify_param_changed(
                             PipelineStep.TRACKING.value, "max_speed_um_s", value
+                        )
+                    )
+                    tracking_inspector.use_auto_radius_changed.connect(
+                        lambda value: self.notify_param_changed(
+                            PipelineStep.TRACKING.value, "use_auto_radius", value
+                        )
+                    )
+                    tracking_inspector.max_dist_changed.connect(
+                        lambda value: self.notify_param_changed(
+                            PipelineStep.TRACKING.value, "max_dist_um", value
+                        )
+                    )
+                    tracking_inspector.side_fraction_changed.connect(
+                        lambda value: self.notify_param_changed(
+                            PipelineStep.TRACKING.value, "side_fraction", value
+                        )
+                    )
+                    tracking_inspector.max_angle_changed.connect(
+                        lambda value: self.notify_param_changed(
+                            PipelineStep.TRACKING.value, "max_angle_deg", value
+                        )
+                    )
+                    tracking_inspector.inner_fraction_changed.connect(
+                        lambda value: self.notify_param_changed(
+                            PipelineStep.TRACKING.value, "inner_fraction", value
                         )
                     )
                     tracking_inspector.reset_requested.connect(

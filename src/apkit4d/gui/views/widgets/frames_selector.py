@@ -107,9 +107,11 @@ class FramesSelector(QWidget):
             return
 
         selection = self._selected_frames
-        if start is not None:
+        if start is not None and end is not None:
+            selection = FrameRange(start - 1, end - 1)
+        elif start is not None:
             selection = selection.with_start(start - 1)
-        if end is not None:
+        elif end is not None:
             selection = selection.with_end(end - 1)
 
         selection = selection.clamp(self._frame_range)
@@ -188,10 +190,10 @@ class FramesSelector(QWidget):
         if self._selected_frames is None:
             return
 
-        self.set_selected_frames(self._start_frame.value(), self._end_frame.value())
+        self.set_selected_frames(start=self._start_frame.value())
 
     def _on_end_frame_confirmed(self):
         if self._selected_frames is None:
             return
 
-        self.set_selected_frames(self._start_frame.value(), self._end_frame.value())
+        self.set_selected_frames(end=self._end_frame.value())

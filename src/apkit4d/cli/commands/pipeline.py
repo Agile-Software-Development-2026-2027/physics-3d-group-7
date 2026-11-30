@@ -17,6 +17,7 @@ from apkit4d.core.models import BatchConfig, DetectionConfig, PreprocessingConfi
 from apkit4d.core.roi import RegionOfInterest
 from apkit4d.io.saved_results import read_saved_results
 from apkit4d.tracking.linker import ParticleLinker
+from apkit4d.tracking.motion import compute_xy_side_um
 
 __all__ = ["load_saved_params", "pipeline"]
 
@@ -320,7 +321,8 @@ def _link(params_path: pathlib.Path, entry: dict[str, Any], fmt: str) -> None:
 
     assert session.blobs is not None  # saved results always come back with their blobs table
     dt_s = (session.metadata or {}).get("info", {}).get("dt_s")
-    result = ParticleLinker(config).link(session.blobs, dt_s=dt_s)
+    xy_side_um = compute_xy_side_um(session.metadata)
+    result = ParticleLinker(config).link(session.blobs, dt_s=dt_s, xy_side_um=xy_side_um)
     tracks_path = save_tracks(params_path, result.tracks, config, fmt)
 
     click.echo("Linking completed.")

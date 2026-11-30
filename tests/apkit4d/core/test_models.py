@@ -9,7 +9,7 @@ import pytest
 from pydantic import ValidationError
 
 from apkit4d.core.frame_range import FrameRange
-from apkit4d.core.models import BatchConfig, RoiConfig, TrackingConfig
+from apkit4d.core.models import BatchConfig, LinkerType, RoiConfig, TrackingConfig
 from apkit4d.core.roi import RegionOfInterest
 
 
@@ -79,6 +79,61 @@ def test_tracking_config_frozen() -> None:
     cfg = TrackingConfig()
     with pytest.raises(ValidationError):
         cfg.max_dist_um = 30.0
+
+
+def test_tracking_config_linker_type_defaults_and_validation() -> None:
+    """Verify LinkerType defaults, default_for factory, and greedy/conal validation."""
+    assert TrackingConfig().linker_type == LinkerType.LAP
+
+    lap_cfg = TrackingConfig.default_for(LinkerType.LAP)
+    assert lap_cfg.linker_type == LinkerType.LAP
+    assert lap_cfg.min_len == 5
+    assert lap_cfg.max_gap == 3
+
+    brownian_cfg = TrackingConfig.default_for(LinkerType.BROWNIAN)
+    assert brownian_cfg.linker_type == LinkerType.BROWNIAN
+    assert brownian_cfg.min_len == 2
+    assert brownian_cfg.max_gap == 0
+
+    conal_cfg = TrackingConfig.default_for(LinkerType.CONAL)
+    assert conal_cfg.linker_type == LinkerType.CONAL
+    assert conal_cfg.min_len == 2
+    assert conal_cfg.max_gap == 0
+    assert conal_cfg.max_angle_deg == 60.0
+    assert conal_cfg.inner_fraction == 0.10
+
+    with pytest.raises(ValidationError):
+        TrackingConfig(side_fraction=0.0)
+    with pytest.raises(ValidationError):
+        TrackingConfig(max_angle_deg=0.0)
+    with pytest.raises(ValidationError):
+        TrackingConfig(max_angle_deg=181.0)
+    with pytest.raises(ValidationError):
+        TrackingConfig(inner_fraction=-0.1)
+
+
+def test_tracking_config_resolve_for_context() -> None:
+    """Verify context resolution for LAP (dt_s) and greedy (explicit vs auto XY radius)."""
+    lap_resolved = TrackingConfig(max_speed_um_s=200.0).resolve_for_context(dt_s=0.1)
+    assert lap_resolved.max_dist_um == pytest.approx(20.0)
+    assert lap_resolved.gap_dist_um == pytest.approx(25.0)
+
+    greedy_manual = TrackingConfig(
+        linker_type=LinkerType.BROWNIAN, max_dist_um=15.0, max_gap=3
+    ).resolve_for_context(dt_s=0.1, xy_side_um=500.0)
+    assert greedy_manual.max_dist_um == pytest.approx(15.0)
+    assert greedy_manual.max_gap == 0
+
+    greedy_auto = TrackingConfig(
+        linker_type=LinkerType.CONAL, use_auto_radius=True, side_fraction=0.10
+    ).resolve_for_context(xy_side_um=300.0)
+    assert greedy_auto.max_dist_um == pytest.approx(30.0)
+    assert greedy_auto.max_gap == 0
+
+    with pytest.raises(ValueError, match="XY volume dimensions"):
+        TrackingConfig(linker_type=LinkerType.BROWNIAN, use_auto_radius=True).resolve_for_context(
+            xy_side_um=None
+        )
 
 
 def test_batch_config_defaults() -> None:
