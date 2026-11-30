@@ -18,6 +18,7 @@ from apkit4d.pipeline.frame_stages import (
     coerce_roi,
     crop_frame,
     detect_blobs_in_frame,
+    prepare_frame,
     preprocess_frame,
 )
 
@@ -73,6 +74,80 @@ class TestFrameStages:
         assert (oz, oy, ox) == (1, 2, 4)
         assert cropped.origin_xyz_um == (4.0, 2.0, 2.0)
         assert np.array_equal(vol[oz : oz + dz, oy : oy + dy, ox : ox + dx], cropped.raw_roi_volume)
+
+    def test_prepare_frame_full_volume(self) -> None:
+        vol = np.arange(8 * 10 * 12, dtype=np.float32).reshape(8, 10, 12)
+        params = PreprocessingConfig()
+
+        prepared = prepare_frame(vol, 3, (2.0, 1.0, 1.0), None, params)
+
+        assert isinstance(prepared, PreprocessedFrame)
+        assert prepared.cropped.frame == 3
+        assert prepared.cropped.raw_roi_volume is vol
+        assert prepared.image.shape == vol.shape
+        assert prepared.params == params
+
+    def test_prepare_frame_with_roi(self) -> None:
+        vol = np.arange(8 * 16 * 16, dtype=np.float32).reshape(8, 16, 16)
+        roi = RegionOfInterest(
+            x_min=4.0,
+            x_max=10.0,
+            y_min=2.0,
+            y_max=8.0,
+            z_min=2.0,
+            z_max=6.0,
+        )
+        voxel = (2.0, 1.0, 1.0)
+        params = PreprocessingConfig(normalization_enabled=True)
+
+        prepared = prepare_frame(vol, 1, voxel, roi, params)
+        expected = preprocess_frame(crop_frame(vol, 1, voxel, roi), params)
+
+        assert prepared.cropped.voxel_offset_zyx == (1, 2, 4)
+        assert prepared.cropped.origin_xyz_um == (4.0, 2.0, 2.0)
+        assert prepared.is_normalized
+        np.testing.assert_array_equal(
+            prepared.cropped.raw_roi_volume,
+            expected.cropped.raw_roi_volume,
+        )
+        np.testing.assert_allclose(prepared.image, expected.image)
+
+    def test_prepare_frame_roi_owns_memory(self) -> None:
+        vol = np.zeros((8, 16, 16), dtype=np.float32)
+        roi = RegionOfInterest(
+            x_min=4.0,
+            x_max=10.0,
+            y_min=2.0,
+            y_max=8.0,
+            z_min=2.0,
+            z_max=6.0,
+        )
+
+        prepared = prepare_frame(vol, 0, (1.0, 1.0, 1.0), roi, PreprocessingConfig())
+
+        cropped = prepared.cropped.raw_roi_volume
+
+        assert not np.shares_memory(cropped, vol)
+        assert not np.shares_memory(prepared.image, vol)
+        assert cropped.flags.owndata
+        assert cropped.nbytes < vol.nbytes
+
+    def test_preprocessed_frame_nbytes_separate_arrays(self) -> None:
+        vol = np.zeros((4, 4, 4), dtype=np.float32)
+        cropped = crop_frame(vol, 0, (1.0, 1.0, 1.0))
+        image = vol.copy()
+
+        prepared = PreprocessedFrame(cropped, image, PreprocessingConfig())
+
+        assert prepared.nbytes == vol.nbytes + image.nbytes
+
+    def test_preprocessed_frame_nbytes_shared_memory(self) -> None:
+        vol = np.zeros((4, 4, 4), dtype=np.float32)
+        cropped = crop_frame(vol, 0, (1.0, 1.0, 1.0))
+
+        prepared = PreprocessedFrame(cropped, vol.view(), PreprocessingConfig())
+
+        assert prepared.nbytes == vol.nbytes
 
     def test_preprocess_and_detect_blobs_in_frame(self) -> None:
         vol = np.zeros((10, 20, 20), dtype=np.uint16)

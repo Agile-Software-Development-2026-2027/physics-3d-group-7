@@ -34,6 +34,7 @@ class PlaybackController(QObject):
     frame_changed = Signal(int)
     step_changed = Signal(int)
     speed_changed = Signal(float)
+    frame_range_changed = Signal()
 
     def __init__(self, bar: PlaybackBar, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -68,6 +69,11 @@ class PlaybackController(QObject):
     def frame_count(self) -> int:
         """Number of frames of the recording, 0 if there is none."""
         return self._frame_count
+
+    @property
+    def last_frame(self) -> int:
+        """Last frame of the selected playback range."""
+        return self._last_frame
 
     @property
     def is_playing(self) -> bool:
@@ -217,3 +223,5 @@ class PlaybackController(QObject):
 
         if self._last_frame <= self._first_frame:
             self.set_playing(False)
+
+        self.frame_range_changed.emit()

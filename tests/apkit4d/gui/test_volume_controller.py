@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
+from typing import cast
 
 import numpy as np
 import pytest
@@ -8,6 +9,7 @@ from numpy.typing import NDArray
 
 from apkit4d.core.models import PreprocessingConfig
 from apkit4d.core.roi import RegionOfInterest
+from apkit4d.gui.controllers.main_controller import MainController
 from apkit4d.gui.controllers.task_runner import wait_for_background_tasks
 from apkit4d.gui.controllers.volume_controller import PreparedVolume, VolumeController
 from apkit4d.gui.models.frame_loading_config import (
@@ -103,7 +105,7 @@ def test_volume_controller_preproc_failed(qtbot, monkeypatch) -> None:
     def broken_preprocess(*args, **kwargs):
         raise RuntimeError("Filter compute error")
 
-    monkeypatch.setattr("apkit4d.gui.controllers.volume_controller.preprocess", broken_preprocess)
+    monkeypatch.setattr("apkit4d.pipeline.frame_stages.preprocess", broken_preprocess)
 
     controller.apply_preproc_params(PreprocessingConfig(normalization_enabled=True))
     qtbot.waitUntil(lambda: "Preprocessing failed" in window.statusBar().currentMessage(), timeout=5000)
@@ -132,7 +134,7 @@ def test_volume_controller_preproc_runs_on_roi(qtbot, monkeypatch) -> None:
         captured.append(vol)
         return real_preprocess(vol, params, voxel)
 
-    monkeypatch.setattr("apkit4d.gui.controllers.volume_controller.preprocess", capturing_preprocess)
+    monkeypatch.setattr("apkit4d.pipeline.frame_stages.preprocess", capturing_preprocess)
 
     controller.set_roi(roi)
     qtbot.waitUntil(lambda: len(view.grids) == 2, timeout=5000)
@@ -191,7 +193,7 @@ def test_set_roi_re_triggers_preprocessing(qtbot, monkeypatch) -> None:
         captured.append(vol)
         return real_preprocess(vol, params, voxel)
 
-    monkeypatch.setattr("apkit4d.gui.controllers.volume_controller.preprocess", capturing_preprocess)
+    monkeypatch.setattr("apkit4d.pipeline.frame_stages.preprocess", capturing_preprocess)
 
     roi = RegionOfInterest(x_min=0.0, x_max=7.0, y_min=0.0, y_max=7.0, z_min=0.0, z_max=3.0)
     controller.set_roi(roi)
@@ -287,7 +289,7 @@ def test_suggest_intensity_window_uses_full_and_roi_volumes(qtbot) -> None:
             produced.append(out)
             return out
 
-        monkeypatch.setattr("apkit4d.gui.controllers.volume_controller.preprocess", fake_preprocess)
+        monkeypatch.setattr("apkit4d.pipeline.frame_stages.preprocess", fake_preprocess)
         data = np.full((8, 16, 16), 100.0, dtype=np.float32)
 
         _, _, _, announced = open_recording(qtbot, data)
@@ -364,7 +366,7 @@ def test_suggest_intensity_window_uses_full_and_roi_volumes(qtbot) -> None:
         controller.volume_prepared.connect(lambda prepared: announced.append(prepared))
         # a 2D result: the view refuses it ("not 3D") and the controller reports the failure
         monkeypatch.setattr(
-            "apkit4d.gui.controllers.volume_controller.preprocess",
+            "apkit4d.pipeline.frame_stages.preprocess",
             lambda vol, params, voxel: np.zeros((4, 4), dtype=np.float32),
         )
 
@@ -493,3 +495,263 @@ def test_closing_source_releases_cache(qtbot, cache_controller) -> None:
     assert len(controller._frame_cache) == 0
     assert controller._frame_cache.size_bytes == 0
     assert not controller._memory_timer.isActive()
+
+
+def test_preloading_does_not_display_frame(qtbot, cache_controller) -> None:
+    controller, view, _ = cache_controller
+    source = FakeSource()
+
+    controller.set_source(Path("test.czi"), source)
+    qtbot.waitUntil(lambda: len(view.grids) == 1, timeout=5000)
+
+    assert controller.preload_frame(1)
+    qtbot.waitUntil(lambda: not controller._busy, timeout=5000)
+
+    assert len(view.grids) == 1
+    assert controller._frame_cache.get(1) is not None
+    assert source.read_calls == [0, 1]
+
+    controller.show_frame(1)
+    qtbot.waitUntil(lambda: len(view.grids) == 2, timeout=5000)
+
+    assert source.read_calls == [0, 1]
+
+
+def test_preloaded_frame_does_not_repeat_preprocessing(qtbot, cache_controller, monkeypatch) -> None:
+    controller, view, _ = cache_controller
+    source = FakeSource()
+
+    controller.set_source(Path("test.czi"), source)
+    qtbot.waitUntil(lambda: len(view.grids) == 1, timeout=5000)
+
+    captured: list[NDArray] = []
+
+    real_preprocess = __import__(
+        "apkit4d.detection.preprocessing",
+        fromlist=["preprocess"],
+    ).preprocess
+
+    def capturing_preprocess(vol, params, voxel):
+        captured.append(vol)
+        return real_preprocess(vol, params, voxel)
+
+    monkeypatch.setattr(
+        "apkit4d.pipeline.frame_stages.preprocess",
+        capturing_preprocess,
+    )
+
+    assert controller.preload_frame(1)
+    qtbot.waitUntil(lambda: not controller._busy, timeout=5000)
+
+    assert len(captured) == 1
+    assert len(view.grids) == 1
+
+    controller.show_frame(1)
+    qtbot.waitUntil(lambda: len(view.grids) == 2, timeout=5000)
+
+    assert len(captured) == 1
+    assert source.read_calls == [0, 1]
+
+
+def test_requested_preloading_frame_is_displayed(qtbot, cache_controller) -> None:
+    controller, view, _ = cache_controller
+    source = FakeSource()
+
+    controller.set_source(Path("test.czi"), source)
+    qtbot.waitUntil(lambda: len(view.grids) == 1, timeout=5000)
+
+    assert controller.preload_frame(1)
+    controller.show_frame(1)
+
+    qtbot.waitUntil(lambda: len(view.grids) == 2, timeout=5000)
+
+    assert source.read_calls == [0, 1]
+
+
+def test_preload_queue(qtbot, cache_controller) -> None:
+    controller, view, _ = cache_controller
+    source = FakeSource()
+
+    controller.set_source(Path("test.czi"), source)
+    qtbot.waitUntil(lambda: len(view.grids) == 1, timeout=5000)
+
+    controller.set_preload_frames([1, 2, 3])
+
+    qtbot.waitUntil(lambda: not controller._busy, timeout=5000)
+
+    assert source.read_calls == [0, 1, 2, 3]
+    assert len(view.grids) == 1
+    assert len(controller._frame_cache) == 4
+
+
+def test_requested_frame_has_priority(qtbot, cache_controller) -> None:
+    controller, view, _ = cache_controller
+    source = FakeSource()
+
+    controller.set_source(Path("test.czi"), source)
+    qtbot.waitUntil(lambda: len(view.grids) == 1, timeout=5000)
+
+    controller.set_preload_frames([1, 2, 3])
+    controller.show_frame(4)
+
+    qtbot.waitUntil(lambda: len(view.grids) == 2, timeout=5000)
+
+    assert source.read_calls == [0, 1, 4]
+    assert not controller._preload_queue
+
+
+def test_preload_queue_respects_cache_capacity(qtbot, cache_controller) -> None:
+    controller, view, _ = cache_controller
+    source = FakeSource()
+
+    controller.set_source(Path("test.czi"), source)
+    qtbot.waitUntil(lambda: len(view.grids) == 1, timeout=5000)
+
+    prepared = controller._frame_cache.get(0)
+    assert prepared is not None
+    frame_bytes = prepared.nbytes
+
+    controller.set_frame_loading_config(
+        FrameLoadingConfig(
+            mode=FrameLoadingMode.MANUAL,
+            cache_limit_gb=(2 * frame_bytes + 1) / 1e9,
+        )
+    )
+
+    controller.set_preload_frames([1, 2, 3, 4])
+
+    qtbot.waitUntil(lambda: not controller._busy, timeout=5000)
+
+    assert source.read_calls == [0, 1, 2]
+    assert controller._frame_cache.get(1) is not None
+    assert controller._frame_cache.get(2) is not None
+    assert len(controller._frame_cache) == 2
+
+
+def test_cached_frame_is_used_during_preloading(qtbot, cache_controller) -> None:
+    controller, view, _ = cache_controller
+    source = FakeSource()
+
+    controller.set_source(Path("test.czi"), source)
+    qtbot.waitUntil(lambda: len(view.grids) == 1, timeout=5000)
+
+    assert controller.preload_frame(1)
+    qtbot.waitUntil(lambda: not controller._busy, timeout=5000)
+
+    assert controller.preload_frame(2)
+
+    controller.show_frame(1)
+
+    assert controller._current_frame == 1
+    assert controller._wanted is None
+
+    qtbot.waitUntil(lambda: not controller._busy, timeout=5000)
+    qtbot.waitUntil(lambda: len(view.grids) == 2, timeout=5000)
+
+    assert source.read_calls == [0, 1, 2]
+    assert controller._current_frame == 1
+
+
+def test_cache_is_cleared_when_preprocessing_changes(qtbot, cache_controller) -> None:
+    controller, view, _ = cache_controller
+    source = FakeSource()
+
+    controller.set_source(Path("test.czi"), source)
+    qtbot.waitUntil(lambda: len(view.grids) == 1, timeout=5000)
+
+    assert controller.preload_frame(1)
+    qtbot.waitUntil(lambda: not controller._busy, timeout=5000)
+    assert controller._frame_cache.get(1) is not None
+
+    params = PreprocessingConfig(normalization_enabled=False)
+    controller.apply_preproc_params(params)
+
+    assert controller._frame_cache.get(1) is None
+    qtbot.waitUntil(lambda: len(view.grids) == 2, timeout=5000)
+
+    controller.show_frame(1)
+    qtbot.waitUntil(lambda: len(view.grids) == 3, timeout=5000)
+
+    prepared = controller._frame_cache.get(1)
+    assert prepared is not None
+    assert prepared.params == params
+    assert source.read_calls == [0, 1, 1]
+
+
+def test_cache_is_cleared_when_roi_changes(qtbot, cache_controller) -> None:
+    controller, view, _ = cache_controller
+    source = FakeSource()
+
+    controller.set_source(Path("test.czi"), source)
+    qtbot.waitUntil(lambda: len(view.grids) == 1, timeout=5000)
+
+    assert controller.preload_frame(1)
+    qtbot.waitUntil(lambda: not controller._busy, timeout=5000)
+    assert controller._frame_cache.get(1) is not None
+
+    roi = RegionOfInterest(
+        x_min=0.0,
+        x_max=7.0,
+        y_min=0.0,
+        y_max=7.0,
+        z_min=0.0,
+        z_max=3.0,
+    )
+    controller.set_roi(roi)
+
+    assert controller._frame_cache.get(1) is None
+    qtbot.waitUntil(lambda: len(view.grids) == 2, timeout=5000)
+
+    controller.show_frame(1)
+    qtbot.waitUntil(lambda: len(view.grids) == 3, timeout=5000)
+
+    prepared = controller._frame_cache.get(1)
+    assert prepared is not None
+    assert prepared.cropped.raw_roi_volume.shape == (4, 8, 8)
+    assert source.read_calls == [0, 1, 1]
+
+
+@pytest.mark.parametrize(
+    ("capacity", "expected_reads", "expected_cached"),
+    [
+        (5, [0, 1, 2, 3, 4], [0, 1, 2, 3, 4]),
+        (2, [0, 1, 2], [1, 2]),
+    ],
+)
+def test_full_loading(qtbot, cache_controller, capacity, expected_reads, expected_cached) -> None:
+    controller, view, _ = cache_controller
+    source = FakeSource()
+
+    config = FrameLoadingConfig(mode=FrameLoadingMode.FULL)
+    controller.set_frame_loading_config(config)
+    controller.set_source(Path("test.czi"), source)
+
+    qtbot.waitUntil(lambda: len(view.grids) == 1, timeout=5000)
+
+    prepared = controller._frame_cache.get(0)
+    assert prepared is not None
+
+    controller._memory_timer.stop()
+    controller._frame_cache.set_limit(capacity * prepared.nbytes)
+
+    main = cast(
+        MainController,
+        SimpleNamespace(
+            _volume_controller=controller,
+            _file_controller=SimpleNamespace(source=source),
+            _playback_controller=SimpleNamespace(frame=0),
+            _frame_loading_config=config,
+        ),
+    )
+
+    MainController._refresh_preloading(main)
+
+    qtbot.waitUntil(lambda: not controller._busy, timeout=5000)
+
+    assert source.read_calls == expected_reads
+    assert len(view.grids) == 1
+    assert len(controller._frame_cache) == len(expected_cached)
+    assert controller._frame_cache.size_bytes <= controller._frame_cache.max_bytes
+
+    for frame in expected_cached:
+        assert controller._frame_cache.get(frame) is not None

@@ -2,6 +2,7 @@
 
 import logging
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any, cast
 
 import numpy as np
@@ -93,6 +94,25 @@ def preprocess_frame(cropped: CroppedFrame, params: PreprocessingConfig) -> Prep
     """Stage 2: Run 3D denoising, background subtraction, normalization, gamma, and CLAHE."""
     processed = preprocess(cropped.raw_roi_volume, params, cropped.voxel_um)
     return PreprocessedFrame(cropped=cropped, image=processed, params=params)
+
+
+def prepare_frame(
+    volume: Image[np.float32],
+    frame: int,
+    voxel: VoxelSize3D,
+    roi: RegionOfInterest | None,
+    params: PreprocessingConfig,
+) -> PreprocessedFrame:
+    """Crop and preprocess a frame for visualization caching."""
+    cropped = crop_frame(volume, frame, voxel, roi)
+
+    if roi is not None:
+        cropped = replace(
+            cropped,
+            raw_roi_volume=cropped.raw_roi_volume.copy(),
+        )
+
+    return preprocess_frame(cropped, params)
 
 
 def detect_blobs_in_frame(
