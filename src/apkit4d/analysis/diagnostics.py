@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 from apkit4d.analysis.motility import compute_direction_acf
-from apkit4d.core.models import TrackingConfig
+from apkit4d.core.models import LinkerType, TrackingConfig
 
 
 def render_diagnostics_figure(
@@ -50,11 +50,20 @@ def render_diagnostics_figure(
     num_retained = info.get("num_tracks_retained", 0)
 
     fig, axes = plt.subplots(2, 3, figsize=(16, 8))
-    fig.suptitle(
-        f"{name} - linking LAP  (gate {config.max_dist_um:g} µm, gap ≤ {config.max_gap}, "
-        f"{num_retained} tracks)",
-        fontsize=11,
-    )
+    if config.linker_type == LinkerType.LAP:
+        title = (
+            f"{name} - linking LAP  (gate {config.max_dist_um:g} µm, gap ≤ {config.max_gap}, "
+            f"{num_retained} tracks)"
+        )
+    elif config.linker_type == LinkerType.CONAL:
+        inner_r = config.inner_fraction * config.max_dist_um
+        title = (
+            f"{name} - greedy conal (radius {config.max_dist_um:g} µm, "
+            f"cone ±{config.max_angle_deg:g}°, inner {inner_r:.1f} µm, {num_retained} tracks)"
+        )
+    else:
+        title = f"{name} - greedy brownian (radius {config.max_dist_um:g} µm, {num_retained} tracks)"
+    fig.suptitle(title, fontsize=11)
 
     # Panel 1 (axes[0, 0]): Track length distribution
     ax_a = axes[0, 0]
@@ -117,7 +126,10 @@ def render_diagnostics_figure(
 
     # Panel 5 (axes[1, 2]): Ambiguity margin distribution (σ(sigma) of second choice)
     ax_f = axes[1, 2]
-    if "min_margin_sigma" in stats.columns and not stats.empty:
+    if config.linker_type != LinkerType.LAP:
+        ax_f.axis("off")
+        ax_f.set_title("F - connection margin: not computed\n(LAP linker only)")
+    elif "min_margin_sigma" in stats.columns and not stats.empty:
         marg = stats["min_margin_sigma"].replace(np.inf, np.nan).dropna()
         if len(marg) > 0:
             ax_f.hist(np.clip(marg, 0, 40), bins=40, color="#5e35b1")
@@ -134,9 +146,10 @@ def render_diagnostics_figure(
             )
         else:
             ax_f.set(title="F - no contested connections")
+        ax_f.grid(alpha=0.3)
     else:
         ax_f.set(title="F - no margin data available")
-    ax_f.grid(alpha=0.3)
+        ax_f.grid(alpha=0.3)
 
     # Panel 6 (axes[1, 1]): Turn angles distribution
     ax_d = axes[1, 1]

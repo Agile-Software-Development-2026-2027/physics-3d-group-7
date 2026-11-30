@@ -56,6 +56,14 @@ def test_file_drop_surface_has_a_dashed_border_and_drag_style(theme: Theme) -> N
     assert f"{selector}:hover {{" not in stylesheet
 
 
+@THEMES
+def test_segmented_tab_bar_rules_exist(theme: Theme) -> None:
+    stylesheet = build_stylesheet(build_palette(THEME_COLORS[theme]), theme)
+    assert "SegmentedTabBar {" in stylesheet
+    assert 'SegmentedTabBar QPushButton[segmentedTab="true"] {' in stylesheet
+    assert 'SegmentedTabBar QPushButton[segmentedTab="true"]:checked {' in stylesheet
+
+
 def test_apply_theme_sets_the_stylesheet(qapp) -> None:
     apply_theme(qapp, Theme.LIGHT)
     assert qapp.styleSheet() == build_stylesheet(build_palette(LIGHT_COLORS), Theme.LIGHT)

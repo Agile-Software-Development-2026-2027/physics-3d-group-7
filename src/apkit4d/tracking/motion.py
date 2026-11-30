@@ -5,11 +5,65 @@ moving average (EMA) position and velocity updates, and adaptive uncertainty
 variance estimation based on empirical prediction residuals.
 """
 
+from typing import Any
+
 import numpy as np
 from numpy.typing import NDArray
 
 MAD_SCALE_FACTOR: float = 1.4826
 MIN_SIGMA_VALUE: float = 1e-3
+
+
+def compute_radius_from_side(xy_side_um: float, side_fraction: float = 0.10) -> float:
+    """Calculate the geometric search radius as a fraction of the analyzed XY side.
+
+    Args:
+        xy_side_um: Largest XY extent of the analyzed volume or ROI in micrometers.
+        side_fraction: Fraction of `xy_side_um` to use as the search radius in (0, 1].
+
+    Returns:
+        Search radius in micrometers.
+    """
+    if xy_side_um <= 0.0:
+        raise ValueError(f"XY side length xy_side_um must be positive, got {xy_side_um}")
+    if side_fraction <= 0.0 or side_fraction > 1.0:
+        raise ValueError(f"Side fraction must be in (0, 1], got {side_fraction}")
+    return float(side_fraction * xy_side_um)
+
+
+def compute_xy_side_um(metadata: dict[str, Any] | None) -> float | None:
+    """Extract the largest XY side length (µm) of the analyzed volume from pipeline metadata.
+
+    Checks `metadata["roi"]` (physical micrometer bounds) first, then falls back to
+    `metadata["info"]` (`n_x`, `n_y`, `px_size_x`, `px_size_y`).
+    Returns None if the spatial extent cannot be determined.
+    """
+    if not isinstance(metadata, dict):
+        return None
+
+    roi = metadata.get("roi")
+    if isinstance(roi, dict):
+        try:
+            dx = float(roi["x_max"]) - float(roi["x_min"])
+            dy = float(roi["y_max"]) - float(roi["y_min"])
+            side = max(dx, dy)
+            if side > 0.0:
+                return float(side)
+        except KeyError, TypeError, ValueError:
+            pass
+
+    info = metadata.get("info")
+    if not isinstance(info, dict):
+        return None
+
+    try:
+        side = max(
+            float(info["n_x"]) * float(info["px_size_x"]),
+            float(info["n_y"]) * float(info["px_size_y"]),
+        )
+        return float(side) if side > 0.0 else None
+    except KeyError, TypeError, ValueError:
+        return None
 
 
 def compute_search_gate(dt_s: float, max_speed_um_s: float = 250.0) -> float:

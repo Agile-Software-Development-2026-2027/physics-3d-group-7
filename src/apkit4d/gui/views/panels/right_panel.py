@@ -517,7 +517,15 @@ class RightPanel(SidePanel):
                     tracking_inspector.setObjectName(names.TRACKING_INSPECTOR_STEP)
                     sec.add_widget(tracking_inspector)
 
+                    tracking_inspector.linker_type_changed.connect(
+                        lambda value: self.notify_param_changed(
+                            PipelineStep.TRACKING.value, "linker_type", value
+                        )
+                    )
                     tracking_inspector.min_len_changed.connect(
+                        lambda value: self.notify_param_changed(PipelineStep.TRACKING.value, "min_len", value)
+                    )
+                    tracking_inspector.greedy_min_len_changed.connect(
                         lambda value: self.notify_param_changed(PipelineStep.TRACKING.value, "min_len", value)
                     )
                     tracking_inspector.max_gap_changed.connect(
@@ -526,6 +534,31 @@ class RightPanel(SidePanel):
                     tracking_inspector.max_speed_changed.connect(
                         lambda value: self.notify_param_changed(
                             PipelineStep.TRACKING.value, "max_speed_um_s", value
+                        )
+                    )
+                    tracking_inspector.use_auto_radius_changed.connect(
+                        lambda value: self.notify_param_changed(
+                            PipelineStep.TRACKING.value, "use_auto_radius", value
+                        )
+                    )
+                    tracking_inspector.max_dist_changed.connect(
+                        lambda value: self.notify_param_changed(
+                            PipelineStep.TRACKING.value, "max_dist_um", value
+                        )
+                    )
+                    tracking_inspector.side_fraction_changed.connect(
+                        lambda value: self.notify_param_changed(
+                            PipelineStep.TRACKING.value, "side_fraction", value
+                        )
+                    )
+                    tracking_inspector.max_angle_changed.connect(
+                        lambda value: self.notify_param_changed(
+                            PipelineStep.TRACKING.value, "max_angle_deg", value
+                        )
+                    )
+                    tracking_inspector.inner_fraction_changed.connect(
+                        lambda value: self.notify_param_changed(
+                            PipelineStep.TRACKING.value, "inner_fraction", value
                         )
                     )
                     tracking_inspector.reset_requested.connect(
