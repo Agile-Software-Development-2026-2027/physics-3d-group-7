@@ -9,7 +9,15 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from apkit4d.core.frame_range import FrameRange
 from apkit4d.core.roi import RegionOfInterest
-from apkit4d.tracking.motion import compute_search_gate
+from apkit4d.tracking.motion import compute_radius_from_side, compute_search_gate
+
+
+class LinkerType(StrEnum):
+    """Particle trajectory linking algorithm."""
+
+    LAP = "lap"
+    BROWNIAN = "brownian"
+    CONAL = "conal"
 
 
 class TrackingConfig(BaseModel):
@@ -46,6 +54,10 @@ class TrackingConfig(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
+    linker_type: LinkerType = Field(
+        default=LinkerType.LAP,
+        description="Linking algorithm to use ('lap', 'brownian', or 'conal').",
+    )
     max_dist_um: float = Field(
         default=20.0,
         gt=0.0,
@@ -82,6 +94,78 @@ class TrackingConfig(BaseModel):
         gt=0.0,
         description="Maximum expected physical swimming speed in micrometers/second.",
     )
+    use_auto_radius: bool = Field(
+        default=False,
+        description="Greedy linkers: compute max_dist_um automatically from side_fraction * XY side.",
+    )
+    side_fraction: float = Field(
+        default=0.10,
+        gt=0.0,
+        le=1.0,
+        description="Greedy linkers: automatic search radius as a fraction of the analyzed XY side.",
+    )
+    max_angle_deg: float = Field(
+        default=60.0,
+        gt=0.0,
+        le=180.0,
+        description="Conal linker: half-angle of the directional search cone in degrees.",
+    )
+    inner_fraction: float = Field(
+        default=0.10,
+        ge=0.0,
+        le=1.0,
+        description="Conal linker: inner sphere fraction of max_dist_um exempt from direction filtering.",
+    )
+
+    @classmethod
+    def default_for(cls, linker_type: LinkerType) -> Self:
+        """Return default configuration parameters tailored for `linker_type`."""
+        if linker_type == LinkerType.LAP:
+            return cls(linker_type=LinkerType.LAP)
+        return cls(linker_type=linker_type, min_len=2, max_gap=0)
+
+    def resolve_for_context(
+        self,
+        *,
+        dt_s: float | None = None,
+        xy_side_um: float | None = None,
+        explicit_max_dist: float | None = None,
+        explicit_gap_dist: float | None = None,
+    ) -> Self:
+        """Resolve effective search radii for the configured linker and recording context.
+
+        - For LAP: delegates to `resolve_for_dt`.
+        - For Brownian/Conal: uses `explicit_max_dist` if provided, else `side_fraction * xy_side_um`
+          when `use_auto_radius` is True, else `max_dist_um`. Forces `max_gap=0`.
+        """
+        if self.linker_type == LinkerType.LAP:
+            return self.resolve_for_dt(
+                dt_s,
+                explicit_max_dist=explicit_max_dist,
+                explicit_gap_dist=explicit_gap_dist,
+            )
+
+        if explicit_max_dist is not None:
+            resolved_max_dist = float(explicit_max_dist)
+        elif self.use_auto_radius:
+            if xy_side_um is None:
+                raise ValueError(
+                    "Auto search radius requires XY volume dimensions, but none were available in metadata."
+                )
+            resolved_max_dist = compute_radius_from_side(xy_side_um, self.side_fraction)
+        else:
+            resolved_max_dist = self.max_dist_um
+
+        if resolved_max_dist == self.max_dist_um and self.max_gap == 0:
+            return self
+
+        return type(self).model_validate(
+            {
+                **self.model_dump(),
+                "max_dist_um": resolved_max_dist,
+                "max_gap": 0,
+            }
+        )
 
     def resolve_for_dt(
         self,

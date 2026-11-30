@@ -406,6 +406,62 @@ def _sections(palette: QPalette, theme: Theme) -> str:
     return rules
 
 
+def _segmented_tabs(palette: QPalette) -> str:
+    """Pill-shaped segmented tab selector: recessed track with a raised active pill."""
+    window = palette.color(ColorRole.Window)
+    ink = palette.color(ColorRole.WindowText)
+    track_bg = mix(window, ink, tokens.DISABLED_BORDER_MIX)
+    border = mix(window, ink, tokens.BORDER_MIX)
+    disabled_border = mix(window, ink, tokens.DISABLED_BORDER_MIX)
+    muted_ink = mix(window, ink, tokens.MUTED_MIX)
+    disabled_ink = palette.color(ColorGroup.Disabled, ColorRole.ButtonText)
+    active_bg = palette.color(ColorRole.ToolTipBase)
+    active_ink = palette.color(ColorRole.Link)
+    highlight = palette.color(ColorRole.Highlight)
+    track_radius = tokens.BUTTON_RADIUS + 2
+    pill_radius = tokens.BUTTON_RADIUS - 1
+    return f"""
+SegmentedTabBar {{
+    background-color: {_css(track_bg)};
+    border: {BORDER_WIDTH}px solid {_css(border)};
+    border-radius: {track_radius}px;
+}}
+SegmentedTabBar:disabled {{
+    border-color: {_css(disabled_border)};
+}}
+SegmentedTabBar QPushButton[segmentedTab="true"] {{
+    background-color: transparent;
+    color: {_css(muted_ink)};
+    border: {BORDER_WIDTH}px solid transparent;
+    border-radius: {pill_radius}px;
+    padding: 4px {tokens.SPACING}px;
+    min-height: {_CONTENT_HEIGHT - 4}px;
+    font-weight: 500;
+}}
+SegmentedTabBar QPushButton[segmentedTab="true"]:hover {{
+    background-color: {_css(_veil(ink, tokens.HOVER_MIX))};
+    color: {_css(ink)};
+}}
+SegmentedTabBar QPushButton[segmentedTab="true"]:checked {{
+    background-color: {_css(active_bg)};
+    color: {_css(active_ink)};
+    border: {BORDER_WIDTH}px solid {_css(border)};
+    font-weight: bold;
+}}
+SegmentedTabBar QPushButton[segmentedTab="true"]:focus {{
+    border: {tokens.FOCUS_RING_WIDTH}px solid {_css(highlight)};
+}}
+SegmentedTabBar QPushButton[segmentedTab="true"]:disabled {{
+    color: {_css(disabled_ink)};
+}}
+SegmentedTabBar QPushButton[segmentedTab="true"]:checked:disabled {{
+    background-color: {_css(track_bg)};
+    border-color: {_css(disabled_border)};
+    color: {_css(disabled_ink)};
+}}
+"""
+
+
 def _right_panel(palette: QPalette) -> str:
     """The bar above the sections of the right panel and the statistics below them."""
     window = palette.color(ColorRole.Window)
@@ -455,5 +511,6 @@ def build_stylesheet(palette: QPalette, theme: Theme) -> str:
         _drop_surface(palette),
         _group_boxes(palette),
         _feedback(palette),
+        _segmented_tabs(palette),
     )
     return "".join(parts) + _scroll_bars(palette) + _sections(palette, theme) + _right_panel(palette)

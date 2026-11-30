@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from apkit4d.batching.export import save_batch_results
-from apkit4d.core.models import BgMode, PreprocessingConfig, TrackingConfig
+from apkit4d.core.models import BgMode, LinkerType, PreprocessingConfig, TrackingConfig
 from apkit4d.core.roi import RegionOfInterest
 from apkit4d.io.saved_results import read_saved_results
 from apkit4d.io.table import write_table
@@ -140,6 +140,30 @@ def test_results_of_the_old_apkit4d_are_read(tmp_path, caplog):
     assert session.blob_params is not None and session.blob_params.threshold == 0.1
     assert session.preproc_params is None  # other names and Italian values
     assert "preproc" in caplog.text
+
+
+def test_conal_tracking_config_round_trips_and_legacy_defaults_to_lap(tmp_path, recording):
+    conal_cfg = TrackingConfig(
+        linker_type=LinkerType.CONAL,
+        min_len=2,
+        max_gap=0,
+        use_auto_radius=True,
+        side_fraction=0.12,
+        max_angle_deg=45.0,
+        inner_fraction=0.15,
+    )
+    params = export(tmp_path / "conal_out", recording, tracks=TRACKS, config=conal_cfg)
+    session = read_saved_results(params).load_session()
+    assert session.tracking_config == conal_cfg
+
+    # Older JSON without linker_type still validates cleanly as LAP
+    raw = json.loads(params.read_text(encoding="utf-8"))
+    raw["tracking"] = {"min_len": 4, "max_gap": 2, "max_speed_um_s": 200.0}
+    params.write_text(json.dumps(raw), encoding="utf-8")
+    legacy_session = read_saved_results(params).load_session()
+    assert legacy_session.tracking_config is not None
+    assert legacy_session.tracking_config.linker_type == LinkerType.LAP
+    assert legacy_session.tracking_config.min_len == 4
 
 
 def test_old_results_without_their_blobs_table_are_reported(tmp_path):

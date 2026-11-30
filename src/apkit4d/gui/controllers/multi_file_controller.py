@@ -22,6 +22,7 @@ from apkit4d.io.czi import CziSource
 from apkit4d.io.saved_results import SavedResults
 from apkit4d.io.session import PrecomputedFrameSource
 from apkit4d.tracking.linker import ParticleLinker
+from apkit4d.tracking.motion import compute_xy_side_um
 
 _STATUS_ROLE = Qt.ItemDataRole.UserRole + 1
 _PERSONALIZED_SETTINGS_INDEX = 1
@@ -119,7 +120,12 @@ def _process_recordings(
             tracks = None
             if tracking is not None:
                 update(row, texts.MULTI_FILE_TRACKING_STATUS, "")
-                tracks = ParticleLinker(tracking).link(data.detections, dt_s=data.dt_s).tracks
+                xy_side_um = compute_xy_side_um(data.metadata)
+                tracks = (
+                    ParticleLinker(tracking)
+                    .link(data.detections, dt_s=data.dt_s, xy_side_um=xy_side_um)
+                    .tracks
+                )
             update(row, texts.MULTI_FILE_SAVING, "")
             result = save_batch_results(
                 data.detections,
