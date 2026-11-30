@@ -87,14 +87,24 @@ class SavedResults:
             tracking = TrackingResult(tracks=tracks, metadata={})
 
         shown_on = recording or self.recording or self.metadata["czi"]
+        params = self.session_parameters()
         return PrecomputedSession(
+            roi=params.roi,
+            preproc_params=params.preproc_params,
+            blob_params=params.blob_params,
+            tracking_config=params.tracking_config,
             blobs=blobs,
             tracking=tracking,
+            metadata={**self.metadata, "czi": str(shown_on), "channel": self.channel},
+        )
+
+    def session_parameters(self) -> PrecomputedSession:
+        """Read analysis parameters from metadata without loading the result tables."""
+        return PrecomputedSession(
             roi=self._params("roi", RegionOfInterest.from_dict),
             preproc_params=self._params("preproc", PreprocessingConfig.model_validate),
             blob_params=self._params("blob", DetectionConfig.model_validate),
             tracking_config=self._params("tracking", TrackingConfig.model_validate),
-            metadata={**self.metadata, "czi": str(shown_on), "channel": self.channel},
         )
 
     def _table_path(self, key: str, suffix: str) -> Path | None:

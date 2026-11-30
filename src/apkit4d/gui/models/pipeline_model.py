@@ -142,19 +142,24 @@ class PipelineModel(QObject):
                 return False
         return self._statuses[step] != StepStatus.RUNNING
 
-    def set_step_status(self, step: PipelineStep, status: StepStatus) -> None:
+    def set_step_status(
+        self, step: PipelineStep, status: StepStatus, *, completed_params: dict[str, Any] | None = None
+    ) -> None:
         """
         Set status for `step`, enforcing sequential dependency and cascading invalidation rules.
 
         Args:
             step: The step to update.
             status: The new status.
+            completed_params: Parameters used by a restored completed stage, if available.
 
         Raises:
             ValueError: If attempting to set COMPLETED or RUNNING when prior steps are incomplete.
         """
         current_status = self._statuses[step]
         if current_status == status:
+            if status == StepStatus.COMPLETED and completed_params is not None:
+                self._last_run_params[step] = copy.deepcopy(completed_params)
             return
 
         idx: int = PIPELINE_STEP_ORDER.index(step)
@@ -182,8 +187,13 @@ class PipelineModel(QObject):
 
         self._statuses[step] = status
         if status == StepStatus.COMPLETED:
-            self._last_run_params[step] = copy.deepcopy(self._params[step])
+            params = self._params[step] if completed_params is None else completed_params
+            self._last_run_params[step] = copy.deepcopy(params)
         self.step_status_changed.emit(step, status)
+
+    def get_completed_params(self, step: PipelineStep) -> dict[str, Any]:
+        """Return the parameters used the last time the stage completed."""
+        return copy.deepcopy(self._last_run_params[step])
 
     def is_step_dirty(self, step: PipelineStep) -> bool:
         """
@@ -273,6 +283,22 @@ class PipelineModel(QObject):
     def set_preproc_params(self, params: PreprocessingConfig) -> None:
         """Update preprocessing parameters from a PreprocessingConfig instance."""
         self.update_step_params(PipelineStep.PREPROCESSING, **params.model_dump())
+
+    def set_detection_params(self, params: DetectionConfig) -> None:
+        """Update the blob detection settings.
+
+        Args:
+            params: The detection configuration to apply.
+        """
+        self.update_step_params(PipelineStep.DETECTION, **params.model_dump())
+
+    def set_tracking_params(self, params: TrackingConfig) -> None:
+        """Update the trajectory linking settings.
+
+        Args:
+            params: The tracking configuration to apply.
+        """
+        self.update_step_params(PipelineStep.TRACKING, **params.model_dump())
 
     def plan_execution(
         self,

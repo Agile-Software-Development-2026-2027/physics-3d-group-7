@@ -8,8 +8,10 @@ frames, the `VolumeController` shows them in the 3D view, the `AppearanceControl
 orchestrates the analysis pipeline.
 """
 
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
-from typing import Protocol, cast
+from typing import Any, Protocol, cast
 
 from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QApplication, QDialog
@@ -102,7 +104,6 @@ class MainController(QObject):
             window.show_axes_toggled.connect(self._volume_controller.set_axes_visible)
             self._volume_controller.failed.connect(self._on_volume_failed)
             window.playback_bar.reset_camera_requested.connect(self._volume_controller.reset_camera)
-            self.pipeline_model.step_params_changed.connect(self._on_step_params_changed)
             self._volume_controller.window_suggested.connect(self._on_window_suggested)
 
             if preproc_sec := self.pipeline_controller.view.get_section(PipelineStep.PREPROCESSING):
@@ -249,6 +250,7 @@ class MainController(QObject):
             self._commit_preprocessing_stage,
         )
         # Connected after child controllers so source/blob/trajectory resets happen before session hydration
+        self._pipeline_model.step_params_changed.connect(self._on_step_params_changed)
         self._file_controller.loaded.connect(self._on_file_loaded)
         self._file_controller.closed.connect(self._on_file_closed)
         self._multi_file_controller = MultiFileController(
@@ -257,6 +259,7 @@ class MainController(QObject):
             self._pipeline_model,
             self,
             show_roi=self._roi_controller.show_roi,
+            capture_session=self._capture_analysis_session,
         )
 
     @property
@@ -360,14 +363,52 @@ class MainController(QObject):
             )
         self._pipeline_controller.refresh_stage_gates()
 
+        self._roi_controller.show_roi(session.roi)
+        self._restore_analysis_session(session, dt_s)
+
+    def _capture_analysis_session(self) -> Callable[[], None] | None:
+        """Keep analysis state in memory for the next time this recording is opened.
+
+        Returns:
+            A callback that restores results and the parameters used by completed steps.
+            None if no steps are complete or reopening saved results restores the same state.
+        """
+        completed = {}
+        for step in PIPELINE_STEP_ORDER:
+            if self._pipeline_model.get_status(step) == StepStatus.COMPLETED:
+                completed[step] = self._pipeline_model.get_completed_params(step)
+        if not completed:
+            return None
+        detection = self._pipeline_model.batch_results
+        blobs, metadata = detection if detection is not None else (None, None)
+        tracking = self.tracking_result
+        steps = tuple(step.value for step in completed)
+        source = self._file_controller.source
+        if isinstance(source, PrecomputedSource):
+            saved = source.session
+            if blobs is saved.blobs and tracking is saved.tracking and steps == infer_completed_steps(saved):
+                return None  # The result can be reopened from disk.
+        session = PrecomputedSession(
+            blobs=blobs,
+            metadata=metadata,
+            tracking=tracking,
+            completed_steps=steps,
+        )
+        return partial(self._restore_analysis_session, session, completed_params=completed)
+
+    def _restore_analysis_session(
+        self,
+        session: PrecomputedSession,
+        dt_s: float | None = None,
+        *,
+        completed_params: dict[PipelineStep, dict[str, Any]] | None = None,
+    ) -> None:
         completed = set(infer_completed_steps(session))
         for step in PIPELINE_STEP_ORDER:
             if step.value not in completed:
                 break
-            self._pipeline_model.set_step_status(step, StepStatus.COMPLETED)
-
-        if session.roi is not None:
-            self._roi_controller.show_roi(session.roi)
+            params = completed_params.get(step) if completed_params is not None else None
+            self._pipeline_model.set_step_status(step, StepStatus.COMPLETED, completed_params=params)
 
         blobs_df = session.effective_blobs
         if self._blob_controller is not None:
@@ -384,10 +425,12 @@ class MainController(QObject):
             dt_s=effective_dt,
             current_frame=self._playback_controller.frame,
         )
+        if blobs_df is None or blobs_df.empty:
+            self._window.set_volume_visible(True)
 
     def _apply_session_params(self, session: PrecomputedSession) -> None:
-        if session.roi is not None:
-            self._pipeline_model.update_step_params(PipelineStep.ROI, **session.roi.to_dict())
+        roi = self._pipeline_model.get_roi_params()
+        self._pipeline_model.set_roi_params(roi.with_region(session.roi))
         if session.preproc_params is not None:
             self._pipeline_model.update_step_params(
                 PipelineStep.PREPROCESSING, **session.preproc_params.model_dump()
@@ -423,6 +466,7 @@ class MainController(QObject):
             )
         self._pipeline_controller.refresh_stage_gates()
 
+        self._window.set_volume_visible(True)
         if isinstance(source, PrecomputedSource):
             self.apply_precomputed_session(source.session, dt_s=source.info.dt_s)
         elif self._has_precomputed_session:
@@ -453,8 +497,13 @@ class MainController(QObject):
         self._pipeline_controller.complete_stage(PipelineStep.PREPROCESSING)
 
     def _on_step_params_changed(self, step: PipelineStep) -> None:
-        if self._volume_controller is not None and step == PipelineStep.PREPROCESSING:
-            self._volume_controller.apply_preproc_params(self.pipeline_model.get_preproc_params())
+        if step != PipelineStep.PREPROCESSING:
+            return
+        params = self.pipeline_model.get_preproc_params()
+        if self._volume_controller is not None:
+            self._volume_controller.apply_preproc_params(params)
+        if self._blob_controller is not None:
+            self._blob_controller.on_normalization_toggled(params.normalization_enabled)
 
     def _on_suggest_window_clicked(self) -> None:
         if self._volume_controller is not None:

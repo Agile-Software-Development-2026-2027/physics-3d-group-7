@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from apkit4d.core.frame_range import FrameRange
-from apkit4d.core.models import DetectionConfig, TrackingConfig
+from apkit4d.core.models import DetectionConfig, PreprocessingConfig, TrackingConfig
 from apkit4d.gui.constants import names, texts
 from apkit4d.gui.models.pipeline_model import PipelineStep, StepStatus
 from apkit4d.gui.theme import (
@@ -366,6 +366,12 @@ class RightPanel(SidePanel):
         ):
             if inspector is not None:
                 inspector.set_enabled_state(enabled)
+
+    def set_preprocessing_params(self, params: PreprocessingConfig) -> None:
+        """Synchronize the preprocessing inspector with the model."""
+        inspector = self.get_section(PipelineStep.PREPROCESSING)
+        if isinstance(inspector, PreprocessingInspector):
+            inspector.set_params(params)
 
     def set_detection_params(self, params: DetectionConfig) -> None:
         """Synchronize detection inspector with the model."""
