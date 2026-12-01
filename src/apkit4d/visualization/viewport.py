@@ -442,16 +442,20 @@ class Viewport(QWidget):
 
         # Keep an already-visible VIS_SUB_ROI box clamped inside the newly displayed grid bounds.
         if (
-            self._vis_sub_roi_mode == VisSubRoiMode.EDITING
-            and self._vis_sub_roi_state.bounds is not None
+            self._vis_sub_roi_state.bounds is not None
             and self.volume_bounds is not None
+            and (
+                self._vis_sub_roi_mode == VisSubRoiMode.EDITING
+                or "vis_sub_roi_preview" in self.plotter.actors
+            )
         ):
             clamped = RegionOfInterest.from_bounds(
                 self._vis_sub_roi_state.bounds,
                 volume_bounds=self.volume_bounds,
             ).bounds
             self._update_vis_sub_roi_preview_box(clamped)
-            self._enable_vis_sub_roi_box_widget(clamped)
+            if self._vis_sub_roi_mode == VisSubRoiMode.EDITING:
+                self._enable_vis_sub_roi_box_widget(clamped)
 
         # i think setting max and min zoom only the first time we show the volume or when we reset
         # should work, that kinda depends on how we are going to handle future ROIs
@@ -722,12 +726,14 @@ class Viewport(QWidget):
         return self._vis_sub_roi_mode
 
     @property
+    def vis_sub_roi_handles_visible(self) -> bool:
+        """Whether the Visualization Sub-ROI 3D interactive handles are currently enabled."""
+        return self._vis_sub_roi_box_widget is not None and self._vis_sub_roi_box_widget.GetEnabled() != 0
+
+    @property
     def vis_sub_roi_box_visible(self) -> bool:
         """Whether the Visualization Sub-ROI 3D wireframe or box handles are currently visible."""
-        widget_enabled = (
-            self._vis_sub_roi_box_widget is not None and self._vis_sub_roi_box_widget.GetEnabled() != 0
-        )
-        return "vis_sub_roi_preview" in self.plotter.actors or widget_enabled
+        return "vis_sub_roi_preview" in self.plotter.actors or self.vis_sub_roi_handles_visible
 
     def _configure_volume_sub_roi_shader(self, actor: pv.Actor) -> None:
         """Attach the code GLSL we wrote to the shader"""
@@ -943,6 +949,43 @@ class Viewport(QWidget):
             self.show_vis_sub_roi_box(bounds)
         else:
             self.stop_vis_sub_roi_interaction()
+
+    def set_vis_sub_roi_handles_visible(
+        self,
+        visible: bool,
+        bounds: Bounds6D | None = None,
+    ) -> None:
+        """Show or hide only the 3D editing handles while keeping the Sub-ROI wireframe outline."""
+        if visible:
+            self.show_vis_sub_roi_box(bounds)
+            return
+
+        was_waiting_or_dragging = self._vis_sub_roi_mode in (
+            VisSubRoiMode.WAITING_FIRST_POINT,
+            VisSubRoiMode.DRAGGING,
+        )
+        self._vis_sub_roi_mode = VisSubRoiMode.INACTIVE
+        self._vis_sub_roi_start_point = None
+        self._vis_sub_roi_drag_bounds = None
+        self._disable_vis_sub_roi_box_widget()
+
+        if was_waiting_or_dragging and self._roi_mode == RoiMode.INACTIVE:
+            self.unsetCursor()
+
+        target_bounds = bounds if bounds is not None else self._vis_sub_roi_state.bounds
+        if (
+            self.volume_bounds is not None
+            and target_bounds is not None
+            and self._roi_mode == RoiMode.INACTIVE
+        ):
+            clamped_bounds = RegionOfInterest.from_bounds(
+                target_bounds,
+                volume_bounds=self.volume_bounds,
+            ).bounds
+            self._update_vis_sub_roi_preview_box(clamped_bounds)
+
+        self._full_quality_timer.stop()
+        self._request_full_quality_render()
 
     def _remove_vis_sub_roi_preview_actor(self) -> None:
         """Remove the Visualization Sub-ROI wireframe actor from the plotter if it exists."""

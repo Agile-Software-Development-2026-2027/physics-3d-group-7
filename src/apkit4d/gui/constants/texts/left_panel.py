@@ -35,6 +35,8 @@ BUTTON_VIS_SUB_ROI_RESET: str = "Reset Sub-ROI"
 TOOLTIP_VIS_SUB_ROI_RESET: str = "Clear the visualization sub-region without affecting pipeline results"
 STATUS_VIS_SUB_ROI_UNAVAILABLE: str = "Complete the analysis pipeline to use Visualization Sub-ROI."
 STATUS_VIS_SUB_ROI_INACTIVE: str = "No visualization sub-region selected."
+BTN_VIS_SUB_ROI_HIDE_HANDLES: str = "Hide Handles"
+BTN_VIS_SUB_ROI_SHOW_HANDLES: str = "Show Handles"
 
 # i do not know where to put it, we should move it someday
 SCALAR_BAR_VELOCITY: str = "Velocity (µm/s)"
