@@ -20,6 +20,7 @@ from apkit4d.batching.processor import (
 from apkit4d.core.models import BatchConfig, DetectionConfig, PreprocessingConfig
 from apkit4d.core.roi import RegionOfInterest
 from apkit4d.io.czi import CziInfo, CziSource
+from apkit4d.io.mock import MockConfig, MockFrameSource
 
 
 class TestBatchProcessor:
@@ -249,3 +250,37 @@ class TestBatchProcessor:
         assert batch_alias.run is run
         assert batch_alias.run_batch is run_batch
         assert batch_alias.BatchConfig is BatchConfig
+
+    def test_batch_processor_caps_workers_at_physical_cores(
+        self, mock_source: MagicMock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Verify process_sequence clamps requested workers to physical core count."""
+        monkeypatch.setattr("apkit4d.batching.processor.clamp_worker_count", lambda n: min(n, 3))
+        config = BatchConfig(workers=16, chunk_size=1, output_format="csv")
+        processor = BatchProcessor(config=config)
+
+        with (
+            patch("apkit4d.batching.processor.cap_workers", return_value=(3, "mocked")) as mock_cap,
+            patch("apkit4d.batching.processor.ProcessPoolExecutor") as mock_executor_cls,
+        ):
+            mock_executor = MagicMock()
+            mock_executor_cls.return_value.__enter__.return_value = mock_executor
+            future = MagicMock()
+            future.result.return_value = [pd.DataFrame()]
+            mock_executor.submit.return_value = future
+
+            with patch("apkit4d.batching.processor.as_completed", return_value=[future] * 4):
+                processor.process(mock_source, t0=0, t1=3, out_dir=tmp_path)
+
+        mock_cap.assert_called_once_with(3, per_worker_gb=1.2, ram_fraction=0.6)
+
+    def test_batch_processor_runs_sequentially_for_non_file_source(self, tmp_path: Path) -> None:
+        """Non-CziSource or non-file sources must not spawn ProcessPoolExecutor workers."""
+        source = MockFrameSource(MockConfig(n_t=4, n_z=8, n_y=16, n_x=16))
+        processor = BatchProcessor(config=BatchConfig(workers=4, chunk_size=1, output_format="csv"))
+
+        with patch("apkit4d.batching.processor.ProcessPoolExecutor") as mock_executor_cls:
+            result = processor.process_sequence(source, t0=0, t1=3)
+
+        mock_executor_cls.assert_not_called()
+        assert result.num_frames == 4

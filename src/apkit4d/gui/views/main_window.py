@@ -39,6 +39,7 @@ class MainWindow(QMainWindow):
         results_opened: Emitted with the path of the json of saved results chosen by the user.
         video_export_requested: Emitted when the user requests a video export.
         performance_settings_requested: Emitted when the user requests performance settings.
+        pipeline_settings_requested: Emitted when the user requests pipeline settings.
     """
 
     files_selected = Signal(list)
@@ -51,6 +52,7 @@ class MainWindow(QMainWindow):
     show_scalar_bar_toggled = Signal(bool)
     show_axes_toggled = Signal(bool)
     performance_settings_requested = Signal()
+    pipeline_settings_requested = Signal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -317,6 +319,13 @@ class MainWindow(QMainWindow):
             texts.ACTION_PERFORMANCE,
             None,
             self.performance_settings_requested.emit,
+        )
+        self._add_action(
+            menu,
+            names.PIPELINE_SETTINGS_ACTION,
+            texts.ACTION_PIPELINE_SETTINGS,
+            None,
+            self.pipeline_settings_requested.emit,
         )
 
     def _build_status_bar(self) -> None:

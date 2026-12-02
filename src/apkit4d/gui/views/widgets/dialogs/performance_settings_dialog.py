@@ -83,8 +83,6 @@ class PerformanceSettingsDialog(QDialog):
 
         self._lookahead_spin = QDoubleSpinBox()
         self._lookahead_spin.setObjectName(names.PERFORMANCE_LOOKAHEAD)
-        self._lookahead_spin = QDoubleSpinBox()
-        self._lookahead_spin.setObjectName(names.PERFORMANCE_LOOKAHEAD)
         self._lookahead_spin.setToolTip(texts.PERFORMANCE_TOOLTIP_LOOKAHEAD)
         self._lookahead_spin.setRange(0.1, 60.0)
         self._lookahead_spin.setSingleStep(0.5)
@@ -95,8 +93,6 @@ class PerformanceSettingsDialog(QDialog):
 
         self._cache_limit_spin = QDoubleSpinBox()
         self._cache_limit_spin.setObjectName(names.PERFORMANCE_CACHE_LIMIT)
-        self._cache_limit_spin = QDoubleSpinBox()
-        self._cache_limit_spin.setObjectName(names.PERFORMANCE_CACHE_LIMIT)
         self._cache_limit_spin.setToolTip(texts.PERFORMANCE_TOOLTIP_CACHE_LIMIT)
         self._cache_limit_spin.setRange(0.1, 16384.0)
         self._form.addRow(
@@ -104,8 +100,6 @@ class PerformanceSettingsDialog(QDialog):
             self._cache_limit_spin,
         )
 
-        self._memory_reserve_spin = QSpinBox()
-        self._memory_reserve_spin.setObjectName(names.PERFORMANCE_MEMORY_RESERVE)
         self._memory_reserve_spin = QSpinBox()
         self._memory_reserve_spin.setObjectName(names.PERFORMANCE_MEMORY_RESERVE)
         self._memory_reserve_spin.setToolTip(texts.PERFORMANCE_TOOLTIP_MEMORY_RESERVE)
