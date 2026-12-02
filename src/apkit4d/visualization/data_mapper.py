@@ -24,6 +24,7 @@ class TrajectoryColorMode(StrEnum):
 
     SPEED = "speed"
     TRACK_ID = "track_id"
+    FLAT = "flat"
 
 
 @dataclass(frozen=True)
@@ -45,6 +46,7 @@ class TrajectoryRenderConfig:
     tail_length: int = -1
     color_mode: TrajectoryColorMode = TrajectoryColorMode.SPEED
     colormap: str = "turbo"
+    flat_color: tuple[int, int, int] = (255, 255, 255)
     line_width: float = 2.5
 
 
@@ -263,6 +265,11 @@ def _resolve_trajectory_rgb(
     """Compute per-vertex `uint8` RGB colors for the selected trajectory indices."""
     if config.color_mode == TrajectoryColorMode.TRACK_ID:
         return np.ascontiguousarray(prepared.categorical_rgb[indices])
+
+    if config.color_mode == TrajectoryColorMode.FLAT:
+        rgb = np.empty((len(indices), 3), dtype=np.uint8)
+        rgb[:] = config.flat_color
+        return rgb
 
     lut = _colormap_lut(config.colormap)
     norm = np.clip(prepared.speeds[indices] / max(prepared.speed_vmax, 1e-6), 0.0, 1.0)

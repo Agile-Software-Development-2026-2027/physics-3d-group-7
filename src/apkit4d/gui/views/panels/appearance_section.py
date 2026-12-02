@@ -97,6 +97,7 @@ class AppearanceSection(AccordionSection):
         self._trajectory_color_mode_combo.addItem(
             texts.TRAJECTORY_COLOR_TRACK_ID, TrajectoryColorMode.TRACK_ID
         )
+        self._trajectory_color_mode_combo.addItem(texts.TRAJECTORY_COLOR_FLAT, TrajectoryColorMode.FLAT)
         self._trajectory_color_mode_combo.currentIndexChanged.connect(self._on_trajectory_color_mode_changed)
 
         self._trajectory_colormap_combo = QComboBox()
