@@ -282,6 +282,7 @@ class TestSubRoiTrajectorySplitting:
             (TrajectoryColorMode.SPEED, "viridis", -1),
             (TrajectoryColorMode.SPEED, "plasma", 1),
             (TrajectoryColorMode.TRACK_ID, "turbo", -1),
+            (TrajectoryColorMode.FLAT, "turbo", -1),
         ],
     )
     def test_preserves_exact_rgb_for_color_mode_colormap_and_tail_length(

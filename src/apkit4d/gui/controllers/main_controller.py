@@ -193,6 +193,10 @@ class MainController(QObject):
             self._playback_controller.frame_changed.connect(self._trajectory_controller.on_set_frame)
             self._file_controller.loaded.connect(self._trajectory_controller.clear_source)
             self._file_controller.closed.connect(self._trajectory_controller.clear_source)
+            if self._appearance_controller is not None:
+                self._appearance_controller.trajectory_flat_color_changed.connect(
+                    self._trajectory_controller.set_flat_color
+                )
 
         self._tracking_controller = TrajectoryLinkingController(
             self,
