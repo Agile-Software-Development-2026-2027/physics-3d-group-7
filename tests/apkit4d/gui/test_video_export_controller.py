@@ -22,10 +22,13 @@ class MockView:
         self.shape = shape
         self.screenshot_call_count = 0
         self.screenshot_window_sizes: list[tuple[int, int] | None] = []
+        self.current_frame: int | None = None
+        self.screenshot_frames: list[int | None] = []
 
     def screenshot(self, window_size: tuple[int, int] | None = None) -> np.ndarray:
         self.screenshot_call_count += 1
         self.screenshot_window_sizes.append(window_size)
+        self.screenshot_frames.append(self.current_frame)
         return np.full(self.shape, fill_value=self.screenshot_call_count * 10, dtype=np.uint8)
 
 
@@ -42,6 +45,11 @@ class MockVolumeController(QObject):
         super().__init__()
         self._busy = False
         self._current_frame = 0
+        self.requested_frames: list[int] = []
+
+    def show_frame(self, frame: int) -> None:
+        self.requested_frames.append(frame)
+        self.volume_prepared.emit(MockPreparedVolume(frame))
 
 
 @pytest.fixture
@@ -165,6 +173,68 @@ class TestVideoExportControllerConfig:
 
 
 class TestVideoExportExecution:
+    def test_preview_waits_for_same_frame_to_be_rendered(
+        self, pipeline_controller, mock_playback, qtbot
+    ) -> None:
+        view = MockView()
+        volume = MockVolumeController()
+        controller = VideoExportController(
+            pipeline_controller,
+            playback_controller=mock_playback,
+            view=view,
+            volume_controller=volume,  # type: ignore
+        )
+        previewed_frames: list[int] = []
+        controller.preview_ready.connect(lambda frame, _: previewed_frames.append(frame))
+
+        with qtbot.waitSignal(controller.preview_ready):
+            controller.request_preview_frame(mock_playback.frame)
+
+        assert volume.requested_frames == [mock_playback.frame]
+        assert previewed_frames == [mock_playback.frame]
+        assert view.screenshot_call_count == 1
+
+    def test_restoring_same_frame_refreshes_the_view_without_previewing_again(
+        self, pipeline_controller, mock_playback, qtbot
+    ) -> None:
+        volume = MockVolumeController()
+        controller = VideoExportController(
+            pipeline_controller,
+            playback_controller=mock_playback,
+            view=MockView(),
+            volume_controller=volume,  # type: ignore
+        )
+        previewed_frames: list[int] = []
+        controller.preview_ready.connect(lambda frame, _: previewed_frames.append(frame))
+
+        with qtbot.waitSignal(controller.preview_ready):
+            controller.request_preview_frame(mock_playback.frame)
+        controller.restore_playback()
+        qtbot.wait(10)
+
+        assert volume.requested_frames == [mock_playback.frame, mock_playback.frame]
+        assert previewed_frames == [mock_playback.frame]
+
+    def test_cached_frame_capture_waits_for_later_frame_change_handlers(
+        self, pipeline_controller, mock_playback, qtbot
+    ) -> None:
+        view = MockView()
+        volume = MockVolumeController()
+        controller = VideoExportController(
+            pipeline_controller,
+            playback_controller=mock_playback,
+            view=view,
+            volume_controller=volume,  # type: ignore
+        )
+        mock_playback.frame_changed.connect(volume.show_frame)
+        mock_playback.frame_changed.connect(lambda frame: setattr(view, "current_frame", frame))
+
+        controller.request_preview_frame(1)
+
+        qtbot.waitUntil(lambda: view.screenshot_call_count == 1)
+
+        assert view.screenshot_frames == [1]
+
     def test_dialog_opens_output_folder_after_success(
         self, pipeline_controller, mock_playback, qtbot, tmp_path: Path, monkeypatch
     ) -> None:

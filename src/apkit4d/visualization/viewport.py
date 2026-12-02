@@ -312,7 +312,10 @@ class Viewport(QWidget):
             np.ndarray: Sized [Height x Width x 3] with dtype uint8.
         """
 
-        img = self.plotter.screenshot(return_img=True, window_size=window_size)
+        with self.plotter.window_size_context(window_size):
+            # Scene updates are deferred through QWidget.update; screenshots need a fresh render.
+            self.plotter.render()
+            img = self.plotter.screenshot(return_img=True)
         arr = np.asarray(img)
         if arr.ndim == 3 and arr.shape[2] == 4:
             arr = arr[:, :, :3]  # discard the alpha channel

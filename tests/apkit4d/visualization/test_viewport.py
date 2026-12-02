@@ -1,4 +1,5 @@
 import gc
+from contextlib import nullcontext
 
 import numpy as np
 import pandas as pd
@@ -81,6 +82,21 @@ class TestViewport:
         assert viewport.plotter is not None
         assert viewport.main_layout is not None
         assert viewport.main_layout.count() == 1
+
+    def test_screenshot_renders_the_current_scene_before_capture(self, viewport, monkeypatch):
+        events: list[str] = []
+        monkeypatch.setattr(viewport.plotter, "window_size_context", lambda _size: nullcontext())
+        monkeypatch.setattr(viewport.plotter, "render", lambda: events.append("render"))
+        monkeypatch.setattr(
+            viewport.plotter,
+            "screenshot",
+            lambda **_kwargs: events.append("screenshot") or np.zeros((2, 2, 3), dtype=np.uint8),
+        )
+
+        image = viewport.screenshot(window_size=(640, 480))
+
+        assert events == ["render", "screenshot"]
+        assert image.shape == (2, 2, 3)
 
     def test_show_volume_adds_actor(self, viewport):
         viewport.show_volume(make_grid(), reset_camera=False)
