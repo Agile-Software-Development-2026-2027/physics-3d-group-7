@@ -158,7 +158,15 @@ class TrajectoryController(QObject):
 
     def _on_flat_color_chosen(self, color: str) -> None:
         self._panel.appearance_section.set_flat_color(color)
-        self._update_config(flat_color=color)
+        self.set_flat_color(color)
+
+    def set_flat_color(self, color: str) -> None:
+        """Apply `color` as the trajectory flat color and re-render if `FLAT` mode is active."""
+        if self._config.flat_color == color:
+            return
+        self._config = replace(self._config, flat_color=color)
+        if self._config.color_mode == TrajectoryColorMode.FLAT:
+            self._render()
 
     def _update_config(self, **changes: object) -> None:
         self._config = replace(self._config, **changes)  # type: ignore[arg-type]
