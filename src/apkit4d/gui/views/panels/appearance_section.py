@@ -32,6 +32,7 @@ class AppearanceSection(AccordionSection):
     trajectory_tail_changed = Signal(int)
     trajectory_color_mode_changed = Signal(object)
     trajectory_colormap_changed = Signal(str)
+    trajectory_flat_color_chosen = Signal(str)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(texts.SECTION_APPEARANCE, parent=parent)
@@ -39,6 +40,7 @@ class AppearanceSection(AccordionSection):
 
         form_widget = QWidget()
         form = QFormLayout(form_widget)
+        self._form = form
         form.setContentsMargins(0, 0, 0, 0)
         form.setSpacing(10)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
@@ -100,6 +102,11 @@ class AppearanceSection(AccordionSection):
         self._trajectory_color_mode_combo.addItem(texts.TRAJECTORY_COLOR_FLAT, TrajectoryColorMode.FLAT)
         self._trajectory_color_mode_combo.currentIndexChanged.connect(self._on_trajectory_color_mode_changed)
 
+        self._flat_color_button = ColorButton(texts.FLAT_COLOR_BUTTON)
+        self._flat_color_button.setObjectName(names.FLAT_COLOR_BUTTON)
+        self._flat_color_button.set_color(view_style.TRAJECTORY_FLAT_COLOR_DEFAULT)
+        self._flat_color_button.color_chosen.connect(self.trajectory_flat_color_chosen)
+
         self._trajectory_colormap_combo = QComboBox()
         self._trajectory_colormap_combo.setObjectName(names.TRAJECTORY_COLORMAP_COMBO)
         self._trajectory_colormap_combo.addItems(list(view_style.TRAJECTORY_COLORMAPS))
@@ -119,10 +126,17 @@ class AppearanceSection(AccordionSection):
         )
         self._add_field(
             form,
+            texts.BOX_TRAJECTORY_FLAT_COLOR,
+            self._flat_color_button,
+            names.TRAJECTORY_FLAT_COLOR_BOX,
+        )
+        self._add_field(
+            form,
             texts.BOX_TRAJECTORY_TAIL,
             self._trajectory_tail_spinbox,
             names.TRAJECTORY_TAIL_BOX,
         )
+        self._sync_trajectory_color_controls(self.trajectory_color_mode)
 
         self.add_widget(form_widget)
         self.apply_theme(THEME_COLORS[DEFAULT_THEME])
@@ -152,6 +166,11 @@ class AppearanceSection(AccordionSection):
         """Active speed colormap name."""
         return self._trajectory_colormap_combo.currentText()
 
+    @property
+    def trajectory_flat_color(self) -> str:
+        """Active flat color in hex format."""
+        return self._flat_color_button.color
+
     def set_background_color(self, color: str) -> None:
         """Show a background color on the color button."""
         self._background_button.set_color(color)
@@ -160,14 +179,26 @@ class AppearanceSection(AccordionSection):
         """Show an outline color on the color button."""
         self._outline_button.set_color(color)
 
+    def set_flat_color(self, color: str) -> None:
+        """Show a flat color on the color button."""
+        self._flat_color_button.set_color(color)
+
     def _on_opacity_moved(self, percent: int) -> None:
         self._opacity_value.setText(texts.OPACITY_VALUE.format(percent=percent))
         self.opacity_changed.emit(percent / 100)
 
     def _on_trajectory_color_mode_changed(self, _index: int) -> None:
         mode = self.trajectory_color_mode
-        self._trajectory_colormap_combo.setEnabled(mode == TrajectoryColorMode.SPEED)
+        self._sync_trajectory_color_controls(mode)
         self.trajectory_color_mode_changed.emit(mode)
+
+    def _sync_trajectory_color_controls(self, mode: TrajectoryColorMode) -> None:
+        is_speed = mode == TrajectoryColorMode.SPEED
+        is_flat = mode == TrajectoryColorMode.FLAT
+        self._trajectory_colormap_combo.setEnabled(is_speed)
+        self._form.setRowVisible(self._trajectory_colormap_combo, is_speed)
+        self._flat_color_button.setEnabled(is_flat)
+        self._form.setRowVisible(self._flat_color_button, is_flat)
 
     @staticmethod
     def _add_field(form: QFormLayout, label_text: str, widget: QWidget, object_name: str) -> None:

@@ -78,6 +78,7 @@ class TrajectoryController(QObject):
             tail_length=self._panel.appearance_section.trajectory_tail_length,
             color_mode=self._panel.appearance_section.trajectory_color_mode,
             colormap=self._panel.appearance_section.trajectory_colormap,
+            flat_color=self._panel.appearance_section.trajectory_flat_color,
         )
 
         self._panel.show_trajectories_toggled.connect(self._on_show_trajectories_toggled)
@@ -85,6 +86,7 @@ class TrajectoryController(QObject):
         self._panel.appearance_section.trajectory_tail_changed.connect(self._on_tail_length_changed)
         self._panel.appearance_section.trajectory_color_mode_changed.connect(self._on_color_mode_changed)
         self._panel.appearance_section.trajectory_colormap_changed.connect(self._on_colormap_changed)
+        self._panel.appearance_section.trajectory_flat_color_chosen.connect(self._on_flat_color_chosen)
 
         view.set_blobs_visible(self._config.show_blobs)
 
@@ -153,6 +155,10 @@ class TrajectoryController(QObject):
 
     def _on_colormap_changed(self, colormap: str) -> None:
         self._update_config(colormap=colormap)
+
+    def _on_flat_color_chosen(self, color: str) -> None:
+        self._panel.appearance_section.set_flat_color(color)
+        self._update_config(flat_color=color)
 
     def _update_config(self, **changes: object) -> None:
         self._config = replace(self._config, **changes)  # type: ignore[arg-type]

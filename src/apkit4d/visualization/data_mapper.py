@@ -36,8 +36,9 @@ class TrajectoryRenderConfig:
         show_blobs: Whether current-frame blob points should be visible.
         tail_length: Maximum trailing step count up to `current_frame`. ``-1`` renders all steps
             from the start of each track; ``0`` renders no polyline trail.
-        color_mode: Color encoding scheme (instantaneous speed or categorical track ID).
+        color_mode: Color encoding scheme (instantaneous speed, categorical track ID, or flat color).
         colormap: Matplotlib colormap name used when `color_mode` is ``SPEED``.
+        flat_color: Hex/color string used when `color_mode` is ``FLAT``.
         line_width: Screen-space line thickness in pixels.
     """
 
@@ -46,7 +47,7 @@ class TrajectoryRenderConfig:
     tail_length: int = -1
     color_mode: TrajectoryColorMode = TrajectoryColorMode.SPEED
     colormap: str = "turbo"
-    flat_color: tuple[int, int, int] = (255, 255, 255)
+    flat_color: str = "#FFFFFF"
     line_width: float = 2.5
 
 
@@ -257,6 +258,16 @@ def build_trajectory_polydata(
     return poly
 
 
+def _flat_color_to_rgb(color: str) -> tuple[int, int, int]:
+    """Convert a matplotlib-compatible color string (e.g. ``#RRGGBB``) to ``uint8`` RGB."""
+    r, g, b = matplotlib.colors.to_rgb(color)
+    return (
+        int(np.clip(round(r * 255.0), 0, 255)),
+        int(np.clip(round(g * 255.0), 0, 255)),
+        int(np.clip(round(b * 255.0), 0, 255)),
+    )
+
+
 def _resolve_trajectory_rgb(
     prepared: PreparedTrajectories,
     indices: NDArray[np.int64],
@@ -268,7 +279,7 @@ def _resolve_trajectory_rgb(
 
     if config.color_mode == TrajectoryColorMode.FLAT:
         rgb = np.empty((len(indices), 3), dtype=np.uint8)
-        rgb[:] = config.flat_color
+        rgb[:] = _flat_color_to_rgb(config.flat_color)
         return rgb
 
     lut = _colormap_lut(config.colormap)

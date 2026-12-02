@@ -252,3 +252,45 @@ def test_trajectory_controller_switches_scalar_bar_on_real_viewport(qtbot) -> No
         assert "values" in vp.plotter.scalar_bars
     finally:
         vp.plotter.close()
+
+
+def test_trajectory_controller_flat_color_mode_renders_uniform_color_and_hides_scalar_bar(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    panel = window.left_panel
+    view = _FakeScalarBarTrajectoryView()
+    controller = TrajectoryController(window, view)
+    window.show_scalar_bar_toggled.connect(view.set_scalar_bar_visible)
+
+    controller.set_trajectories(_sample_tracks(), dt_s=0.1, current_frame=3)
+    speed_colors = view.trajectories[-1][0].point_data["rgb"].copy()
+    assert view.velocity_bar_calls[-1][3] is True
+
+    mode_combo = panel.findChild(QComboBox, names.TRAJECTORY_COLOR_MODE_COMBO)
+    assert mode_combo is not None
+    flat_index = mode_combo.findData(TrajectoryColorMode.FLAT)
+    assert flat_index >= 0
+
+    mode_combo.setCurrentIndex(flat_index)
+
+    assert controller.config.color_mode == TrajectoryColorMode.FLAT
+    flat_poly = view.trajectories[-1][0]
+    assert flat_poly is not None
+    assert flat_poly.n_points == 4
+    assert np.all(flat_poly.point_data["rgb"] == (255, 255, 255))
+    assert not np.array_equal(speed_colors, flat_poly.point_data["rgb"])
+    assert view.velocity_bar_calls[-1][3] is False
+    assert not window.findChild(QAction, names.SHOW_SCALAR_BAR_ACTION).isChecked()
+    assert view.restore_calls == 0
+
+    panel.appearance_section.trajectory_flat_color_chosen.emit("#112233")
+    assert controller.config.flat_color == "#112233"
+    assert panel.appearance_section.trajectory_flat_color == "#112233"
+    assert np.all(view.trajectories[-1][0].point_data["rgb"] == (0x11, 0x22, 0x33))
+
+    speed_index = mode_combo.findData(TrajectoryColorMode.SPEED)
+    mode_combo.setCurrentIndex(speed_index)
+    assert controller.config.color_mode == TrajectoryColorMode.SPEED
+    assert view.velocity_bar_calls[-1][3] is True
+    assert window.findChild(QAction, names.SHOW_SCALAR_BAR_ACTION).isChecked()
+    np.testing.assert_array_equal(view.trajectories[-1][0].point_data["rgb"], speed_colors)
