@@ -208,13 +208,16 @@ class VideoExportController(QObject):
         if self._playback_controller is None:
             return
 
+        self._pending_preview_frame = None
         if self._original_playback_frame is not None:
+            frame_was_unchanged = self._playback_controller.frame == self._original_playback_frame
             self._playback_controller.go_to_frame(self._original_playback_frame)
+            if frame_was_unchanged and self._volume_controller is not None:
+                self._volume_controller.show_frame(self._original_playback_frame)
         if self._original_playback_playing is not None:
             self._playback_controller.set_playing(self._original_playback_playing)
 
         self._original_playback_frame = None
-        self._pending_preview_frame = None
         self._original_playback_playing = False
 
     def _full_range(self) -> FrameRange | None:
@@ -350,12 +353,17 @@ class VideoExportController(QObject):
         if self._playback_controller is None or self._view is None:
             return
 
+        self._pending_preview_frame = frame
         if self._playback_controller.frame == frame:
+            if self._volume_controller is not None:
+                self._volume_controller.show_frame(frame)
+                return
+
+            self._pending_preview_frame = None
             img = self._view.screenshot(window_size=self._resolution)
             self.preview_ready.emit(frame, img)
             return
 
-        self._pending_preview_frame = frame
         self._playback_controller.go_to_frame(frame)
 
     def start_export(self) -> None:
@@ -439,10 +447,11 @@ class VideoExportController(QObject):
         self._capture_and_advance()
 
     def _on_volume_prepared(self, prepared: object) -> None:
-        """The VolumeController updated a frame, we must re-screenshot it"""
-
+        """Defer capture until all playback frame-change handlers have run."""
         frame_idx = getattr(prepared, "frame", None)  # extract signal payload
+        QTimer.singleShot(0, lambda: self._capture_prepared_frame(frame_idx))
 
+    def _capture_prepared_frame(self, frame_idx: object) -> None:
         if self._pending_preview_frame is not None and frame_idx == self._pending_preview_frame:
             self._pending_preview_frame = None
             if self._view is not None and not (
