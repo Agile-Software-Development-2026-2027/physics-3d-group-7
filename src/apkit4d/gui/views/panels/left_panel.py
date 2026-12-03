@@ -98,6 +98,15 @@ class LeftPanel(SidePanel):
         """
         self._appearance_section.set_outline_color(color)
 
+    def set_flat_color(self, color: str) -> None:
+        """
+        Show `color` as the flat trajectory color.
+
+        Args:
+            color: A color name or a hex code.
+        """
+        self._appearance_section.set_flat_color(color)
+
     def set_theme(self, theme: Theme) -> None:
         """
         Paint the plots of the sections with `theme`, because the stylesheet of the application does not

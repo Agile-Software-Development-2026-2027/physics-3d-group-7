@@ -12,6 +12,7 @@ OPACITY_DEFAULT_PERCENT: int = 100
 
 # trajectory visualization defaults
 TRAJECTORY_COLORMAPS: tuple[str, ...] = ("inferno", "turbo", "viridis", "magma", "plasma", "cividis", "gray")
+TRAJECTORY_FLAT_COLOR_DEFAULT: str = "#ffffff"
 TRAJECTORY_TAIL_MIN: int = -1
 TRAJECTORY_TAIL_MAX: int = 5000
 TRAJECTORY_TAIL_DEFAULT: int = -1

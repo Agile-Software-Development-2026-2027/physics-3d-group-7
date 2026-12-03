@@ -8,7 +8,7 @@ visible. The text of the scalar bar and of the axes always follows the backgroun
 
 from typing import Protocol
 
-from PySide6.QtCore import QObject
+from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QColor
 
 from apkit4d.gui.theme.themes import DARK_COLORS, LIGHT_COLORS, THEME_COLORS, Theme
@@ -66,6 +66,8 @@ class AppearanceController(QObject):
         parent: Qt parent, so the controller lives as long as its owner.
     """
 
+    trajectory_flat_color_changed = Signal(str)
+
     def __init__(
         self, panel: LeftPanel, view: AppearanceView, theme: Theme, parent: QObject | None = None
     ) -> None:
@@ -75,11 +77,15 @@ class AppearanceController(QObject):
         self._theme = theme
         self._background: str | None = None  # chosen by the user, None while it follows the theme
         self._outline: str | None = None  # chosen by the user, None while it follows the background
+        self._trajectory_flat_color: str | None = (
+            None  # chosen by the user, None while it follows the outline
+        )
 
         panel.appearance_section.colormap_chosen.connect(view.set_colormap)
         panel.appearance_section.opacity_changed.connect(view.set_volume_opacity)
         panel.appearance_section.background_chosen.connect(self.set_background)
         panel.appearance_section.outline_chosen.connect(self.set_outline_color)
+        panel.appearance_section.trajectory_flat_color_chosen.connect(self.set_trajectory_flat_color)
 
         view.set_colormap(panel.appearance_section.colormap)
         view.set_volume_opacity(panel.appearance_section.volume_opacity)
@@ -115,13 +121,28 @@ class AppearanceController(QObject):
         self._outline = color
         self._apply_colors()
 
+    def set_trajectory_flat_color(self, color: str) -> None:
+        """
+        Use `color` for the flat color of the trajectories from now on, whatever the theme or outline.
+
+        Args:
+            color: A color name or a hex code.
+        """
+        self._trajectory_flat_color = color
+        self._apply_colors()
+
     def _apply_colors(self) -> None:
         background = self._background if self._background is not None else THEME_COLORS[self._theme].base
         readable = readable_color(background)
         outline = self._outline if self._outline is not None else readable
+        trajectory_flat_color = (
+            self._trajectory_flat_color if self._trajectory_flat_color is not None else outline
+        )
 
         self._view.set_background(background)
         self._view.set_outline_color(outline)
         self._view.set_text_color(readable)
         self._panel.set_background_color(background)
         self._panel.set_outline_color(outline)
+        self._panel.set_flat_color(trajectory_flat_color)
+        self.trajectory_flat_color_changed.emit(trajectory_flat_color)

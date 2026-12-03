@@ -4,11 +4,13 @@ import numpy as np
 import pandas as pd
 import pytest
 import pyvista as pv
-from PySide6.QtGui import QAction
+from PySide6.QtGui import QAction, QColor
 from PySide6.QtWidgets import QComboBox, QSpinBox
 
 from apkit4d.gui.constants import names, texts
+from apkit4d.gui.controllers.main_controller import MainController
 from apkit4d.gui.controllers.trajectory_controller import TrajectoryController
+from apkit4d.gui.theme.themes import DARK_COLORS, LIGHT_COLORS
 from apkit4d.gui.views.main_window import MainWindow
 from apkit4d.visualization.data_mapper import PreparedTrajectories, TrajectoryColorMode
 from apkit4d.visualization.viewport import ScalarBarMode, Viewport
@@ -250,5 +252,95 @@ def test_trajectory_controller_switches_scalar_bar_on_real_viewport(qtbot) -> No
         assert vp.scalar_bar_mode == ScalarBarMode.VOLUME
         assert texts.SCALAR_BAR_VELOCITY not in vp.plotter.scalar_bars
         assert "values" in vp.plotter.scalar_bars
+    finally:
+        vp.plotter.close()
+
+
+def test_trajectory_controller_flat_color_mode_renders_uniform_color_and_hides_scalar_bar(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    panel = window.left_panel
+    view = _FakeScalarBarTrajectoryView()
+    controller = TrajectoryController(window, view)
+    window.show_scalar_bar_toggled.connect(view.set_scalar_bar_visible)
+
+    controller.set_trajectories(_sample_tracks(), dt_s=0.1, current_frame=3)
+    speed_colors = view.trajectories[-1][0].point_data["rgb"].copy()
+    assert view.velocity_bar_calls[-1][3] is True
+
+    mode_combo = panel.findChild(QComboBox, names.TRAJECTORY_COLOR_MODE_COMBO)
+    assert mode_combo is not None
+    flat_index = mode_combo.findData(TrajectoryColorMode.FLAT)
+    assert flat_index >= 0
+
+    mode_combo.setCurrentIndex(flat_index)
+
+    assert controller.config.color_mode == TrajectoryColorMode.FLAT
+    flat_poly = view.trajectories[-1][0]
+    assert flat_poly is not None
+    assert flat_poly.n_points == 4
+    assert np.all(flat_poly.point_data["rgb"] == (255, 255, 255))
+    assert not np.array_equal(speed_colors, flat_poly.point_data["rgb"])
+    assert view.velocity_bar_calls[-1][3] is False
+    assert not window.findChild(QAction, names.SHOW_SCALAR_BAR_ACTION).isChecked()
+    assert view.restore_calls == 0
+
+    panel.appearance_section.trajectory_flat_color_chosen.emit("#112233")
+    assert controller.config.flat_color == "#112233"
+    assert panel.appearance_section.trajectory_flat_color == "#112233"
+    assert np.all(view.trajectories[-1][0].point_data["rgb"] == (0x11, 0x22, 0x33))
+
+    speed_index = mode_combo.findData(TrajectoryColorMode.SPEED)
+    mode_combo.setCurrentIndex(speed_index)
+    assert controller.config.color_mode == TrajectoryColorMode.SPEED
+    assert view.velocity_bar_calls[-1][3] is True
+    assert window.findChild(QAction, names.SHOW_SCALAR_BAR_ACTION).isChecked()
+    np.testing.assert_array_equal(view.trajectories[-1][0].point_data["rgb"], speed_colors)
+
+
+def test_flat_color_follows_outline_and_theme_until_user_chooses(qtbot, qapp) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    vp = Viewport()
+    qtbot.addWidget(vp)
+
+    try:
+        main_controller = MainController(window, qapp, window, view=vp)
+        appearance_controller = main_controller.appearance_controller
+        trajectory_controller = main_controller.trajectory_controller
+        assert appearance_controller is not None
+        assert trajectory_controller is not None
+
+        trajectory_controller.set_trajectories(_sample_tracks(), dt_s=0.1, current_frame=3)
+        mode_combo = window.left_panel.findChild(QComboBox, names.TRAJECTORY_COLOR_MODE_COMBO)
+        assert mode_combo is not None
+        mode_combo.setCurrentIndex(mode_combo.findData(TrajectoryColorMode.FLAT))
+
+        assert trajectory_controller.config.flat_color == DARK_COLORS.text
+
+        # Switching theme updates outline and flat color together when flat color was not overridden
+        window.left_panel.appearance_section.theme_switch_requested.emit()
+        assert trajectory_controller.config.flat_color == LIGHT_COLORS.text
+        light_rgb = QColor(LIGHT_COLORS.text)
+        assert vp._trajectories_poly is not None
+        np.testing.assert_array_equal(
+            vp._trajectories_poly.point_data["rgba"][0, :3],
+            (light_rgb.red(), light_rgb.green(), light_rgb.blue()),
+        )
+
+        # Custom outline also updates flat color while un-overridden
+        window.left_panel.appearance_section.outline_chosen.emit("#336699")
+        assert trajectory_controller.config.flat_color == "#336699"
+
+        # Once user chooses a flat color, theme/outline switches no longer overwrite it
+        window.left_panel.appearance_section.trajectory_flat_color_chosen.emit("#12ab34")
+        window.left_panel.appearance_section.theme_switch_requested.emit()
+        window.left_panel.appearance_section.outline_chosen.emit("#abcdef")
+        assert trajectory_controller.config.flat_color == "#12ab34"
+        assert window.left_panel.appearance_section.trajectory_flat_color == "#12ab34"
+        np.testing.assert_array_equal(
+            vp._trajectories_poly.point_data["rgba"][0, :3],
+            (0x12, 0xAB, 0x34),
+        )
     finally:
         vp.plotter.close()
