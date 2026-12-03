@@ -64,6 +64,7 @@ def test_open_section_is_tall_enough_for_its_content(panel) -> None:
         (names.OUTLINE_BOX, texts.BOX_OUTLINE),
         (names.TRAJECTORY_COLOR_MODE_BOX, texts.BOX_TRAJECTORY_COLOR_MODE),
         (names.TRAJECTORY_COLORMAP_BOX, texts.BOX_TRAJECTORY_COLORMAP),
+        (names.TRAJECTORY_FLAT_COLOR_BOX, texts.BOX_TRAJECTORY_FLAT_COLOR),
         (names.TRAJECTORY_TAIL_BOX, texts.BOX_TRAJECTORY_TAIL),
     ],
 )
@@ -75,7 +76,7 @@ def test_appearance_section_has_a_form_label_for_each_setting(panel, name, title
 def test_appearance_section_uses_one_form_layout(panel) -> None:
     layouts = panel.appearance_section.findChildren(QFormLayout)
     assert len(layouts) == 1
-    assert layouts[0].rowCount() == 8
+    assert layouts[0].rowCount() == 9
 
 
 def test_theme_button_asks_to_switch_the_theme(panel, qtbot) -> None:
@@ -104,6 +105,7 @@ def test_each_box_holds_its_control(panel) -> None:
     assert panel.appearance_section.findChild(QSpinBox, names.TRAJECTORY_TAIL_SPINBOX) is not None
     assert panel.appearance_section.findChild(QComboBox, names.TRAJECTORY_COLOR_MODE_COMBO) is not None
     assert panel.appearance_section.findChild(QComboBox, names.TRAJECTORY_COLORMAP_COMBO) is not None
+    assert panel.appearance_section.findChild(ColorButton, names.FLAT_COLOR_BUTTON) is not None
 
 
 def test_colormap_combo_offers_the_colormaps_and_starts_on_the_first(panel) -> None:
@@ -169,8 +171,10 @@ def test_closing_the_color_dialog_emits_nothing(panel, qtbot, monkeypatch) -> No
 def test_set_colors_shows_them_on_the_buttons(panel) -> None:
     panel.set_background_color("#1f2023")
     panel.set_outline_color("white")
+    panel.appearance_section.set_flat_color("#123456")
     assert panel.findChild(ColorButton, names.BACKGROUND_BUTTON).color == "#1f2023"
     assert panel.findChild(ColorButton, names.OUTLINE_BUTTON).color == "#ffffff"
+    assert panel.findChild(ColorButton, names.FLAT_COLOR_BUTTON).color == "#123456"
 
 
 def test_layer_actions_emit_visibility_signals(qtbot) -> None:
@@ -217,10 +221,11 @@ def test_layer_actions_emit_visibility_signals(qtbot) -> None:
     assert blocker.args == [False]
 
 
-def test_appearance_section_holds_trajectory_controls(panel, qtbot) -> None:
+def test_appearance_section_holds_trajectory_controls(panel, qtbot, monkeypatch) -> None:
     tail_spin = panel.appearance_section.findChild(QSpinBox, names.TRAJECTORY_TAIL_SPINBOX)
     mode_combo = panel.appearance_section.findChild(QComboBox, names.TRAJECTORY_COLOR_MODE_COMBO)
     cmap_combo = panel.appearance_section.findChild(QComboBox, names.TRAJECTORY_COLORMAP_COMBO)
+    flat_btn = panel.appearance_section.findChild(ColorButton, names.FLAT_COLOR_BUTTON)
 
     assert tail_spin is not None and tail_spin.specialValueText() == texts.TRAJECTORY_TAIL_ALL
     assert panel.appearance_section.trajectory_tail_length == view_style.TRAJECTORY_TAIL_DEFAULT
@@ -229,6 +234,10 @@ def test_appearance_section_holds_trajectory_controls(panel, qtbot) -> None:
     assert cmap_combo is not None
     assert panel.appearance_section.trajectory_colormap == view_style.TRAJECTORY_COLORMAPS[0]
     assert cmap_combo.isEnabled()
+    assert flat_btn is not None
+    assert panel.appearance_section.trajectory_flat_color == view_style.TRAJECTORY_FLAT_COLOR_DEFAULT
+    assert not flat_btn.isEnabled()
+    assert flat_btn.isHidden()
 
     with qtbot.waitSignal(panel.appearance_section.trajectory_tail_changed, timeout=1000) as blocker:
         tail_spin.setValue(25)
@@ -238,6 +247,34 @@ def test_appearance_section_holds_trajectory_controls(panel, qtbot) -> None:
         mode_combo.setCurrentIndex(1)
     assert blocker.args == [TrajectoryColorMode.TRACK_ID]
     assert not cmap_combo.isEnabled()
+    assert cmap_combo.isHidden()
+    assert not flat_btn.isEnabled()
+    assert flat_btn.isHidden()
+
+    flat_index = mode_combo.findData(TrajectoryColorMode.FLAT)
+    assert flat_index >= 0
+    with qtbot.waitSignal(panel.appearance_section.trajectory_color_mode_changed, timeout=1000) as blocker:
+        mode_combo.setCurrentIndex(flat_index)
+    assert blocker.args == [TrajectoryColorMode.FLAT]
+    assert panel.appearance_section.trajectory_color_mode == TrajectoryColorMode.FLAT
+    assert not cmap_combo.isEnabled()
+    assert cmap_combo.isHidden()
+    assert flat_btn.isEnabled()
+    assert not flat_btn.isHidden()
+
+    monkeypatch.setattr(QColorDialog, "getColor", lambda *args: QColor("#123456"))
+    with qtbot.waitSignal(panel.appearance_section.trajectory_flat_color_chosen, timeout=1000) as blocker:
+        qtbot.mouseClick(flat_btn, Qt.MouseButton.LeftButton)
+    assert blocker.args == ["#123456"]
+
+    speed_index = mode_combo.findData(TrajectoryColorMode.SPEED)
+    with qtbot.waitSignal(panel.appearance_section.trajectory_color_mode_changed, timeout=1000) as blocker:
+        mode_combo.setCurrentIndex(speed_index)
+    assert blocker.args == [TrajectoryColorMode.SPEED]
+    assert cmap_combo.isEnabled()
+    assert not cmap_combo.isHidden()
+    assert not flat_btn.isEnabled()
+    assert flat_btn.isHidden()
 
 
 def test_left_panel_includes_collapsed_vis_sub_roi_section(panel) -> None:

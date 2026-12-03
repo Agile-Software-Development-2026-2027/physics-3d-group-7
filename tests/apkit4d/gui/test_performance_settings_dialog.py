@@ -103,6 +103,7 @@ def test_restore_defaults(qtbot) -> None:
     qtbot.addWidget(dialog)
 
     buttons = dialog.findChild(QDialogButtonBox, names.PERFORMANCE_BUTTONS)
+    assert buttons is not None
     reset_button = buttons.button(QDialogButtonBox.StandardButton.RestoreDefaults)
 
     reset_button.click()

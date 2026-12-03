@@ -16,6 +16,7 @@ from typing import Any, Protocol, cast
 from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QApplication, QDialog
 
+from apkit4d.core.system import clamp_worker_count, default_worker_count
 from apkit4d.gui.constants import texts
 from apkit4d.gui.controllers.appearance_controller import AppearanceController, AppearanceView
 from apkit4d.gui.controllers.batch_controller import BatchController
@@ -54,6 +55,9 @@ from apkit4d.gui.views.stages.preprocessing_inspector import PreprocessingInspec
 from apkit4d.gui.views.widgets.dialogs.performance_settings_dialog import (
     PerformanceSettingsDialog,
 )
+from apkit4d.gui.views.widgets.dialogs.pipeline_settings_dialog import (
+    PipelineSettingsDialog,
+)
 from apkit4d.gui.views.widgets.dialogs.video_export_dialog import VideoExportDialog
 from apkit4d.io.czi import CziSource
 from apkit4d.io.mock import MockConfig, create_mock_source
@@ -90,6 +94,7 @@ class MainController(QObject):
         super().__init__(parent)
         self._window = window
         self._frame_loading_config = FrameLoadingConfig()
+        self._workers: int = default_worker_count()
         self._file_controller = FileController(window, open_source, self)
         self._playback_controller = PlaybackController(window.playback_bar, self)
         self._theme_controller = ThemeController(app, self)
@@ -147,6 +152,7 @@ class MainController(QObject):
                 pipeline_controller=self._pipeline_controller,
                 file_controller=self._file_controller,
                 volume_controller=self._volume_controller,
+                worker_count=lambda: self._workers,
             )
             if self._volume_controller is not None:
                 self._blob_controller.detection_completed.connect(self._on_detection_completed)
@@ -193,6 +199,10 @@ class MainController(QObject):
             self._playback_controller.frame_changed.connect(self._trajectory_controller.on_set_frame)
             self._file_controller.loaded.connect(self._trajectory_controller.clear_source)
             self._file_controller.closed.connect(self._trajectory_controller.clear_source)
+            if self._appearance_controller is not None:
+                self._appearance_controller.trajectory_flat_color_changed.connect(
+                    self._trajectory_controller.set_flat_color
+                )
 
         self._tracking_controller = TrajectoryLinkingController(
             self,
@@ -251,6 +261,7 @@ class MainController(QObject):
         window.video_export_requested.connect(self._show_video_export_dialog)
 
         window.performance_settings_requested.connect(self._show_performance_settings_dialog)
+        window.pipeline_settings_requested.connect(self._show_pipeline_settings_dialog)
 
         self._has_precomputed_session = False
         self._window.right_panel.set_stages_enabled(False)
@@ -269,6 +280,7 @@ class MainController(QObject):
             self,
             show_roi=self._roi_controller.show_roi,
             capture_session=self._capture_analysis_session,
+            worker_count=lambda: self._workers,
         )
 
     @property
@@ -331,6 +343,11 @@ class MainController(QObject):
         """Return the latest accepted tracking result."""
         return self._tracking_controller.result
 
+    @property
+    def workers(self) -> int:
+        """Configured number of parallel worker processes."""
+        return self._workers
+
     def _show_video_export_dialog(self) -> None:
         dialog = VideoExportDialog(self._video_export_controller, self._window)
         dialog.exec()
@@ -348,6 +365,16 @@ class MainController(QObject):
             if self._volume_controller is not None:
                 self._volume_controller.set_frame_loading_config(self._frame_loading_config)
                 self._refresh_preloading()
+
+    def _show_pipeline_settings_dialog(self) -> None:
+        """Open the pipeline settings dialog."""
+        dialog = PipelineSettingsDialog(
+            self._workers,
+            self._window,
+        )
+
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self._workers = clamp_worker_count(dialog.workers())
 
     def _refresh_preloading(self) -> None:
         """Update the preload queue according to the playback settings."""

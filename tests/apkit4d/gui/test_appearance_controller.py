@@ -55,6 +55,7 @@ def test_colors_start_with_the_theme(controller, view, panel) -> None:
     view.set_text_color.assert_called_with(DARK_COLORS.text)
     assert button_color(panel, names.BACKGROUND_BUTTON) == DARK_COLORS.base
     assert button_color(panel, names.OUTLINE_BUTTON) == DARK_COLORS.text
+    assert button_color(panel, names.FLAT_COLOR_BUTTON) == DARK_COLORS.text
 
 
 def test_colors_follow_the_theme_until_the_user_chooses(controller, view, panel) -> None:
@@ -64,6 +65,7 @@ def test_colors_follow_the_theme_until_the_user_chooses(controller, view, panel)
     view.set_outline_color.assert_called_with(LIGHT_COLORS.text)
     view.set_text_color.assert_called_with(LIGHT_COLORS.text)
     assert button_color(panel, names.BACKGROUND_BUTTON) == LIGHT_COLORS.base
+    assert button_color(panel, names.FLAT_COLOR_BUTTON) == LIGHT_COLORS.text
 
 
 def test_controls_of_the_panel_reach_the_view(controller, view, panel) -> None:
@@ -93,6 +95,19 @@ def test_chosen_outline_stays_when_the_background_changes(controller, view, pane
 
     view.set_outline_color.assert_called_with("#ff0000")
     assert button_color(panel, names.OUTLINE_BUTTON) == "#ff0000"
+    assert button_color(panel, names.FLAT_COLOR_BUTTON) == "#ff0000"
+
+
+def test_chosen_flat_color_stays_when_theme_or_outline_changes(controller, panel, qtbot) -> None:
+    with qtbot.waitSignal(controller.trajectory_flat_color_changed, timeout=1000) as blocker:
+        panel.appearance_section.trajectory_flat_color_chosen.emit("#00aa00")
+    assert blocker.args == ["#00aa00"]
+
+    controller.set_theme(Theme.LIGHT)
+    panel.appearance_section.outline_chosen.emit("#ff0000")
+    panel.appearance_section.background_chosen.emit("#ffffff")
+
+    assert button_color(panel, names.FLAT_COLOR_BUTTON) == "#00aa00"
 
 
 @pytest.mark.parametrize(
