@@ -9,6 +9,7 @@ import pandas as pd
 
 from apkit4d.batching.processor import BatchProcessor
 from apkit4d.core.models import BatchConfig, DetectionConfig, PreprocessingConfig, RoiConfig
+from apkit4d.core.system import clamp_worker_count
 from apkit4d.gui.constants import texts
 from apkit4d.io.czi import CziSource
 from apkit4d.io.table import read_table
@@ -56,7 +57,7 @@ def detect_sequence(
         raise ValueError(texts.DETECTION_REQUIRES_NORMALIZATION)
 
     processor = BatchProcessor(
-        config=BatchConfig(workers=workers),
+        config=BatchConfig(workers=clamp_worker_count(workers)),
         preproc_params=preproc_params,
         blob_params=blob_params,
     )

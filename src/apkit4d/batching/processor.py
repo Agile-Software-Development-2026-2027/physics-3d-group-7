@@ -27,6 +27,7 @@ from apkit4d.batching.worker import (
     detect_frame,
 )
 from apkit4d.core.models import BatchConfig, DetectionConfig, PreprocessingConfig
+from apkit4d.core.system import clamp_worker_count, default_worker_count
 from apkit4d.io.czi import CziSource
 from apkit4d.io.table import table_path
 from apkit4d.pipeline.contracts import DetectionSink, SequenceDetectionResult
@@ -115,7 +116,8 @@ class BatchProcessor:
         if isinstance(czi, (str, Path)):
             file_path = Path(czi)
             return CziSource(file_path, channel=channel), file_path, channel, True
-        return czi, Path(czi.path), czi.channel, False
+        raw_path = getattr(czi, "path", None) or getattr(getattr(czi, "info", None), "path", "")
+        return czi, Path(raw_path), getattr(czi, "channel", channel), False
 
     def process_sequence(
         self,
@@ -164,7 +166,7 @@ class BatchProcessor:
             chunk_size = self.config.chunk_size
             chunks = [frames[i : i + chunk_size] for i in range(0, len(frames), chunk_size)]
 
-            requested_workers = self.config.workers
+            requested_workers = clamp_worker_count(self.config.workers)
             capped_workers, reason = cap_workers(
                 requested_workers,
                 per_worker_gb=self.config.ram_per_worker_gb,
@@ -201,7 +203,8 @@ class BatchProcessor:
                 type(active_sink).__name__,
             )
 
-            if actual_workers <= 1 or len(chunks) <= 1:
+            can_parallelize = file_path.is_file()
+            if not can_parallelize or actual_workers <= 1 or len(chunks) <= 1:
                 for chunk in chunks:
                     for frame_idx in chunk:
                         detections = detect_frame(
@@ -394,7 +397,7 @@ def run(
     t0: int | None = None,
     t1: int | None = None,
     out_dir: str | Path = Path("data/processed"),
-    workers: int = 16,
+    workers: int | None = None,
     chunk: int = 10,
     fmt: str = "parquet",
     roi: Any | None = None,
@@ -404,7 +407,8 @@ def run(
     RefactorNote:
         Matches signature of `run` from legacy `batch.py` (lines 76-143).
     """
-    config = BatchConfig(workers=workers, chunk_size=chunk, output_format=fmt)
+    resolved_workers = default_worker_count() if workers is None else clamp_worker_count(workers)
+    config = BatchConfig(workers=resolved_workers, chunk_size=chunk, output_format=fmt)
     result = run_batch(
         czi=czi,
         channel=channel,

@@ -15,6 +15,7 @@ from apkit4d.batching.export import save_tracks
 from apkit4d.batching.processor import BatchResult, run_batch, stem_of
 from apkit4d.core.models import BatchConfig, DetectionConfig, PreprocessingConfig, TrackingConfig
 from apkit4d.core.roi import RegionOfInterest
+from apkit4d.core.system import clamp_worker_count, default_worker_count
 from apkit4d.io.saved_results import read_saved_results
 from apkit4d.tracking.linker import ParticleLinker
 from apkit4d.tracking.motion import compute_xy_side_um
@@ -88,9 +89,10 @@ def load_saved_params(czi: pathlib.Path) -> dict[str, Any]:
 @click.option(
     "--workers",
     type=click.INT,
-    default=16,
+    default=default_worker_count(),
     show_default=True,
-    help="Number of parallel processes. It is reduced automatically if the free RAM is not enough.",
+    help="Number of parallel processes, capped at physical CPU cores and reduced automatically "
+    + "if free RAM is insufficient.",
 )
 @click.option(
     "--chunk",
@@ -128,6 +130,7 @@ def pipeline(
     """Run detection and linking from the command line."""
     if workers < 1:
         raise click.BadParameter("Must be at least 1.", param_hint="--workers")
+    workers = clamp_worker_count(workers)
     if chunk < 1:
         raise click.BadParameter("Must be at least 1.", param_hint="--chunk")
     if first_frame is not None and first_frame < 0:

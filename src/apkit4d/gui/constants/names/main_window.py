@@ -14,6 +14,7 @@ SHOW_FPS_ACTION: str = "show_fps_action"
 FPS_LABEL: str = "fps_label"
 SETTINGS_MENU: str = "settings_menu"
 PERFORMANCE_ACTION: str = "performance_action"
+PIPELINE_SETTINGS_ACTION: str = "pipeline_settings_action"
 # panels
 LEFT_PANEL: str = "left_panel"
 CENTER_PANEL: str = "center_panel"
