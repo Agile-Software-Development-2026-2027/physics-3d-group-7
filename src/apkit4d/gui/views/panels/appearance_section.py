@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSpinBox,
     QWidget,
+    QDoubleSpinBox,
 )
 
 from apkit4d.gui.constants import names, texts, view_style
@@ -33,6 +34,8 @@ class AppearanceSection(AccordionSection):
     trajectory_color_mode_changed = Signal(object)
     trajectory_colormap_changed = Signal(str)
     trajectory_flat_color_chosen = Signal(str)
+    blob_size_changed = Signal(float)
+    blob_color_chosen = Signal(str)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(texts.SECTION_APPEARANCE, parent=parent)
@@ -138,6 +141,35 @@ class AppearanceSection(AccordionSection):
         )
         self._sync_trajectory_color_controls(self.trajectory_color_mode)
 
+        self._blob_size_spinbox = QDoubleSpinBox()
+        self._blob_size_spinbox.setObjectName(names.BLOB_SIZE_SPINBOX)
+        self._blob_size_spinbox.setRange(
+            view_style.BLOB_SIZE_MIN,
+            view_style.BLOB_SIZE_MAX,
+        )
+        self._blob_size_spinbox.setSingleStep(view_style.BLOB_SIZE_STEP)
+        self._blob_size_spinbox.setDecimals(1)
+        self._blob_size_spinbox.setValue(view_style.BLOB_SIZE_DEFAULT)
+        self._blob_size_spinbox.valueChanged.connect(self.blob_size_changed)
+
+        self._blob_color_button = ColorButton(texts.DIALOG_BLOB_COLOR)
+        self._blob_color_button.setObjectName(names.BLOB_COLOR_BUTTON)
+        self._blob_color_button.set_color(view_style.BLOB_COLOR_DEFAULT)
+        self._blob_color_button.color_chosen.connect(self.blob_color_chosen)
+
+        self._add_field(
+            form,
+            texts.BOX_BLOB_COLOR,
+            self._blob_color_button,
+            names.BLOB_COLOR_BOX,
+        )
+        self._add_field(
+            form,
+            texts.BOX_BLOB_SIZE,
+            self._blob_size_spinbox,
+            names.BLOB_SIZE_BOX,
+        )
+
         self.add_widget(form_widget)
         self.apply_theme(THEME_COLORS[DEFAULT_THEME])
 
@@ -171,6 +203,16 @@ class AppearanceSection(AccordionSection):
         """Active flat color in hex format."""
         return self._flat_color_button.color
 
+    @property
+    def blob_size(self) -> float:
+        """Current blob size."""
+        return self._blob_size_spinbox.value()
+
+    @property
+    def blob_color(self) -> str:
+        """Current blob color in hex format."""
+        return self._blob_color_button.color
+
     def set_background_color(self, color: str) -> None:
         """Show a background color on the color button."""
         self._background_button.set_color(color)
@@ -182,6 +224,10 @@ class AppearanceSection(AccordionSection):
     def set_flat_color(self, color: str) -> None:
         """Show a flat color on the color button."""
         self._flat_color_button.set_color(color)
+        
+    def set_blob_color(self, color: str) -> None:
+        """Show a blob color on the color button."""
+        self._blob_color_button.set_color(color)
 
     def _on_opacity_moved(self, percent: int) -> None:
         self._opacity_value.setText(texts.OPACITY_VALUE.format(percent=percent))
