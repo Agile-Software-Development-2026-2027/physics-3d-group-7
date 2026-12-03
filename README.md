@@ -46,6 +46,21 @@ Commands:
 > [!TIP]
 > Use `--help` with a subcommand to show what it accepts, e.g. `uv run apkit4d pipeline --help`.
 
+## Documentation
+
+The documentation site uses Sphinx and the Read the Docs theme; its API reference is generated from
+the Python source and docstrings. To build it locally, run:
+
+```bash
+make docs
+```
+
+To preview the site at <http://127.0.0.1:8000> and rebuild it when files change, run:
+
+```bash
+make docs-serve
+```
+
 ### Install on Linux desktop
 
 To install ApKit4D as a desktop app run:
