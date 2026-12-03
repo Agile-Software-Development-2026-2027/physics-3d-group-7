@@ -80,7 +80,7 @@ class RegionOfInterest:
         # check that the ROI is valid: min cannot exceed max for any axis
         if self.x_min > self.x_max or self.y_min > self.y_max or self.z_min > self.z_max:
             raise ValueError(
-                f"Coordinate ROI non valide: i minimi non possono superare i massimi "
+                f"Invalid ROI coordinates: the minima cannot exceed the maxima "
                 f"(X=[{self.x_min}, {self.x_max}], Y=[{self.y_min}, {self.y_max}], "
                 f"Z=[{self.z_min}, {self.z_max}])."
             )
@@ -146,28 +146,28 @@ class RegionOfInterest:
     ) -> Self:
         """
         Creates a RegionOfInterest from two 3D points (point_a and point_b).
-        it calls `from_bounds()` internally to ensure the ROI is valid, clamped,
+        It calls `from_bounds()` internally to ensure the ROI is valid, clamped,
         and has a minimum size.
 
-        if `volume_bounds` is provided:
-        - if `view_direction` (the camera's view direction) is provided, the axis
-            most aligned with the view is automatically extended to the full depth of the volume
-            when P1 and P2 lie on the same face (or have thickness < min_size on that axis).
-        - if `view_direction` is not provided but one of the axes has thickness < min_size
-            (e.g., the two points were clicked on the same Z face), that axis is extended to the
-            full thickness of `volume_bounds`.
+        If `volume_bounds` is provided:
 
+        - if `view_direction` (the camera's view direction) is provided, the axis
+          most aligned with the view is automatically extended to the full depth of the volume
+          when P1 and P2 lie on the same face (or have thickness < min_size on that axis).
+        - if `view_direction` is not provided but one of the axes has thickness < min_size
+          (e.g., the two points were clicked on the same Z face), that axis is extended to the
+          full thickness of `volume_bounds`.
 
         Parameters:
-            - point_a: first 3D point (x, y, z)
-            - point_b: second 3D point (x, y, z)
-            - volume_bounds: optional 6D tuple (vx0, vx1, vy0, vy1, vz0, vz1)
-            in micrometers to clamp the ROI inside
-            - view_direction: optional 3D vector (vx, vy, vz) representing the camera's view direction
-            - min_size: minimum thickness in micrometers for each axis (default 1e-3)
+            point_a: First 3D point (x, y, z).
+            point_b: Second 3D point (x, y, z).
+            volume_bounds: Optional 6D tuple (vx0, vx1, vy0, vy1, vz0, vz1), in micrometers,
+                used to clamp the ROI.
+            view_direction: Optional 3D vector (vx, vy, vz) representing the camera's view direction.
+            min_size: Minimum thickness in micrometers for each axis (default 1e-3).
 
         Returns:
-            - RegionOfInterest instance with valid coordinates
+            A RegionOfInterest instance with valid coordinates.
         """
         x0, x1, y0, y1, z0, z1 = _normalize_bounds(
             (
@@ -221,14 +221,14 @@ class RegionOfInterest:
         to crop the NumPy array (which has order Z, Y, X).
 
         Parameters:
-            - volume_shape: shape of the 3D NumPy array (Z, Y, X)
-            - voxel_size: size of each voxel in micrometers (sz, sy, sx)
-            - origin_xyz: physical origin of the volume in micrometers (ox, oy, oz)
+            volume_shape: Shape of the 3D NumPy array (Z, Y, X).
+            voxel_size: Size of each voxel in micrometers (sz, sy, sx).
+            origin_xyz: Physical origin of the volume in micrometers (ox, oy, oz).
 
         Returns:
-            - (z_slice, y_slice, x_slice): the 3 slices to use on "volume[z_slice, y_slice, x_slice]"
-            - sub_origin_xyz: the new origin (ox, oy, oz) in micrometers of the cropped volume,
-              to be passed as the `offset` parameter to "create_volume_grid()".
+            The three slices for ``volume[z_slice, y_slice, x_slice]`` and the new
+            origin ``(ox, oy, oz)`` in micrometers. Pass the new origin as the
+            ``offset`` parameter to ``create_volume_grid()``.
         """
 
         nz, ny, nx = volume_shape

@@ -335,7 +335,7 @@ def create_blob_mesh(df: pd.DataFrame) -> pv.PolyData:
             - volume_um3: physical volume of the blob in cubic micrometers
             - n_voxels: total number of voxels belonging to the segmented blob
             - z_extent: z dimension of the blob
-            - response: number that represents the strenght of the signal
+            - response: number that represents the strength of the signal
             (how the algorithm is confident that this is a blob)
             - peak: maximum intensity on the smoothed image within the blob's region
             - mean_intensity: average pixel intensity of the raw image within the blob

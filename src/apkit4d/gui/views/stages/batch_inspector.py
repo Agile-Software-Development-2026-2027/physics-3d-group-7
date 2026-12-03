@@ -22,9 +22,10 @@ class BatchInspector(QWidget):
     """Collect output settings; processing and file writing belong to the controller.
 
     Signals:
-        reset_requested: Emitted when the user resets the settings to their defaults.
-        selected_frames_confirmed: Emitted with the `FrameRange` to export (or None when there are
-            no frames) every time the selection is confirmed or its limits change.
+
+    * ``reset_requested``: Emitted when the user resets the settings to their defaults.
+    * ``selected_frames_confirmed``: Emitted with the ``FrameRange`` to export
+      (or ``None`` when there are no frames) after confirmation or limit changes.
     """
 
     reset_requested: Signal = Signal()

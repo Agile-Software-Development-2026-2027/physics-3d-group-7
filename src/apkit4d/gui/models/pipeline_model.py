@@ -51,15 +51,17 @@ class PipelineModel(QObject):
     Manages the pipeline state and enforces sequential execution dependencies.
 
     Invariants enforced:
+
     1. A step cannot be marked COMPLETED or RUNNING unless all previous steps are COMPLETED.
-    2. If a step's parameters or status change away from COMPLETED, all subsequent steps
-       are automatically invalidated and reset to IDLE.
+    2. If a step's parameters or status change away from COMPLETED, all subsequent
+       steps are automatically invalidated and reset to IDLE.
     3. An IDLE, PENDING, or RUNNING step cannot exist before a COMPLETED step.
 
     Signals:
-        step_status_changed: Emitted with (PipelineStep, StepStatus) when a step's status updates.
-        step_params_changed: Emitted with (PipelineStep) when a step's configuration is modified.
-        pipeline_reset: Emitted when all pipeline steps are reset to IDLE.
+
+        * ``step_status_changed``: Emitted with (PipelineStep, StepStatus) when a step's status updates.
+        * ``step_params_changed``: Emitted with (PipelineStep) when a step's configuration is modified.
+        * ``pipeline_reset``: Emitted when all pipeline steps are reset to IDLE.
     """
 
     step_status_changed = Signal(object, object)

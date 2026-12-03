@@ -2,10 +2,6 @@
 
 This module provides the core per-frame blob detection pipeline and worker task functions
 executed across parallel processes.
-
-RefactorNote:
-    Refactored `batch.py`.
-    And yeah apparently they tought about making some sort of worker system, pretty sus.
 """
 
 from pathlib import Path

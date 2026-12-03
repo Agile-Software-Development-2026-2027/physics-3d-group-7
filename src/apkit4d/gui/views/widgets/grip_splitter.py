@@ -156,7 +156,7 @@ class GripHandle(QSplitterHandle):
 
 class GripSplitter(QSplitter):
     """
-    Splitter whose handles are `GripHandle`s, wide enough to be grabbed easily.
+    Splitter with ``GripHandle`` instances wide enough to be grabbed easily.
 
     Args:
         orientation: Horizontal puts the widgets side by side, vertical one above the other.
