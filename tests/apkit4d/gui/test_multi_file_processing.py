@@ -1,6 +1,7 @@
 from dataclasses import replace
 from pathlib import Path
 
+import pandas as pd
 from PySide6.QtCore import QModelIndex, Qt
 from PySide6.QtWidgets import QFileDialog
 
@@ -8,6 +9,7 @@ from apkit4d.core.frame_range import FrameRange
 from apkit4d.core.roi import RegionOfInterest
 from apkit4d.gui.controllers import multi_file_controller
 from apkit4d.gui.controllers.main_controller import MainController
+from apkit4d.gui.controllers.trajectory_detection import DetectionData
 from apkit4d.gui.models.pipeline_model import PipelineStep
 from apkit4d.gui.views.main_window import MainWindow
 from apkit4d.io.mock import MockConfig, MockFrameSource
@@ -248,3 +250,39 @@ def test_batch_can_mix_common_and_personalized_recording_settings(qapp, qtbot, t
     qtbot.waitUntil(panel.run.isEnabled, timeout=15000)
     assert panel.status.text() == "Saved results for 1 of 2 recordings."
     assert "ROI extends outside this recording" in panel.recordings.item(1).text()
+
+
+def test_multi_file_run_passes_clamped_worker_count(qapp, qtbot, tmp_path, monkeypatch):
+    """Multi-file processing passes the clamped worker count from MainController."""
+    first = tmp_path / "first.czi"
+    first.touch()
+    monkeypatch.setattr(multi_file_controller, "CziSource", FakeCzi)
+
+    seen_workers: list[int] = []
+
+    def fake_detect(*_args, workers=1, **_kwargs):
+        seen_workers.append(workers)
+        return DetectionData(
+            pd.DataFrame(columns=["frame", "z_um", "y_um", "x_um"]),
+            0.5,
+            {"czi": str(first), "channel": 0, "info": {"dt_s": 0.5}},
+        )
+
+    monkeypatch.setattr(multi_file_controller, "detect_sequence", fake_detect)
+    monkeypatch.setattr(multi_file_controller, "clamp_worker_count", lambda n: min(n, 3))
+
+    window = MainWindow()
+    qtbot.addWidget(window)
+    controller = MainController(window, qapp, window, open_source=FakeCzi)
+    controller._workers = 12
+
+    monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *args: ([str(first)], ""))
+    with qtbot.waitSignal(controller.file_controller.loaded):
+        window.open_files_action.trigger()
+
+    panel = window.multi_file_panel
+    panel.tracking.setChecked(False)
+    panel.run.click()
+    qtbot.waitUntil(panel.run.isEnabled, timeout=15000)
+
+    assert seen_workers == [3]

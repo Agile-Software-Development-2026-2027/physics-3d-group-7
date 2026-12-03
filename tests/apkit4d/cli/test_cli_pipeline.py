@@ -11,7 +11,9 @@ from click.testing import CliRunner
 
 from apkit4d.batching.export import save_batch_results
 from apkit4d.cli import cli
+from apkit4d.core import system
 from apkit4d.core.roi import RegionOfInterest
+from apkit4d.core.system import default_worker_count
 from apkit4d.io.table import read_table
 from tests.apkit4d.cli.helper import get_argument, get_option, is_param_defined
 
@@ -78,10 +80,34 @@ def test_out_is_an_option_and_a_dir():
     assert opt.default is UNSET
 
 
-def test_workers_is_an_option_and_an_int_with_default_16():
+def test_workers_is_an_option_and_an_int_with_system_default():
     opt = get_option(PIPELINE, "--workers")
     assert isinstance(opt.type, click.types.IntParamType)
-    assert opt.default == 16
+    assert opt.default == default_worker_count()
+
+
+def test_workers_option_is_capped_at_physical_cores(runner: CliRunner, tmp_path: pathlib.Path, monkeypatch):
+    monkeypatch.setattr(system, "physical_core_count", lambda: 4)
+
+    czi = tmp_path / "sample.czi"
+    czi.touch()
+    params = tmp_path / "params.json"
+    params.write_text('{"channel": 0, "preproc": {}, "blob": {}}', encoding="utf-8")
+    mock_result = SimpleNamespace(
+        num_blobs=0,
+        num_frames=1,
+        table_path=tmp_path / "blobs.parquet",
+        params_path=tmp_path / "params_output.json",
+    )
+
+    with patch("apkit4d.cli.commands.pipeline.run_batch", return_value=mock_result) as mock_run:
+        result = runner.invoke(
+            cli,
+            ["pipeline", str(czi), "--only", "detection", "--params", str(params), "--workers", "99"],
+        )
+
+    assert result.exit_code == 0, result.output
+    assert mock_run.call_args.kwargs["config"].workers == 4
 
 
 def test_chunk_is_an_option_and_an_int_with_default_10():

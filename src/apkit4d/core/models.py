@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from apkit4d.core.frame_range import FrameRange
 from apkit4d.core.roi import RegionOfInterest
+from apkit4d.core.system import default_worker_count
 from apkit4d.tracking.motion import compute_radius_from_side, compute_search_gate
 
 
@@ -224,7 +225,7 @@ class BatchConfig(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     workers: int = Field(
-        default=16,
+        default_factory=default_worker_count,
         ge=1,
         description="Number of parallel worker processes to use.",
     )

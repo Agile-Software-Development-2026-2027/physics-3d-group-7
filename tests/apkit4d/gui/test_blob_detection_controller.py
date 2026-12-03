@@ -562,3 +562,42 @@ def test_stage_3_sequence_detection_populates_precomputed_blobs_for_playback(qtb
     controller.on_volume_prepared(make_prepared(frame=2))
     assert view.meshes[-1].n_points == 2
     assert np.allclose(announced_responses[-1], [0.4, 0.8])
+
+
+def test_sequence_detection_passes_clamped_worker_count(qtbot, monkeypatch) -> None:
+    """Stage 3 detection forwards the configured worker count clamped to physical cores."""
+    right_panel = RightPanel()
+    qtbot.addWidget(right_panel)
+    inspector = right_panel.detection_inspector
+    assert inspector is not None
+
+    model = PipelineModel()
+    pipeline = PipelineController(model, right_panel)
+    file_controller = types.SimpleNamespace(source=SOURCE)
+    BlobDetectionController(
+        inspector,
+        FakeView(),
+        pipeline_model=model,
+        pipeline_controller=pipeline,
+        file_controller=file_controller,  # type: ignore[arg-type]
+        worker_count=lambda: 99,
+    )
+    monkeypatch.setattr(module, "clamp_worker_count", lambda n: min(n, 4))
+
+    seen_workers: list[int] = []
+
+    def fake_detect(czi, preproc, blob, roi, *, workers=1, progress_callback=None):
+        seen_workers.append(workers)
+        return DetectionData(pd.DataFrame(), 0.5, {"info": {"dt_s": 0.5}})
+
+    monkeypatch.setattr(module, "detect_sequence", fake_detect)
+
+    pipeline.complete_stage(PipelineStep.ROI)
+    pipeline.complete_stage(PipelineStep.PREPROCESSING)
+    pipeline.run_up_to(PipelineStep.DETECTION)
+
+    qtbot.waitUntil(
+        lambda: model.get_status(PipelineStep.DETECTION) == StepStatus.COMPLETED,
+        timeout=5000,
+    )
+    assert seen_workers == [4]
