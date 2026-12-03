@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from apkit4d.core.frame_range import FrameRange
 from apkit4d.core.models import BatchConfig, LinkerType, RoiConfig, TrackingConfig
 from apkit4d.core.roi import RegionOfInterest
+from apkit4d.core.system import default_worker_count
 
 
 def test_tracking_config_defaults() -> None:
@@ -141,7 +142,7 @@ def test_batch_config_defaults() -> None:
     Verify default parameters of BatchConfig.
     """
     cfg = BatchConfig()
-    assert cfg.workers == 16
+    assert cfg.workers == default_worker_count()
     assert cfg.chunk_size == 10
     assert cfg.output_format == "parquet"
     assert cfg.ram_per_worker_gb == 1.2

@@ -8,6 +8,7 @@ from PySide6.QtGui import QAction, QDragEnterEvent, QDragLeaveEvent, QDropEvent
 from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QLabel, QScrollArea, QWidget
 
 from apkit4d.core.models import DetectionConfig, TrackingConfig
+from apkit4d.core.system import default_worker_count, physical_core_count
 from apkit4d.gui import app as gui_app
 from apkit4d.gui.app import run
 from apkit4d.gui.constants import application, names, shortcuts, texts
@@ -545,3 +546,56 @@ def test_performance_action_cancel_preserves_config(window, qapp, monkeypatch):
 
     assert controller._frame_loading_config == original_config
     dialog.config.assert_not_called()
+
+
+def test_pipeline_settings_action_requests_settings(window, qtbot):
+    action = window.findChild(QAction, names.PIPELINE_SETTINGS_ACTION)
+
+    assert action is not None
+    assert action.isEnabled()
+
+    with qtbot.waitSignal(window.pipeline_settings_requested):
+        action.trigger()
+
+
+def test_pipeline_settings_action_updates_workers(window, qapp, monkeypatch):
+    from apkit4d.gui.controllers import main_controller
+
+    dialog = MagicMock()
+    dialog.exec.return_value = QDialog.DialogCode.Accepted
+    dialog.workers.return_value = 1
+
+    dialog_class = MagicMock(return_value=dialog)
+    monkeypatch.setattr(main_controller, "PipelineSettingsDialog", dialog_class)
+
+    controller = MainController(window, qapp, window, view=MagicMock())
+    initial_workers = controller.workers
+
+    window.findChild(QAction, names.PIPELINE_SETTINGS_ACTION).trigger()
+
+    dialog_class.assert_called_once_with(initial_workers, window)
+    dialog.exec.assert_called_once_with()
+    assert controller.workers == 1
+
+
+def test_pipeline_settings_action_cancel_preserves_workers(window, qapp, monkeypatch):
+    from apkit4d.gui.controllers import main_controller
+
+    dialog = MagicMock()
+    dialog.exec.return_value = QDialog.DialogCode.Rejected
+
+    monkeypatch.setattr(
+        main_controller,
+        "PipelineSettingsDialog",
+        MagicMock(return_value=dialog),
+    )
+
+    controller = MainController(window, qapp, window, view=MagicMock())
+    original_workers = controller.workers
+
+    window.findChild(QAction, names.PIPELINE_SETTINGS_ACTION).trigger()
+
+    assert controller.workers == original_workers
+    assert controller.workers == default_worker_count()
+    assert 1 <= controller.workers <= physical_core_count()
+    dialog.workers.assert_not_called()

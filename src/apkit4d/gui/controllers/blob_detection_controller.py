@@ -1,10 +1,11 @@
 import inspect
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
-from typing import Protocol, cast
+from typing import Any, Protocol, cast
 
 import numpy as np
 import pandas as pd
@@ -13,6 +14,7 @@ from numpy.typing import NDArray
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
 
 from apkit4d.core.models import DetectionConfig, PreprocessingConfig, RoiConfig
+from apkit4d.core.system import clamp_worker_count, default_worker_count
 from apkit4d.gui.constants import texts
 from apkit4d.gui.controllers.file_controller import FileController, FrameSource
 from apkit4d.gui.controllers.pipeline_controller import PipelineController
@@ -109,6 +111,7 @@ class BlobDetectionController(QObject):
         pipeline_controller: PipelineController | None = None,
         file_controller: FileController | None = None,
         volume_controller: VolumeController | None = None,
+        worker_count: Callable[[], int] | None = None,
     ):
         super().__init__(parent)
         self._inspector = inspector
@@ -117,6 +120,7 @@ class BlobDetectionController(QObject):
         self._pipeline_controller = pipeline_controller
         self._file_controller = file_controller
         self._volume_controller = volume_controller
+        self._worker_count: Callable[[], int] = worker_count or default_worker_count
 
         self._params = (
             DetectionConfig(**pipeline_model.get_step_params(PipelineStep.DETECTION))
@@ -358,20 +362,19 @@ class BlobDetectionController(QObject):
                 )
 
             sig = inspect.signature(detect_sequence)
-            accepts_progress = "progress_callback" in sig.parameters or any(
-                p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
-            )
-            detect_call = (
-                partial(
-                    detect_sequence,
-                    cast(CziSource, source),
-                    preproc,
-                    blob,
-                    roi,
-                    progress_callback=self.detection_progress.emit,
-                )
-                if accepts_progress
-                else partial(detect_sequence, cast(CziSource, source), preproc, blob, roi)
+            has_varkw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
+            detect_kwargs: dict[str, Any] = {}
+            if has_varkw or "progress_callback" in sig.parameters:
+                detect_kwargs["progress_callback"] = self.detection_progress.emit
+            if has_varkw or "workers" in sig.parameters:
+                detect_kwargs["workers"] = clamp_worker_count(self._worker_count())
+            detect_call = partial(
+                detect_sequence,
+                cast(CziSource, source),
+                preproc,
+                blob,
+                roi,
+                **detect_kwargs,
             )
             self._detection_task = self._detection_runner.run(detect_call)
             logger.debug("Started Stage 3 sequence detection (generation=%d)", self._detection_generation)

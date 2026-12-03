@@ -12,6 +12,7 @@ from apkit4d.batching.export import save_batch_results
 from apkit4d.core.frame_range import FrameRange
 from apkit4d.core.models import DetectionConfig, PreprocessingConfig, RoiConfig, TrackingConfig
 from apkit4d.core.roi import RegionOfInterest, voxel_center_bounds
+from apkit4d.core.system import clamp_worker_count, default_worker_count
 from apkit4d.gui.constants import texts
 from apkit4d.gui.controllers.file_controller import FileController, FrameSource
 from apkit4d.gui.controllers.task_runner import TaskRunner
@@ -57,6 +58,7 @@ def _process_recordings(
     fmt: str,
     channel: int,
     update: Callable[[int, str, str], None],
+    workers: int | None = None,
 ) -> int:
     """Process and export the selected frame range of each recording.
 
@@ -68,10 +70,12 @@ def _process_recordings(
         fmt: Table format for exported detections and tracks.
         channel: Zero-based channel index to read from every recording.
         update: Callback receiving a row index, status, and optional result path.
+        workers: Optional number of parallel workers, clamped to physical CPU cores.
 
     Returns:
         Number of recordings whose results were saved successfully.
     """
+    resolved_workers = default_worker_count() if workers is None else clamp_worker_count(workers)
     folder_name = f"apkit4d-batch-{date.today().isoformat()}"
     run_dir = output_dir / folder_name
     run_number = 1
@@ -113,6 +117,7 @@ def _process_recordings(
                     preproc,
                     detection,
                     RoiConfig().with_region(settings.roi).with_frame_range(FrameRange(first, last)),
+                    workers=resolved_workers,
                     progress_callback=lambda done, total, row=row: update(
                         row, texts.MULTI_FILE_DETECTING.format(done=done, total=total), ""
                     ),
@@ -174,6 +179,8 @@ class MultiFileController(QObject):
         parent: QObject,
         show_roi: Callable[[RegionOfInterest | None], None],
         capture_session: Callable[[], Callable[[], None] | None],
+        *,
+        worker_count: Callable[[], int] | None = None,
     ) -> None:
         super().__init__(parent)
         self._window = window
@@ -183,6 +190,7 @@ class MultiFileController(QObject):
         self._pipeline = pipeline
         self._show_roi = show_roi
         self._capture_session = capture_session
+        self._worker_count: Callable[[], int] = worker_count or default_worker_count
         # Keep a function per recording to restore its analysis when switching back
         self._sessions: dict[Path, Callable[[], None]] = {}
         self._saved_results: dict[Path, Path] = {}
@@ -656,6 +664,7 @@ class MultiFileController(QObject):
             self._export.format.currentText(),
             getattr(source, "channel", 0),
             self.recording_updated.emit,
+            workers=clamp_worker_count(self._worker_count()),
         )
         for row in range(len(self._recordings)):
             self._show_recording_status(row, texts.MULTI_FILE_QUEUED, "")
