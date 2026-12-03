@@ -14,14 +14,16 @@ for the full project overview.
 :caption: User documentation
 
 getting-started
-cli_batching
+cli-batching
 ```
 
 ```{toctree}
 :maxdepth: 2
 :caption: Developer documentation
 
-gui_style
-gui_library_choice
-cli_library_evaluation
+development-setup
+development-commands
+gui-style
+gui-library-choice
+cli-library-evaluation
 ```
