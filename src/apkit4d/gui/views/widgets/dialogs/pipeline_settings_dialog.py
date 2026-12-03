@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from apkit4d.core.system import clamp_worker_count, default_worker_count, physical_core_count
+from apkit4d.core.system import default_worker_count, physical_core_count
 from apkit4d.gui.constants import names, texts
 from apkit4d.gui.views.widgets.wheel_guard import install_wheel_guard
 
@@ -32,7 +32,7 @@ class PipelineSettingsDialog(QDialog):
     ) -> None:
         super().__init__(parent)
         self._max_workers = max(1, max_workers) if max_workers is not None else physical_core_count()
-        self._default_workers = min(default_worker_count(), self._max_workers)
+        self._default_workers = max(1, min(default_worker_count(), self._max_workers))
 
         self.setObjectName(names.PIPELINE_DIALOG)
         self.setWindowTitle(texts.PIPELINE_DIALOG_TITLE)
@@ -74,7 +74,7 @@ class PipelineSettingsDialog(QDialog):
 
     def _restore_defaults(self) -> None:
         """Reset pipeline settings to system defaults."""
-        self._workers_spin.setValue(clamp_worker_count(self._default_workers))
+        self._workers_spin.setValue(self._default_workers)
 
     def workers(self) -> int:
         """Return the selected number of worker processes."""

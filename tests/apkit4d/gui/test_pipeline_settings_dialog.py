@@ -2,6 +2,7 @@
 
 from PySide6.QtWidgets import QDialogButtonBox, QLabel, QSpinBox
 
+from apkit4d.core import system
 from apkit4d.gui.constants import names
 from apkit4d.gui.views.widgets.dialogs import pipeline_settings_dialog
 from apkit4d.gui.views.widgets.dialogs.pipeline_settings_dialog import PipelineSettingsDialog
@@ -44,5 +45,21 @@ def test_pipeline_settings_dialog_restore_defaults_uses_system_default(qtbot, mo
     assert buttons is not None
     restore_button = buttons.button(QDialogButtonBox.StandardButton.RestoreDefaults)
     restore_button.click()
+
+    assert dialog.workers() == 9
+
+
+def test_pipeline_settings_dialog_restore_defaults_ignores_unpatched_system_cap(qtbot, monkeypatch) -> None:
+    """Restore Defaults respects the dialog's own max_workers bound rather than re-probing OS cores."""
+    monkeypatch.setattr(pipeline_settings_dialog, "physical_core_count", lambda: 10)
+    monkeypatch.setattr(pipeline_settings_dialog, "default_worker_count", lambda: 9)
+    monkeypatch.setattr(system, "physical_core_count", lambda: 2)
+
+    dialog = PipelineSettingsDialog(workers=3)
+    qtbot.addWidget(dialog)
+
+    buttons = dialog.findChild(QDialogButtonBox, names.PIPELINE_BUTTONS)
+    assert buttons is not None
+    buttons.button(QDialogButtonBox.StandardButton.RestoreDefaults).click()
 
     assert dialog.workers() == 9
