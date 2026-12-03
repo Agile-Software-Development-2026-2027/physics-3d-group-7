@@ -205,3 +205,28 @@ def test_build_trajectory_polydata_respects_frame_tail_visibility_and_colors():
         prepared, 2, TrajectoryRenderConfig(colormap="nonexistent_cmap")
     )
     assert poly_fallback.n_points == 6
+
+
+def test_build_trajectory_polydata_flat_color_mode():
+    prepared = PreparedTrajectories.from_dataframe(_sample_trajectories_df())
+
+    # Default flat color mode uses white (255, 255, 255) for all vertices
+    poly_default = build_trajectory_polydata(
+        prepared,
+        2,
+        TrajectoryRenderConfig(color_mode=TrajectoryColorMode.FLAT),
+    )
+    assert poly_default.n_points == 6
+    assert poly_default.point_data["rgb"].dtype == np.uint8
+    assert np.all(poly_default.point_data["rgb"] == (255, 255, 255))
+
+    # Custom flat_color should produce that exact uniform color for all points
+    poly_flat = build_trajectory_polydata(
+        prepared,
+        2,
+        TrajectoryRenderConfig(color_mode=TrajectoryColorMode.FLAT, flat_color="#804020"),
+    )
+    assert poly_flat.n_points == 6
+    assert "rgb" in poly_flat.point_data
+    assert poly_flat.point_data["rgb"].dtype == np.uint8
+    assert np.all(poly_flat.point_data["rgb"] == (128, 64, 32))
