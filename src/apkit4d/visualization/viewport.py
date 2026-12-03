@@ -1292,20 +1292,22 @@ class Viewport(QWidget):
             self._request_render()
             return
 
-        # copy the display polydata to the internal variable, so that we can update it later without
-        # changing the source polydata, that is immutable
+        # Keep the display polydata for later updates
         self._blobs_poly = display_poly
-        # here we add the dectected blobs in the plotter
+
         actor = self.plotter.add_mesh(
             self._blobs_poly,
             scalars="rgba",
             rgba=True,
-            point_size=10.0,
+            style="points_gaussian",
+            emissive=False,
             render_points_as_spheres=True,
             show_scalar_bar=False,
             name="blobs",
             render=False,
         )
+
+        actor.mapper.scale_factor = 4.0
         actor.SetVisibility(self._blobs_visible)
         self._request_render()
 
