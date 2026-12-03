@@ -2,6 +2,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pandas as pd
+import pytest
 from PySide6.QtCore import QModelIndex, Qt
 from PySide6.QtWidgets import QFileDialog
 
@@ -46,13 +47,14 @@ def test_multi_file_menu_runs_independent_pipeline_exports(qapp, qtbot, tmp_path
     controller = MainController(window, qapp, window, open_source=FakeCzi)
     files = controller.file_controller
     panel = window.multi_file_panel
+    assert window.open_action.isEnabled()
     assert not window.add_files_action.isEnabled()
     assert not panel.run.isEnabled()
 
     selected = [str(first), str(different)]
     monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *args: (selected, ""))
     with qtbot.waitSignal(files.loaded):
-        window.open_files_action.trigger()
+        window.open_action.trigger()
     assert files.source.path == first
     assert panel.recordings.count() == 2
 
@@ -130,6 +132,38 @@ def test_multi_file_menu_runs_independent_pipeline_exports(qapp, qtbot, tmp_path
     assert panel.recordings.item(0).font().bold()
 
 
+@pytest.mark.parametrize("fails", [False, True])
+def test_open_single_file_clears_the_queue_only_on_success(qapp, qtbot, tmp_path, monkeypatch, fails):
+    first, second, standalone = (tmp_path / name for name in ("first.czi", "second.czi", "standalone.czi"))
+    for path in (first, second, standalone):
+        path.touch()
+
+    def open_source(path):
+        if path == standalone and fails:
+            raise OSError("Could not read recording")
+        return FakeCzi(path)
+
+    window = MainWindow()
+    qtbot.addWidget(window)
+    controller = MainController(window, qapp, window, open_source=open_source)
+    files = controller.file_controller
+    panel = window.multi_file_panel
+
+    selected = [str(first), str(second)]
+    monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *args: (selected, ""))
+    with qtbot.waitSignal(files.loaded):
+        window.open_action.trigger()
+    assert panel.recordings.count() == 2
+
+    selected = [str(standalone)]
+    with qtbot.waitSignal(files.open_failed if fails else files.loaded):
+        window.open_action.trigger()
+
+    assert files.source.path == (first if fails else standalone)
+    assert panel.recordings.count() == (2 if fails else 0)
+    assert panel.run.isEnabled() == fails
+
+
 def test_add_files_starts_a_queue_with_the_active_recording(qapp, qtbot, tmp_path, monkeypatch):
     first = tmp_path / "first.czi"
     second = tmp_path / "second.czi"
@@ -142,6 +176,7 @@ def test_add_files_starts_a_queue_with_the_active_recording(qapp, qtbot, tmp_pat
     with qtbot.waitSignal(controller.file_controller.loaded):
         assert window.open_file(first)
     monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *args: ([str(second)], ""))
+    assert window.add_files_action.isEnabled()
     window.add_files_action.trigger()
 
     panel = window.multi_file_panel
@@ -185,7 +220,7 @@ def test_batch_can_mix_common_and_personalized_recording_settings(qapp, qtbot, t
     export = window.right_panel.batch_inspector
 
     with qtbot.waitSignal(files.loaded):
-        window.open_files_action.trigger()
+        window.open_action.trigger()
     qtbot.keyClick(panel.settings_mode, Qt.Key.Key_Down)
 
     roi = RegionOfInterest(0, 2, 0, 2, 0, 2)
@@ -276,9 +311,8 @@ def test_multi_file_run_passes_clamped_worker_count(qapp, qtbot, tmp_path, monke
     controller = MainController(window, qapp, window, open_source=FakeCzi)
     controller._workers = 12
 
-    monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *args: ([str(first)], ""))
     with qtbot.waitSignal(controller.file_controller.loaded):
-        window.open_files_action.trigger()
+        window.files_selected.emit([first])
 
     panel = window.multi_file_panel
     panel.tracking.setChecked(False)

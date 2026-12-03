@@ -91,18 +91,18 @@ def status(window):
     return window.statusBar().currentMessage()
 
 
-def test_open_results_action_emits_the_chosen_json(window, qtbot, saved, monkeypatch):
+def test_open_action_emits_the_chosen_json(window, qtbot, saved, monkeypatch):
     _, params = saved
-    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: (str(params), ""))
+    monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *args: ([str(params)], ""))
     with qtbot.waitSignal(window.results_opened) as blocker:
-        window.findChild(QAction, names.OPEN_RESULTS_ACTION).trigger()
+        window.findChild(QAction, names.OPEN_ACTION).trigger()
     assert blocker.args == [params]
 
 
 def test_cancelling_the_dialog_opens_nothing(window, qtbot, monkeypatch):
-    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: ("", ""))
+    monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *args: ([], ""))
     with qtbot.assertNotEmitted(window.results_opened):
-        window.findChild(QAction, names.OPEN_RESULTS_ACTION).trigger()
+        window.findChild(QAction, names.OPEN_ACTION).trigger()
 
 
 def test_saved_results_open_on_their_recording(window, qtbot, saved):
@@ -190,7 +190,7 @@ def test_a_file_that_is_not_saved_results_is_reported(window, tmp_path):
 
 
 def open_in_the_app(qtbot, qapp, window, params, view):
-    """Open the saved results like File > Open Results does, and wait until they are in the pipeline."""
+    """Open the saved results like File > Open does, and wait until they are in the pipeline."""
     controller = MainController(window, qapp, window, open_source=FakeRecording, view=view)
     window.results_opened.emit(params)
     qtbot.waitUntil(
@@ -244,7 +244,9 @@ def test_opened_results_can_be_exported_again_with_their_tracks_and_roi(qtbot, q
     assert read_table(tmp_path / "again" / again["tracks_table"])["track_id"].tolist() == [0, 0, 0]
 
 
-def test_mixed_queue_restores_settings_and_analysis_per_recording(window, qtbot, saved, tmp_path, qapp):
+def test_mixed_queue_restores_settings_and_analysis_per_recording(
+    window, qtbot, saved, tmp_path, qapp, monkeypatch
+):
     recording, params = saved
     raw = tmp_path / "raw.czi"
     raw.touch()
@@ -254,8 +256,9 @@ def test_mixed_queue_restores_settings_and_analysis_per_recording(window, qtbot,
     panel = window.multi_file_panel
     volume = window.findChild(QAction, names.SHOW_VOLUME_ACTION)
 
+    monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *args: ([str(params), str(raw)], ""))
     with qtbot.waitSignal(files.loaded):
-        window.files_selected.emit([params, raw])
+        window.open_action.trigger()
     assert files.source.path == recording
     assert panel.recordings.count() == 2
     assert panel.settings_mode.currentIndex() == 1

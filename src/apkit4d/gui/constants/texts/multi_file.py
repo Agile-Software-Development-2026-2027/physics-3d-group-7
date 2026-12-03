@@ -1,11 +1,8 @@
 """Texts for selecting and processing multiple recordings."""
 
-MULTI_FILE_DIALOG_FILTER = "Recordings and results (*.czi *.json)"
-MULTI_FILE_TITLE = "Multi-file processing"
-MULTI_FILE_OPEN_DIALOG = "Open files"
-MULTI_FILE_ADD_DIALOG = "Add files"
-MULTI_FILE_OPEN_ACTION = "Open files…"
 MULTI_FILE_ADD_ACTION = "Add files…"
+MULTI_FILE_ADD_DIALOG = "Add files"
+MULTI_FILE_TITLE = "Multi-file processing"
 
 MULTI_FILE_REORDER_HINT = "Drag recordings to change the processing order."
 MULTI_FILE_OPEN_RESULT_HINT = "Double-click to open this result."
