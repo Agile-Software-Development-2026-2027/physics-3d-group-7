@@ -505,3 +505,91 @@ def test_turning_normalization_off_after_detection_invalidates_stale_tracking(qt
     assert controller.pipeline_model.batch_results is None
     assert controller.pipeline_model.get_status(PipelineStep.DETECTION) == StepStatus.IDLE
     assert controller.pipeline_model.get_status(PipelineStep.TRACKING) == StepStatus.IDLE
+
+
+def test_cropping_roi_after_stage_3_detection_clears_out_of_roi_blobs(qtbot, qapp, monkeypatch):
+    """Cropping the ROI after Stage 3 detection must clear stale blobs and not re-render them."""
+    from apkit4d.core.roi import RegionOfInterest
+
+    window = MainWindow()
+    qtbot.addWidget(window)
+    view = MagicMock()
+    view.roi_mode = MagicMock()
+    controller = MainController(window, qapp, view=view)
+
+    source = MagicMock(spec=CziSource)
+    source.info = CziInfo(
+        path="sample.czi",
+        n_t=3,
+        n_z=4,
+        n_y=8,
+        n_x=8,
+        n_c=1,
+        dtype="uint16",
+        px_size_x=1.0,
+        px_size_y=1.0,
+        px_size_z=1.0,
+        dt_s=0.5,
+        dt_source="test",
+    )
+    source.read.return_value = np.zeros((4, 8, 8), dtype=np.uint16)
+
+    controller.file_controller._source = source
+    window.set_current_file(Path("sample.czi"))
+    controller.playback_controller.set_frame_count(3)
+    assert controller.volume_controller is not None
+    controller.volume_controller.set_source(Path("sample.czi"), source)
+    qtbot.waitUntil(lambda: view.show_volume.called, timeout=5000)
+
+    detections = pd.DataFrame(
+        {
+            "frame": [0, 0, 1],
+            "z_um": [1.0, 3.0, 2.0],
+            "y_um": [1.0, 6.0, 6.0],
+            "x_um": [1.0, 6.0, 6.0],
+            "volume_um3": [100.0, 200.0, 300.0],
+            "response": [0.25, 0.6, 0.8],
+        }
+    )
+    monkeypatch.setattr(
+        "apkit4d.gui.controllers.blob_detection_controller.detect_sequence",
+        lambda *_args, **_kwargs: DetectionData(detections, 0.5, {"info": {"dt_s": 0.5}}),
+    )
+
+    controller.pipeline_controller.complete_stage(PipelineStep.ROI)
+    controller.pipeline_controller.complete_stage(PipelineStep.PREPROCESSING)
+    controller.pipeline_controller.run_up_to(PipelineStep.DETECTION)
+    qtbot.waitUntil(
+        lambda: controller.pipeline_model.get_status(PipelineStep.DETECTION) == StepStatus.COMPLETED,
+        timeout=10000,
+    )
+    assert view.show_blobs.call_args.args[0].n_points == 2
+    volume_action = window.findChild(QAction, names.SHOW_VOLUME_ACTION)
+    assert volume_action is not None
+    assert not volume_action.isChecked()
+
+    view.show_blobs.reset_mock()
+    view.show_volume.reset_mock()
+    view.set_volume_visible.reset_mock()
+
+    cropped = RegionOfInterest(x_min=0.0, x_max=3.0, y_min=0.0, y_max=3.0, z_min=0.0, z_max=2.0)
+    roi_inspector = window.right_panel.roi_inspector
+    assert roi_inspector is not None
+    roi_inspector.set_roi_bounds(cropped.bounds)
+    roi_inspector.set_editing_mode(True)
+    roi_inspector.accept_roi_clicked.emit()
+
+    qtbot.waitUntil(lambda: view.show_volume.called, timeout=5000)
+    qtbot.waitUntil(
+        lambda: view.show_blobs.called and view.show_blobs.call_args.args[0].n_points == 0,
+        timeout=5000,
+    )
+    assert controller.pipeline_model.get_status(PipelineStep.DETECTION) == StepStatus.IDLE
+    assert volume_action.isChecked()
+    view.set_volume_visible.assert_any_call(True)
+
+    view.show_blobs.reset_mock()
+    controller.playback_controller.go_to_frame(1)
+    qtbot.waitUntil(lambda: controller.volume_controller._current_frame == 1, timeout=5000)
+    if view.show_blobs.called:
+        assert view.show_blobs.call_args.args[0].n_points == 0

@@ -206,12 +206,14 @@ class RoiStageController(QObject):
             prev_roi = self._volume_controller.roi
             if prev_roi != roi:
                 self._roi_history.append(prev_roi)
-            self._volume_controller.set_roi(roi)
 
         self._apply_roi_to_inspector(roi)
         self._pipeline_model.set_roi_params(self._pipeline_model.get_roi_params().with_region(roi))
-
         self._pipeline_controller.complete_stage(PipelineStep.ROI)
+
+        if self._volume_controller is not None:
+            self._volume_controller.set_roi(roi)
+
         self._unlock_playback_after_roi()
         logger.debug("Accepted ROI bounds: %s", roi.bounds)
 
@@ -230,13 +232,14 @@ class RoiStageController(QObject):
         if self._roi_view is not None:
             self._roi_view.cancel_roi_selection()
 
-        if self._volume_controller is not None:
-            self._volume_controller.set_roi(None)
-
         self._roi_history.clear()
         self._restore_inspector_to_roi(None)
         self._reset_frame_range_to_full()
         self._sync_model_reset_region_to_full()
+
+        if self._volume_controller is not None:
+            self._volume_controller.set_roi(None)
+
         self._unlock_playback_after_roi()
         logger.debug("Reset ROI to full volume and invalidated downstream stages")
 
@@ -250,15 +253,15 @@ class RoiStageController(QObject):
 
         prev_roi = self._roi_history.pop()
 
-        if self._volume_controller is not None:
-            self._volume_controller.set_roi(prev_roi)
-
         self._restore_inspector_to_roi(prev_roi)
         if prev_roi is not None:
             self._pipeline_model.set_roi_params(self._pipeline_model.get_roi_params().with_region(prev_roi))
             self._pipeline_model.invalidate_subsequent(PipelineStep.ROI)
         else:
             self._sync_model_reset_region_to_full()
+
+        if self._volume_controller is not None:
+            self._volume_controller.set_roi(prev_roi)
 
         self._unlock_playback_after_roi()
         logger.debug("Undid ROI change; restored prev_roi=%s", prev_roi)
