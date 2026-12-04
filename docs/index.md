@@ -14,6 +14,7 @@ for the full project overview.
 :caption: User documentation
 
 getting-started
+user-guide
 cli-batching
 ```
 
