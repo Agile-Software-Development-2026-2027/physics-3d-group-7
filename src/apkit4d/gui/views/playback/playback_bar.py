@@ -148,7 +148,7 @@ class PlaybackBar(QWidget):
 
     def set_frame_count(self, count: int) -> None:
         """
-        Set the range of the slider and the largest step for a recording of `count` frames.
+        Set the range of the slider and the largest step for a recording of ``count`` frames.
 
         Args:
             count: Number of frames.
@@ -162,7 +162,7 @@ class PlaybackBar(QWidget):
 
     def set_frame(self, frame: int) -> None:
         """
-        Move the slider to `frame` without emitting `frame_requested`.
+        Move the slider to ``frame`` without emitting ``frame_requested``.
 
         Args:
             frame: Index of the current frame.
@@ -174,7 +174,7 @@ class PlaybackBar(QWidget):
 
     def set_step(self, step: int) -> None:
         """
-        Show `step` as the number of frames to skip, without emitting `step_changed`.
+        Show ``step`` as the number of frames to skip, without emitting ``step_changed``.
 
         Args:
             step: Number of frames.
@@ -183,7 +183,7 @@ class PlaybackBar(QWidget):
 
     def set_speed(self, speed: float) -> None:
         """
-        Show `speed` as the speed of the playback, without emitting `speed_changed`.
+        Show ``speed`` as the speed of the playback, without emitting ``speed_changed``.
 
         Args:
             speed: Frames per second.

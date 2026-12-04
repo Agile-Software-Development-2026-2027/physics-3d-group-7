@@ -1,7 +1,7 @@
 """
 Entry point of the desktop GUI.
 
-The `gui` command of the CLI calls `run`. Nothing in the core imports this package.
+The ``gui`` command of the CLI calls ``run``. Nothing in the core imports this package.
 """
 
 import sys

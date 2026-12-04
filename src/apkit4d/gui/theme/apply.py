@@ -15,7 +15,7 @@ ColorGroup = QPalette.ColorGroup
 
 def build_palette(colors: ThemeColors) -> QPalette:
     """
-    Build the Qt palette that paints the widgets with `colors`.
+    Build the Qt palette that paints the widgets with ``colors``.
 
     Args:
         colors: Colors of the theme.
@@ -50,7 +50,7 @@ def build_palette(colors: ThemeColors) -> QPalette:
 
 def apply_theme(app: QApplication, theme: Theme) -> None:
     """
-    Paint the whole application with `theme`.
+    Paint the whole application with ``theme``.
 
     Args:
         app: The application to paint.

@@ -16,7 +16,7 @@ class CenterPanel(QWidget):
     """
     Column with a replaceable view and the playback bar.
 
-    The drop surface is shown until a file is loaded and a 3D view is plugged in with `set_view`.
+    The drop surface is shown until a file is loaded and a 3D view is plugged in with ``set_view``.
     """
 
     file_dropped = Signal(Path)
@@ -44,7 +44,7 @@ class CenterPanel(QWidget):
 
     def set_view(self, view: QWidget) -> None:
         """
-        Put `view` above the playback bar, in place of the current one.
+        Put ``view`` above the playback bar, in place of the current one.
 
         Args:
             view: Widget that fills the column (the 3D view).

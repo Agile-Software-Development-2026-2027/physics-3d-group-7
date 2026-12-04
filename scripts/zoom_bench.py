@@ -109,7 +109,7 @@ SETTINGS = {"default": add_default, "adaptive": add_adaptive, "half res": add_ha
 
 
 def median_ms(win, step, rate, n):
-    """Median time of n calls of `step`, each waiting for the GPU to finish."""
+    """Median time of n calls of ``step``, each waiting for the GPU to finish."""
     win.SetDesiredUpdateRate(rate)
     times = []
     for i in range(WARMUP + n):

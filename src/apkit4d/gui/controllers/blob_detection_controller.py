@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 
 class BlobView(Protocol):
-    """What the controller needs from the 3D view. `Viewport` provides it."""
+    """What the controller needs from the 3D view. ``Viewport`` provides it."""
 
     def show_blobs(self, poly: pv.PolyData) -> None: ...
 
@@ -192,7 +192,7 @@ class BlobDetectionController(QObject):
         return self._params
 
     def set_params(self, params: DetectionConfig) -> None:
-        """Synchronize controller and inspector widgets from `params` without emitting signals."""
+        """Synchronize controller and inspector widgets from ``params`` without emitting signals."""
         self._params = params
         self._inspector.set_params(params)
 

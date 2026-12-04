@@ -10,6 +10,10 @@ extensions = [
     "autoapi.extension",  # automatically generates documentation from docstrings
 ]
 
+myst_enable_extensions = [
+    "alert"  # enables GitHub styled admonitions
+]
+
 source_suffix = {
     ".md": "markdown",
     ".rst": "restructuredtext",

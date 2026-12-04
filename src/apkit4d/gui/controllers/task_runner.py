@@ -2,12 +2,12 @@
 Runs functions in a background thread and delivers their outcome in the thread of the controller.
 
 Reading a file or detecting blobs takes seconds, and doing it in the thread of the GUI would freeze the
-window. A `TaskRunner` runs the function in a background thread and announces the outcome with a signal.
+window. A ``TaskRunner`` runs the function in a background thread and announces the outcome with a signal.
 The controller receives the signal in its own thread, so the slot can safely touch the views.
 
 Two precautions keep PySide from crashing the application, and both are needed:
 
-- The threads are plain Python threads and not `QRunnable`s. Qt deletes a `QRunnable` by itself in the
+- The threads are plain Python threads and not ``QRunnable``s. Qt deletes a ``QRunnable`` by itself in the
   thread that ran it, and PySide cannot destroy the Python side of a Qt object from a thread other than
   the main one.
 - The garbage collector of Python is paused while a task runs, and it is resumed by the GUI thread. The
@@ -98,7 +98,7 @@ def _forget(future: Future[None]) -> None:
 
 def wait_for_background_tasks(timeout_s: float | None = None) -> bool:
     """
-    Block until every task started by any `TaskRunner` has ended.
+    Block until every task started by any ``TaskRunner`` has ended.
 
     It is meant for the moment when the application closes, and for the tests, which must not leave a
     task running after they end.
@@ -138,10 +138,10 @@ class TaskRunner(QObject):
 
     def run(self, function: Callable[[], object]) -> int:
         """
-        Start `function` in a background thread. Call it from the GUI thread.
+        Start ``function`` in a background thread. Call it from the GUI thread.
 
         Args:
-            function: Function without arguments. Use `functools.partial` to bind them.
+            function: Function without arguments. Use ``functools.partial`` to bind them.
 
         Returns:
             The id of the task, to recognize its outcome among the ones of the other tasks.

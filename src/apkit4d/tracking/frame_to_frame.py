@@ -64,7 +64,7 @@ def evaluate_mc_stability(
         Mapping of (track_idx, det_idx) to fraction of resamples where the match held.
 
     RefactorNote:
-        Equivalent of lines 179-191 in legacy `link_frame_to_frame`.
+        Equivalent of lines 179-191 in legacy ``link_frame_to_frame``.
     """
     if num_resamples <= 0 or len(matched_pairs) == 0:
         return {}
@@ -117,7 +117,7 @@ def compute_assignment_margins(
 
     RefactorNote:
         Equivalent of the margin and alternative candidate calculation block
-        (lines 192-215) in legacy `link_frame_to_frame`.
+        (lines 192-215) in legacy ``link_frame_to_frame``.
     """
     if len(matched_pairs) == 0:
         return {}, {}
@@ -196,7 +196,7 @@ def link_consecutive_frames(
         FrameLinkResult containing assigned segment labels, reliability, margin, and candidate counts.
 
     RefactorNote:
-        Equivalent of `link_frame_to_frame` from legacy `link.py` (lines 130-248).
+        Equivalent of ``link_frame_to_frame`` from legacy ``link.py`` (lines 130-248).
     """
     det = detections.reset_index(drop=True)
     num_detections = len(det)

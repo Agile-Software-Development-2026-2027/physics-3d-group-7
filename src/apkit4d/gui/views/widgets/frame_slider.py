@@ -147,7 +147,7 @@ class FrameSlider(QSlider):
         super().changeEvent(event)
 
     def _follow(self, x: float) -> None:
-        """Show the marker and the bubble for the frame under the horizontal position `x`."""
+        """Show the marker and the bubble for the frame under the horizontal position ``x``."""
         if not self._preview:
             return
         frame = self._value_at(x)
@@ -182,14 +182,14 @@ class FrameSlider(QSlider):
         return self.width() - 2 * appearance.SLIDER_PADDING
 
     def _position_of(self, value: int) -> int:
-        """Horizontal position of the center of the handle for `value`."""
+        """Horizontal position of the center of the handle for ``value``."""
         return (
             QStyle.sliderPositionFromValue(self.minimum(), self.maximum(), value, self._span())
             + appearance.SLIDER_PADDING
         )
 
     def _value_at(self, x: float) -> int:
-        """Value that corresponds to the horizontal position `x`."""
+        """Value that corresponds to the horizontal position ``x``."""
         return QStyle.sliderValueFromPosition(
             self.minimum(), self.maximum(), round(x) - appearance.SLIDER_PADDING, self._span()
         )

@@ -93,7 +93,7 @@ class SeedResponseHistogram(pg.PlotWidget):
 
     def set_threshold(self, value: float) -> None:
         """
-        Move the line to `value`. It does not emit `threshold_changed_by_user`.
+        Move the line to ``value``. It does not emit ``threshold_changed_by_user``.
 
         Args:
             value: Threshold to show.

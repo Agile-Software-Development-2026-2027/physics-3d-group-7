@@ -1,8 +1,8 @@
 """
-`apkit4d pipeline`: analyse a recording without the GUI, or link again the blobs of saved results.
+``apkit4d pipeline``: analyse a recording without the GUI, or link again the blobs of saved results.
 
-The results are written like the Batch export of the app (`<stem>_blobs`, `<stem>_tracks` and
-`<stem>_blobs_params.json`), so they open in the app with `apkit4d gui <json>` or File > Open Results.
+The results are written like the Batch export of the app (``<stem>_blobs``, ``<stem>_tracks`` and
+``<stem>_blobs_params.json``), so they open in the app with ``apkit4d gui <json>`` or File > Open Results.
 """
 
 import json
@@ -265,7 +265,7 @@ def _detect(
     config: BatchConfig,
     out: pathlib.Path | None,
 ) -> BatchResult:
-    """Detect the blobs of `czi` and save them like the Batch export of the app."""
+    """Detect the blobs of ``czi`` and save them like the Batch export of the app."""
     # Use frame values from CLI if provided otherwise use JSON values
     # Support legacy t0/t1 keys if first_frame/last_frame are missing
     start = first_frame if first_frame is not None else entry.get("first_frame", entry.get("t0", 0))
@@ -311,7 +311,7 @@ def _detect(
 
 
 def _link(params_path: pathlib.Path, entry: dict[str, Any], fmt: str) -> None:
-    """Link the saved blobs of `params_path` into tracks, saved next to them."""
+    """Link the saved blobs of ``params_path`` into tracks, saved next to them."""
     try:
         session = read_saved_results(params_path).load_session()
     except (OSError, ValueError) as exc:

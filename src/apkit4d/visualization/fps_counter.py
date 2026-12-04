@@ -3,7 +3,7 @@ from collections import deque
 
 
 class FpsCounter:
-    """Sliding-window FPS counter driven by explicit `tick()` calls."""
+    """Sliding-window FPS counter driven by explicit ``tick()`` calls."""
 
     def __init__(self, window_seconds: float = 1.0) -> None:
         self._window = window_seconds

@@ -267,7 +267,7 @@ def _build_default_blueprints() -> tuple[_TrackBlueprint, ...]:
 
 
 def _orthonormal_basis(axis: NDArray[np.float64]) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """Build two unit vectors orthogonal to `axis`."""
+    """Build two unit vectors orthogonal to ``axis``."""
     norm = float(np.linalg.norm(axis))
     unit_axis = np.array([1.0, 0.0, 0.0], dtype=np.float64) if norm < 1e-9 else axis / norm
     ref = (
@@ -287,7 +287,7 @@ def _evaluate_blueprint(
     domain_um: NDArray[np.float64],
     margin_um: NDArray[np.float64],
 ) -> pd.DataFrame:
-    """Sample a single `_TrackBlueprint` into trajectory points strictly within domain bounds."""
+    """Sample a single ``_TrackBlueprint`` into trajectory points strictly within domain bounds."""
     t_start = max(0, int(round(spec.start_frac_t * (config.n_t - 1))))
     t_end = min(config.n_t - 1, int(round(spec.end_frac_t * (config.n_t - 1))))
     if t_end <= t_start:
@@ -369,12 +369,12 @@ def generate_mock_tracks(config: MockConfig | None = None) -> tuple[pd.DataFrame
     """Generate a synthetic tracks DataFrame matching ParticleLinker output schema.
 
     Args:
-        config: Volume geometry and timing configuration. Uses default `MockConfig` if None.
+        config: Volume geometry and timing configuration. Uses default ``MockConfig`` if None.
 
     Returns:
-        Tuple of `(tracks_df, motion_profiles)` where `tracks_df` contains
-        `MOCK_TRACK_COLUMNS` sorted by `["track_id", "frame"]` and `motion_profiles`
-        maps each `track_id` to its trajectory archetype name.
+        Tuple of ``(tracks_df, motion_profiles)`` where ``tracks_df`` contains
+        ``MOCK_TRACK_COLUMNS`` sorted by ``["track_id", "frame"]`` and ``motion_profiles``
+        maps each ``track_id`` to its trajectory archetype name.
     """
     cfg = config if config is not None else MockConfig()
     if cfg.n_t < 2:
@@ -410,8 +410,8 @@ def generate_mock_tracks(config: MockConfig | None = None) -> tuple[pd.DataFrame
 class MockFrameSource:
     """In-memory synthetic FrameSource aligned with generated 3D algae trajectories.
 
-    Synthesizes clean, background-subtracted `[0.0, 1.0]` `float32` 3D Gaussian blobs
-    per frame on demand so empty background has zero fog (`0.0`) and `find_blobs` runs
+    Synthesizes clean, background-subtracted ``[0.0, 1.0]`` ``float32`` 3D Gaussian blobs
+    per frame on demand so empty background has zero fog (``0.0``) and ``find_blobs`` runs
     cleanly without extra preprocessing.
     """
 
@@ -474,7 +474,7 @@ class MockFrameSource:
 
     @property
     def tracking_result(self) -> TrackingResult:
-        """Precomputed `TrackingResult` wrapping the synthetic tracks and statistics."""
+        """Precomputed ``TrackingResult`` wrapping the synthetic tracks and statistics."""
         tracks_copy = self.tracks
         return TrackingResult(
             tracks=tracks_copy,
@@ -484,13 +484,13 @@ class MockFrameSource:
 
     @property
     def session(self) -> PrecomputedSession:
-        """Precomputed session bundle implementing the `PrecomputedSource` protocol."""
+        """Precomputed session bundle implementing the ``PrecomputedSource`` protocol."""
         result = self.tracking_result
         return PrecomputedSession(blobs=result.tracks, tracking=result)
 
     @property
     def motion_profiles(self) -> dict[int, str]:
-        """Mapping from `track_id` to its motion archetype label."""
+        """Mapping from ``track_id`` to its motion archetype label."""
         return dict(self._profiles)
 
     def summary(self) -> dict[str, Any]:
@@ -528,7 +528,7 @@ class MockFrameSource:
         }
 
     def read(self, t: int) -> NDArray[np.float32]:
-        """Synthesize and return the normalized 3D `(Z, Y, X)` volume for frame `t`."""
+        """Synthesize and return the normalized 3D ``(Z, Y, X)`` volume for frame ``t``."""
         if self._closed:
             raise RuntimeError("Cannot read from a closed MockFrameSource")
         if t < 0 or t >= self._info.n_t:
@@ -565,5 +565,5 @@ class MockFrameSource:
 
 
 def create_mock_source(config: MockConfig | None = None) -> MockFrameSource:
-    """Create a `MockFrameSource` instance for CLI `--mock` startup or tests."""
+    """Create a ``MockFrameSource`` instance for CLI ``--mock`` startup or tests."""
     return MockFrameSource(config=config)
