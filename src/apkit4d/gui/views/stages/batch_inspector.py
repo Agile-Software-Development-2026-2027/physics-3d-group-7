@@ -45,6 +45,9 @@ class BatchInspector(QWidget):
         directory.addWidget(self.output_dir)
         directory.addWidget(self.browse)
         layout.addRow(texts.BATCH_OUTPUT, directory)
+        self.output_name = QLineEdit()
+        self.output_name.setToolTip(texts.BATCH_OUTPUT_NAME_TOOLTIP)
+        layout.addRow(texts.BATCH_OUTPUT_NAME, self.output_name)
         self.format = QComboBox()
         self.format.addItems(FORMATS)
         self.format.setCurrentText("parquet")
@@ -96,8 +99,9 @@ class BatchInspector(QWidget):
         self._default_output_dir = path
 
     def reset_to_defaults(self) -> None:
-        """Restore output directory, format, and selected frames to defaults."""
+        """Restore output settings and selected frames to defaults."""
         self.output_dir.setText(self._default_output_dir)
+        self.output_name.clear()
         self.format.setCurrentText("parquet")
         self.frames_selector.set_frame_range(self._frame_bounds, True)
 

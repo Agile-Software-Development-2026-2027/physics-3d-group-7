@@ -568,6 +568,9 @@ class RightPanel(SidePanel):
                     self.batch_inspector.output_dir.textChanged.connect(
                         lambda value: self.notify_param_changed(PipelineStep.BATCH, "out_dir", value)
                     )
+                    self.batch_inspector.output_name.textChanged.connect(
+                        lambda value: self.notify_param_changed(PipelineStep.BATCH, "output_name", value)
+                    )
                     self.batch_inspector.format.currentTextChanged.connect(
                         lambda value: self.notify_param_changed(PipelineStep.BATCH, "format", value)
                     )

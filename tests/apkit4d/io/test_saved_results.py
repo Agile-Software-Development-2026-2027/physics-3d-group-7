@@ -112,7 +112,10 @@ def test_a_missing_table_is_reported(tmp_path, recording):
         read_saved_results(params).load_session()
 
 
-def test_results_of_the_old_apkit4d_are_read(tmp_path, caplog):
+@pytest.mark.parametrize(
+    "params_name", ["Experiment_blobs_params.json", "renamed.json", "renamed_blobs_params.json"]
+)
+def test_results_of_the_old_apkit4d_are_read(tmp_path, caplog, params_name):
     # the old ApKit4D saved in a subfolder of the recordings, with a path relative to where it ran
     (tmp_path / "Experiment.czi").write_bytes(b"")
     out = tmp_path / "out"
@@ -125,11 +128,11 @@ def test_results_of_the_old_apkit4d_are_read(tmp_path, caplog):
         "n_blobs": 4,
         "formato": "csv",
     }
-    (out / "Experiment_blobs_params.json").write_text(json.dumps(old))
+    (out / params_name).write_text(json.dumps(old))
     write_table(DETECTIONS, out / "Experiment_blobs.csv")
     write_table(TRACKS.rename(columns={"track_id": "particle"}), out / "Experiment_tracks.parquet")
 
-    saved = read_saved_results(out / "Experiment_blobs_params.json")
+    saved = read_saved_results(out / params_name)
     assert saved.recording == (tmp_path / "Experiment.czi").resolve()
 
     with caplog.at_level(logging.WARNING):
@@ -167,10 +170,8 @@ def test_conal_tracking_config_round_trips_and_legacy_defaults_to_lap(tmp_path, 
 
 
 def test_old_results_without_their_blobs_table_are_reported(tmp_path):
-    # a renamed json of an old export: its tables can no longer be found by name
     params = tmp_path / "renamed.json"
     params.write_text(json.dumps({"czi": "sample.czi", "n_blobs": 4}))
-    write_table(DETECTIONS, tmp_path / "sample_blobs.parquet")
 
     with pytest.raises(FileNotFoundError, match="blobs table of renamed.json"):
         read_saved_results(params).load_session()
@@ -196,3 +197,25 @@ def test_files_that_are_not_saved_results_are_rejected(tmp_path, content):
 
     with pytest.raises(ValueError, match="other_blobs_params.json"):
         read_saved_results(params)
+
+
+def test_relative_recording_is_resolved_from_the_results_folder(tmp_path, recording, monkeypatch):
+    folder = tmp_path / "out"
+    params = export(folder, recording, tracks=TRACKS)
+    metadata = json.loads(params.read_text())
+    params.write_text(json.dumps({**metadata, "czi": "../sample.czi"}))
+    params = params.rename(folder / "experiment.json")
+
+    unrelated = tmp_path / "unrelated"
+    working_dir = unrelated / "work"
+    working_dir.mkdir(parents=True)
+    (unrelated / "sample.czi").touch()
+    monkeypatch.chdir(working_dir)
+
+    saved = read_saved_results(params)
+    assert saved.recording == recording.resolve()
+    session = saved.load_session()
+    assert session.blobs is not None
+    assert session.blobs["frame"].tolist() == [0, 1, 2, 3]
+    assert session.tracking is not None
+    assert session.tracking.tracks["track_id"].tolist() == [0, 0, 1, 1]
