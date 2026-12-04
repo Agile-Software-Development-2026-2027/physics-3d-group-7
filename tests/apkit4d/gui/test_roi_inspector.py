@@ -35,6 +35,7 @@ class TestRoiInspector:
             names.ROI_INSPECTOR_ACCEPT_BUTTON,
             names.ROI_INSPECTOR_CANCEL_BUTTON,
             names.ROI_INSPECTOR_UNDO_BUTTON,
+            names.ROI_INSPECTOR_SAVE_BUTTON,
             names.ROI_INSPECTOR_RESET_BUTTON,
         ):
             assert inspector.findChild(QPushButton, btn_name) is not None
@@ -125,24 +126,47 @@ class TestRoiInspector:
         inspector.set_editing_mode(True)
         inspector.set_undo_enabled(True)
 
-        select_clicks, accept_clicks, cancel_clicks, undo_clicks, reset_clicks = [], [], [], [], []
+        select_clicks, accept_clicks, cancel_clicks, undo_clicks, save_clicks, reset_clicks = (
+            [],
+            [],
+            [],
+            [],
+            [],
+            [],
+        )
         inspector.select_roi_clicked.connect(lambda: select_clicks.append(True))
         inspector.accept_roi_clicked.connect(lambda: accept_clicks.append(True))
         inspector.cancel_roi_clicked.connect(lambda: cancel_clicks.append(True))
         inspector.undo_roi_clicked.connect(lambda: undo_clicks.append(True))
+        inspector.save_roi_clicked.connect(lambda: save_clicks.append(True))
         inspector.reset_roi_clicked.connect(lambda: reset_clicks.append(True))
 
         inspector.findChild(QPushButton, names.ROI_INSPECTOR_SELECT_BUTTON).click()
         inspector.findChild(QPushButton, names.ROI_INSPECTOR_ACCEPT_BUTTON).click()
         inspector.findChild(QPushButton, names.ROI_INSPECTOR_CANCEL_BUTTON).click()
         inspector.findChild(QPushButton, names.ROI_INSPECTOR_UNDO_BUTTON).click()
+        inspector.findChild(QPushButton, names.ROI_INSPECTOR_SAVE_BUTTON).click()
         inspector.findChild(QPushButton, names.ROI_INSPECTOR_RESET_BUTTON).click()
 
         assert len(select_clicks) == 1
         assert len(accept_clicks) == 1
         assert len(cancel_clicks) == 1
         assert len(undo_clicks) == 1
+        assert len(save_clicks) == 1
         assert len(reset_clicks) == 1
+
+    def test_set_saving_disables_save_button_across_enabled_toggle(self, inspector: RoiInspector):
+        save_btn = inspector.findChild(QPushButton, names.ROI_INSPECTOR_SAVE_BUTTON)
+        assert save_btn is not None and save_btn.isEnabled()
+
+        inspector.set_saving(True)
+        assert not save_btn.isEnabled()
+
+        inspector.set_enabled_state(True)
+        assert not save_btn.isEnabled()
+
+        inspector.set_saving(False)
+        assert save_btn.isEnabled()
 
     def test_undo_button_can_be_toggled(self, inspector: RoiInspector):
         undo_btn = inspector.findChild(QPushButton, names.ROI_INSPECTOR_UNDO_BUTTON)
