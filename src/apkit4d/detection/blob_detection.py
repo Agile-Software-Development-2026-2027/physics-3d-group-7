@@ -80,7 +80,7 @@ def log_response(
     for a 3D image volume.
 
     The LoG will produce a very strong negative response near bright blobs and
-    a very strong positive response near dark blobs, dependening on the radius.
+    a very strong positive response near dark blobs, depending on the radius.
     That's why we use the opposite.
 
     Intuitively, the Gaussian smooths things out a bit and then with the
@@ -232,8 +232,6 @@ def max_by_label(
 def stats_by_label(
     labels: Image[np.int32], intensity: Image[np.float32], n_lab: int
 ) -> dict[str, np.ndarray[tuple[int, ...], np.dtype[np.number]]]:
-    # tuple[int, ...], np.dtype[np.number] should become Any, Any
-    # to fix Pylance complaining aroung line 318 (comments will move it)
     """Computes statistics for each region and thus in turn for each blob.
 
     Args:
@@ -242,13 +240,9 @@ def stats_by_label(
         n_lab: number of labels
 
     Returns:
-        A dictionary containing the keys
-        - "n": number of voxels for each labeled region
-        - "mean": the average intensity for each labeled region
-        - "z", "y", "x": coordinates of the centroid weighted by the
-                         intensity of the voxels inside the region.
-        - "max": maximum intensity within each label
-        - "z_extent": length of each label along the Z axis
+        A dictionary with per-label voxel counts (``n``), mean intensities
+        (``mean``), intensity-weighted centroids (``z``, ``y``, ``x``), maximum
+        intensities (``max``), and Z-axis extents (``z_extent``).
     """
 
     nonzero_labels_indices = labels > 0
@@ -300,7 +294,7 @@ def find_blobs(
 ) -> tuple[pd.DataFrame, Image[np.int32] | None, Image[np.float32]]:
     """Blob detection in a preprocessed 3D image volume, where (z, x, y) in [0, 1].
 
-    Args
+    Args:
         image: the 3D volume on which to run the blob finding
         p: the parameters for the blob finding algorithm
         voxel_dim: size of a voxel in micrometers
@@ -311,11 +305,9 @@ def find_blobs(
         return_labels: whether to return the labels assigned via watershedding or not
 
     Returns:
-        A tuple containing
-            - a dataframe with the results of the search
-            - the labels assigned via watershedding if `return_labels` is True,
-              `None` otherwise
-            - The blob seeds found in the -LoG response
+        A tuple containing the detection table, the labels assigned by
+        watershed when ``return_labels`` is true (otherwise ``None``), and
+        the blob seeds found in the negative LoG response.
     """
 
     smoothed, response = log_response(image, p, voxel_dim)

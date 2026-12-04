@@ -142,9 +142,10 @@ class FramesSelector(QWidget):
                 selection, clamped within the new bounds.
 
         Emits:
-            selected_frames_confirmed: With the new selection, when `adjust_frames` is `True`
-                or the clamping changed the selection.
-            frame_range_changed: Always, with the current selection (or `None`).
+
+                * ``selected_frames_confirmed``: With the new selection when
+                  ``adjust_frames`` is ``True`` or clamping changed the selection.
+                * ``frame_range_changed``: Always, with the current selection (or ``None``).
         """
         self._frame_range = frame_range
 
