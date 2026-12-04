@@ -15,8 +15,9 @@ wheels/
 htmlcov/
 docs/_build/
 docs/api/
+docs/_static
 
-# Private materrials
+# Private materials
 *.czi
 
 legacy/
