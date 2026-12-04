@@ -58,7 +58,7 @@ def test_open_file_rejects_missing_files(window, qtbot, tmp_path):
 
 def test_open_action_opens_the_chosen_file(window, qtbot, czi_file, monkeypatch):
     # the user picks czi_file in the file dialog
-    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: (str(czi_file), ""))
+    monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *args: ([str(czi_file)], ""))
     with qtbot.waitSignal(window.file_opened) as blocker:
         window.findChild(QAction, "open_action").trigger()
     assert blocker.args == [czi_file]
@@ -136,6 +136,40 @@ def test_drop_surface_opens_json_results(window, qtbot, tmp_path):
         QApplication.sendEvent(surface, drop_event)
 
     assert blocker.args == [results_file]
+
+
+def test_drop_surface_opens_multiple_supported_files_as_a_batch(window, qtbot, czi_file, tmp_path):
+    results_file = tmp_path / "sample_blobs_params.json"
+    unsupported_file = tmp_path / "notes.txt"
+    results_file.touch()
+    unsupported_file.touch()
+
+    surface = window.findChild(QLabel, names.CENTER_PLACEHOLDER)
+    mime_data = QMimeData()
+    mime_data.setUrls([QUrl.fromLocalFile(str(path)) for path in (czi_file, unsupported_file, results_file)])
+    drag_event = QDragEnterEvent(
+        QPoint(0, 0),
+        Qt.DropAction.CopyAction,
+        mime_data,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    QApplication.sendEvent(surface, drag_event)
+    assert drag_event.isAccepted()
+
+    drop_event = QDropEvent(
+        QPointF(0, 0),
+        Qt.DropAction.CopyAction,
+        mime_data,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    with qtbot.waitSignal(window.files_selected) as blocker:
+        QApplication.sendEvent(surface, drop_event)
+
+    assert drop_event.isAccepted()
+    assert blocker.args == [[czi_file, results_file]]
+    assert not surface.property("dragActive")
 
 
 def test_center_switches_between_drop_surface_and_view_when_file_loads(window):
