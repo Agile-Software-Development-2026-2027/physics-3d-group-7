@@ -31,7 +31,7 @@ class RoiInspector(QWidget):
         reset_roi_clicked: Emitted when the user resets the ROI to the full volume.
         bounds_edited: Emitted with a `RegionOfInterest` when spinboxes are edited manually.
         undo_roi_clicked: Emitted when the user reverts to the previous ROI.
-        save_roi_clicked: Emitted when the user clicks 'Save New ROI'.
+        save_czi_clicked: Emitted when the user clicks 'Save Cropped CZI'.
         selected_frames_confirmed: Emitted when the frame range is changed.
     """
 
@@ -41,7 +41,7 @@ class RoiInspector(QWidget):
     reset_roi_clicked = Signal()
     bounds_edited = Signal(object)
     undo_roi_clicked = Signal()
-    save_roi_clicked = Signal()
+    save_czi_clicked = Signal()
     selected_frames_confirmed = Signal(object)  # FrameRange | None
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -149,10 +149,10 @@ class RoiInspector(QWidget):
         self.frames_selector.selected_frames_confirmed.connect(self.selected_frames_confirmed.emit)
         form.addRow(texts.INSPECTOR_LABEL_SELECT_FRAMES, self.frames_selector)
 
-        self.save_button = QPushButton(texts.INSPECTOR_BUTTON_SAVE_ROI)
+        self.save_button = QPushButton(texts.INSPECTOR_BUTTON_SAVE_CZI)
         self.save_button.setObjectName(names.ROI_INSPECTOR_SAVE_BUTTON)
-        self.save_button.setToolTip(texts.INSPECTOR_TOOLTIP_SAVE_ROI)
-        self.save_button.clicked.connect(self.save_roi_clicked.emit)
+        self.save_button.setToolTip(texts.INSPECTOR_TOOLTIP_SAVE_CZI)
+        self.save_button.clicked.connect(self.save_czi_clicked.emit)
         form.addRow(VSeparator())
 
         self._reset_btn = QPushButton(texts.INSPECTOR_BUTTON_RESET_ROI)

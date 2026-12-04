@@ -26,7 +26,7 @@ INSPECTOR_STATUS_ROI_ACTIVE: str = (
 INSPECTOR_BUTTON_UNDO_ROI: str = "Undo Last Crop"
 INSPECTOR_TOOLTIP_UNDO_ROI: str = "Revert to the previous Region of Interest before the last accepted crop."
 INSPECTOR_LABEL_SELECT_FRAMES: str = "Select Frames:"
-INSPECTOR_BUTTON_SAVE_ROI: str = "Save Cropped CZI"
-INSPECTOR_TOOLTIP_SAVE_ROI: str = (
+INSPECTOR_BUTTON_SAVE_CZI: str = "Save Cropped CZI"
+INSPECTOR_TOOLTIP_SAVE_CZI: str = (
     "Save the current CZI file as a new CZI file cropped to the active ROI and selected frame range."
 )
