@@ -87,9 +87,9 @@ class BlobDetectionController(QObject):
         parent: Qt parent, so the controller lives as long as its owner.
 
     Signals:
-        params_changed: Emitted when DetectionConfig properties are changed from the view
-        seeds_response_changed: seeds_response_changed: Emitted with the LoG response of the
-                                candidates of a detection, or None when the recording changes.
+        * ``params_changed``: Emitted when DetectionConfig properties are changed from the view.
+        * ``seeds_response_changed``: Emitted with the LoG response of detection
+          candidates, or ``None`` when the recording changes.
     """
 
     # used to debounce properties changes
@@ -99,6 +99,7 @@ class BlobDetectionController(QObject):
     seeds_response_changed = Signal(object)  # NDArray, or None when there is nothing to show
     detection_progress = Signal(int, int)
     detection_completed = Signal()
+    detection_cleared = Signal()
 
     def __init__(
         self,
@@ -183,6 +184,7 @@ class BlobDetectionController(QObject):
         self._stale = False  # True if a new run was requested while one was running
         self._running: PreparedVolume | None = None  # the volume the running detection works on
         self._precomputed_by_frame: dict[int, pd.DataFrame] | None = None
+        self._stage_detection_completed = False
 
     @property
     def params(self) -> DetectionConfig:
@@ -260,6 +262,7 @@ class BlobDetectionController(QObject):
     def _reset(self):
         self._prepared = None
         self._precomputed_by_frame = None
+        self._stage_detection_completed = False
         self._stale = False
         self._detection_generation += 1
         self._timer.stop()
@@ -283,6 +286,15 @@ class BlobDetectionController(QObject):
             self._pipeline_model.get_roi_params(),
         )
 
+    def _clear_stage_results(self) -> None:
+        """Clear Stage 3 sequence detections and histogram state when detection is invalidated."""
+        was_completed = self._stage_detection_completed
+        self._stage_detection_completed = False
+        self.set_precomputed_blobs(None)
+        self.seeds_response_changed.emit(None)
+        if was_completed:
+            self.detection_cleared.emit()
+
     def _on_detection_step_status_changed(self, step: PipelineStep, status: StepStatus) -> None:
         if step != PipelineStep.DETECTION:
             return
@@ -292,12 +304,14 @@ class BlobDetectionController(QObject):
         else:
             self._detection_generation += 1
             if status == StepStatus.COMPLETED:
+                self._stage_detection_completed = True
                 self.detection_completed.emit()
+            else:
+                self._clear_stage_results()
 
     def _on_detection_pipeline_reset(self) -> None:
         self._detection_generation += 1
-        if self._precomputed_by_frame is not None:
-            self.set_precomputed_blobs(None)
+        self._clear_stage_results()
 
     def _start_detection_if_needed(self) -> None:
         """Compute detections across the full recording using the open source."""

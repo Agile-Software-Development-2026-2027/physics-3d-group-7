@@ -132,7 +132,7 @@ def update_adaptive_sigma(
     estimation, blended with previous sigma via momentum.
 
     Args:
-        residuals: (M, 3) absolute prediction errors |cur_pos - pred_pos|.
+        residuals: (M, 3) absolute prediction errors ``|cur_pos - pred_pos|``.
         current_sigma: (3,) current uncertainty standard deviations per axis.
         momentum: Weight of existing sigma in EMA blend.
 

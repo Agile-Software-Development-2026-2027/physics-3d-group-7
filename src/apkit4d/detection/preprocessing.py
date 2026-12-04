@@ -178,7 +178,7 @@ def suggest_window(
     Args:
         volume: raw image volume
         low_percentile: bottom of the intensity scale
-        high_percentile: top of the itnensity scale
+        high_percentile: top of the intensity scale
         ignore_zeroes: whether to ignore the nil voxels in `volume`
 
     Returns:

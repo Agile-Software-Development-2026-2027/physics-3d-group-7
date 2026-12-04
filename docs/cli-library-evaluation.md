@@ -1,3 +1,5 @@
+# CLI library evaluation
+
 I've analyzed [`argparse`](https://docs.python.org/3/library/argparse.html), [`typer`](https://typer.tiangolo.com/), and [`click`](https://click.palletsprojects.com/en/stable/).
 
 `argparse` is already included in the Python standard library, but it is the most verbose option. For example, mapping subparsers to their corresponding functions and splitting subcommands across multiple files requires more code.

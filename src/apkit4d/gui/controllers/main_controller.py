@@ -156,6 +156,7 @@ class MainController(QObject):
             )
             if self._volume_controller is not None:
                 self._blob_controller.detection_completed.connect(self._on_detection_completed)
+                self._blob_controller.detection_cleared.connect(self._on_detection_cleared)
             self._file_controller.loaded.connect(self._blob_controller.set_source)
             self._file_controller.closed.connect(self._blob_controller.clear_source)
             self._blob_controller.params_changed.connect(
@@ -549,6 +550,9 @@ class MainController(QObject):
 
     def _on_detection_completed(self) -> None:
         self._window.set_volume_visible(False)
+
+    def _on_detection_cleared(self) -> None:
+        self._window.set_volume_visible(True)
 
     def _on_tracking_completed(self, _result: TrackingResult) -> None:
         self._window.set_scalar_bar_visible(True)

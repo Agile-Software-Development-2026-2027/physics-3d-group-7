@@ -1229,6 +1229,7 @@ class Viewport(QWidget):
         for scalar_bar in self.plotter.scalar_bars.values():
             scalar_bar.GetLabelTextProperty().SetColor(rgb)
             scalar_bar.GetTitleTextProperty().SetColor(rgb)
+            scalar_bar.GetTitleTextProperty().SetLineOffset(-15)
 
         axes = self.plotter.renderer.axes_actor
         if axes is not None:
@@ -2385,11 +2386,13 @@ class Viewport(QWidget):
 
         The widget moves by deltas, so we keep a "virtual" box that receives every delta with no
         limits, like the cursor does. The box we display is derived from the virtual one:
-          - if the whole box is being moved, it is slid inside the volume keeping its size, so it
-            stops at the edge and starts moving again only when the cursor comes back to the point
-            where the virtual box fits in the volume again;
-          - if a face is being dragged, the bounds are clamped one by one, so the face stops at the
-            edge (the size changes because the user is resizing).
+
+        - If the whole box is being moved, it is slid inside the volume keeping its size, so it
+          stops at the edge and starts moving again only when the cursor comes back to the point
+          where the virtual box fits in the volume again.
+        - If a face is being dragged, the bounds are clamped one by one, so the face stops at the
+          edge (the size changes because the user is resizing).
+
         The widget is always placed on the displayed box, so its handles never leave the volume.
 
         Parameters:
