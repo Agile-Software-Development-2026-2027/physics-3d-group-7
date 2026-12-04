@@ -149,9 +149,9 @@ class RoiInspector(QWidget):
         self.frames_selector.selected_frames_confirmed.connect(self.selected_frames_confirmed.emit)
         form.addRow(texts.INSPECTOR_LABEL_SELECT_FRAMES, self.frames_selector)
 
-        self.save_button = QPushButton(texts.INSPECTOR_BUTTON_SAVE_ROI)
+        self.save_button = QPushButton(texts.INSPECTOR_BUTTON_SAVE_CZI)
         self.save_button.setObjectName(names.ROI_INSPECTOR_SAVE_BUTTON)
-        self.save_button.setToolTip(texts.INSPECTOR_TOOLTIP_SAVE_ROI)
+        self.save_button.setToolTip(texts.INSPECTOR_TOOLTIP_SAVE_CZI)
         self.save_button.clicked.connect(self.save_roi_clicked.emit)
         form.addRow(VSeparator())
 
