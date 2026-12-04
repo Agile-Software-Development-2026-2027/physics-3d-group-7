@@ -30,7 +30,9 @@ class RoiInspector(QWidget):
         cancel_roi_clicked: Emitted when the user cancels the ROI selection/preview.
         reset_roi_clicked: Emitted when the user resets the ROI to the full volume.
         bounds_edited: Emitted with a `RegionOfInterest` when spinboxes are edited manually.
-        selected_frames_changed: Emitted when the frame range is changed
+        undo_roi_clicked: Emitted when the user reverts to the previous ROI.
+        save_roi_clicked: Emitted when the user clicks 'Save New ROI'.
+        selected_frames_confirmed: Emitted when the frame range is changed.
     """
 
     select_roi_clicked = Signal()
@@ -39,6 +41,7 @@ class RoiInspector(QWidget):
     reset_roi_clicked = Signal()
     bounds_edited = Signal(object)
     undo_roi_clicked = Signal()
+    save_roi_clicked = Signal()
     selected_frames_confirmed = Signal(object)  # FrameRange | None
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -46,6 +49,7 @@ class RoiInspector(QWidget):
         self._volume_bounds: Bounds6D | None = None
         self._editing_mode: bool = False
         self._has_undo: bool = False
+        self._saving: bool = False
         self.has_recording: bool = False
 
         self._main_layout = QVBoxLayout(self)
@@ -140,27 +144,15 @@ class RoiInspector(QWidget):
         self._status_label.setObjectName(names.ROI_INSPECTOR_STATUS_LABEL)
         self._status_label.setWordWrap(True)
         form.addRow(self._status_label)
-        form.addRow(VSeparator())
 
-        # Orlando asked to add something like this, it's not implemented yet
-        # just buttons and spinboxes, no actual saving functionality
-        # we will implement this next sprint
-        save_widget = QWidget()
-        save_layout = QHBoxLayout(save_widget)
-        save_layout.setContentsMargins(0, 0, 0, 0)
-        save_layout.setSpacing(8)
-
-        save_layout.addWidget(QLabel(texts.INSPECTOR_LABEL_SELECT_FRAMES))
         self.frames_selector = FramesSelector(None)
         self.frames_selector.selected_frames_confirmed.connect(self.selected_frames_confirmed.emit)
-        save_layout.addWidget(self.frames_selector)
-
-        form.addRow(save_widget)
+        form.addRow(texts.INSPECTOR_LABEL_SELECT_FRAMES, self.frames_selector)
 
         self.save_button = QPushButton(texts.INSPECTOR_BUTTON_SAVE_ROI)
         self.save_button.setObjectName(names.ROI_INSPECTOR_SAVE_BUTTON)
         self.save_button.setToolTip(texts.INSPECTOR_TOOLTIP_SAVE_ROI)
-        form.addRow(self.save_button)
+        self.save_button.clicked.connect(self.save_roi_clicked.emit)
         form.addRow(VSeparator())
 
         self._reset_btn = QPushButton(texts.INSPECTOR_BUTTON_RESET_ROI)
@@ -168,6 +160,8 @@ class RoiInspector(QWidget):
         self._reset_btn.setToolTip(texts.INSPECTOR_TOOLTIP_RESET_ROI)
         self._reset_btn.clicked.connect(self.reset_roi_clicked.emit)
         form.addRow(self._reset_btn)
+
+        form.addRow(self.save_button)
 
         self._main_layout.addWidget(group)
 
@@ -258,6 +252,11 @@ class RoiInspector(QWidget):
         self._has_undo = enabled
         self._undo_btn.setEnabled(self.isEnabled() and enabled)
 
+    def set_saving(self, saving: bool) -> None:
+        """Disable the Save ROI button while a CZI export is in progress."""
+        self._saving = saving
+        self.save_button.setEnabled(self.isEnabled() and not saving)
+
     def set_enabled_state(self, enabled: bool) -> None:
         """Enable or disable interactive ROI controls while preserving preview/undo gating."""
         self.setEnabled(enabled)
@@ -270,9 +269,9 @@ class RoiInspector(QWidget):
             self._z_max,
             self._select_btn,
             self._reset_btn,
-            self.save_button,
         ):
             widget.setEnabled(enabled)
+        self.save_button.setEnabled(enabled and not self._saving)
         self._accept_btn.setEnabled(enabled and self._editing_mode)
         self._cancel_btn.setEnabled(enabled and self._editing_mode)
         self._undo_btn.setEnabled(enabled and self._has_undo)
