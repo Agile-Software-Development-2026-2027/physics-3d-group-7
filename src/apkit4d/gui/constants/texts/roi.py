@@ -25,7 +25,7 @@ INSPECTOR_STATUS_ROI_ACTIVE: str = (
 )
 INSPECTOR_BUTTON_UNDO_ROI: str = "Undo Last Crop"
 INSPECTOR_TOOLTIP_UNDO_ROI: str = "Revert to the previous Region of Interest before the last accepted crop."
-INSPECTOR_BUTTON_SAVE_ROI: str = "Save ROI"
+INSPECTOR_BUTTON_SAVE_ROI: str = "Crop Frames"
 INSPECTOR_TOOLTIP_SAVE_ROI: str = (
     "Save the current Region of Interest in a certain range of frames to a file."
 )
