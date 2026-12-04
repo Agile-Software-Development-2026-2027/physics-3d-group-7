@@ -1229,6 +1229,7 @@ class Viewport(QWidget):
         for scalar_bar in self.plotter.scalar_bars.values():
             scalar_bar.GetLabelTextProperty().SetColor(rgb)
             scalar_bar.GetTitleTextProperty().SetColor(rgb)
+            scalar_bar.GetTitleTextProperty().SetLineOffset(-15)
 
         axes = self.plotter.renderer.axes_actor
         if axes is not None:
