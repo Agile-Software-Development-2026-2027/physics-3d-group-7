@@ -14,7 +14,7 @@ class TestRegionOfInterestModel:
         assert roi.origin_xyz == (10.0, 20.0, 5.0)
 
     def test_invalid_inverted_coordinates_raise_value_error(self):
-        with pytest.raises(ValueError, match="Coordinate ROI non valide"):
+        with pytest.raises(ValueError, match="Invalid ROI coordinates"):
             RegionOfInterest(x_min=50.0, x_max=10.0, y_min=0.0, y_max=10.0, z_min=0.0, z_max=10.0)
 
     def test_dict_roundtrip(self):

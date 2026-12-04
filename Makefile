@@ -1,4 +1,4 @@
-.PHONY: setup test lint format check pre-commit pre-push
+.PHONY: setup test lint format check pre-commit pre-push docs docs-serve
 
 setup:
 	uv sync
@@ -25,6 +25,12 @@ gui:
 
 cli:
 	uv run apkit4d
+
+docs:
+	uv run --group docs sphinx-build -E -a -b html docs docs/_build/html
+
+docs-serve:
+	uv run --group docs sphinx-autobuild --host 127.0.0.1 --watch src --ignore 'docs/api/**' --ignore 'docs/_build/**' docs docs/_build/html
 
 check: lint test
 

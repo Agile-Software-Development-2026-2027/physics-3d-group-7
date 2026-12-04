@@ -13,6 +13,8 @@ wheels/
 .pytest_cache/
 .coverage
 htmlcov/
+docs/_build/
+docs/api/
 
 # Private materrials
 *.czi

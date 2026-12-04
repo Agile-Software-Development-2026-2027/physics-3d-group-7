@@ -190,19 +190,18 @@ class RightPanel(SidePanel):
     Right column of the main window.
 
     Houses:
-    - Top bar: action controls ('Toggle All').
-    - Middle: 5 consolidated pipeline stages, each equipped with demo controls:
-      - number field (parameter modification)
-      - plan up to this (queues stages up to target as PENDING)
-      - complete this (marks stage as COMPLETED and advances pipeline)
-    - Bottom: collapsible statistics panel with summary and detailed states.
+
+    * Top bar: action controls (``Toggle All``).
+    * Middle: five consolidated pipeline stages, each with a number field,
+      planning control, and completion control.
+    * Bottom: collapsible statistics panel with summary and detailed states.
 
     Signals:
-        run_stage_requested: Emitted with (PipelineStep) when a stage header play button is clicked.
-        plan_stage_requested: Emitted with (PipelineStep) to plan stages up to target as PENDING without
-            starting execution.
-        complete_stage_requested: Emitted with (PipelineStep) when 'Complete this' is clicked.
-        step_param_changed: Emitted with (step_name, param_name, value) when a setting changes.
+
+    * ``run_stage_requested``: Emitted with (PipelineStep) when a stage header play button is clicked.
+    * ``plan_stage_requested``: Emitted with (PipelineStep) to plan stages up to target as PENDING.
+    * ``complete_stage_requested``: Emitted with (PipelineStep) when ``Complete this`` is clicked.
+    * ``step_param_changed``: Emitted with (step_name, param_name, value) when a setting changes.
     """
 
     run_stage_requested = Signal(object)
