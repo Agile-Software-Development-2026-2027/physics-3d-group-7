@@ -2,7 +2,7 @@
 `apkit4d pipeline`: analyse a recording without the GUI, or link again the blobs of saved results.
 
 The results are written like the Batch export of the app (`<stem>_blobs`, `<stem>_tracks` and
-`<stem>_blobs_params.json`), so they open in the app with `apkit4d gui <json>` or File > Open Results.
+`<stem>_blobs_params.json`), so they open in the app with `apkit4d gui <json>` or File > Open.
 """
 
 import json
