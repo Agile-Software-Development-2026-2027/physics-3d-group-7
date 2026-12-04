@@ -26,4 +26,5 @@ development-commands
 gui-style
 gui-library-choice
 cli-library-evaluation
+coverage
 ```
