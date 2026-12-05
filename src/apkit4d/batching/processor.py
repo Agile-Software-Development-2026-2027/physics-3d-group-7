@@ -9,6 +9,8 @@ RefactorNote:
     including frozen result dataclasses, configurable execution parameters, and English metadata.
 """
 
+from __future__ import annotations
+
 import logging
 import time
 from collections.abc import Callable

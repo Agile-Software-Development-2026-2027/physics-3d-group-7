@@ -66,7 +66,7 @@ def test_multi_file_menu_runs_independent_pipeline_exports(qapp, qtbot, tmp_path
     for path in (first, second, different):
         path.touch()
 
-    monkeypatch.setattr(multi_file_controller, "CziSource", FakeCzi)
+    monkeypatch.setattr("apkit4d.io.czi.CziSource", FakeCzi)
     window = MainWindow()
     qtbot.addWidget(window)
     controller = MainController(window, qapp, window, open_source=FakeCzi)
@@ -234,7 +234,7 @@ def test_batch_can_mix_common_and_personalized_recording_settings(qapp, qtbot, t
             frames_read.append((self.path, t))
             return super().read(t)
 
-    monkeypatch.setattr(multi_file_controller, "CziSource", RecordingSpy)
+    monkeypatch.setattr("apkit4d.io.czi.CziSource", RecordingSpy)
     monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *args: ([str(first), str(second)], ""))
     window = MainWindow()
     qtbot.addWidget(window)
@@ -316,7 +316,7 @@ def test_multi_file_run_passes_clamped_worker_count(qapp, qtbot, tmp_path, monke
     """Multi-file processing passes the clamped worker count from MainController."""
     first = tmp_path / "first.czi"
     first.touch()
-    monkeypatch.setattr(multi_file_controller, "CziSource", FakeCzi)
+    monkeypatch.setattr("apkit4d.io.czi.CziSource", FakeCzi)
 
     seen_workers: list[int] = []
 

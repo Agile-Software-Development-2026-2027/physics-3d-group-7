@@ -1,19 +1,21 @@
 """Prepare real blob detections for trajectory linking."""
 
+from __future__ import annotations
+
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import pandas as pd
-
-from apkit4d.batching.processor import BatchProcessor
 from apkit4d.core.models import BatchConfig, DetectionConfig, PreprocessingConfig, RoiConfig
 from apkit4d.core.system import clamp_worker_count
 from apkit4d.gui.constants import texts
-from apkit4d.io.czi import CziSource
-from apkit4d.io.table import read_table
-from apkit4d.pipeline.contracts import DetectionSink
+
+if TYPE_CHECKING:
+    import pandas as pd
+
+    from apkit4d.io.czi import CziSource
+    from apkit4d.pipeline.contracts import DetectionSink
 
 
 @dataclass(frozen=True)
@@ -55,6 +57,11 @@ def detect_sequence(
     """
     if not preproc_params.normalization_enabled:
         raise ValueError(texts.DETECTION_REQUIRES_NORMALIZATION)
+
+    import pandas as pd
+
+    from apkit4d.batching.processor import BatchProcessor
+    from apkit4d.io.table import read_table
 
     processor = BatchProcessor(
         config=BatchConfig(workers=clamp_worker_count(workers)),

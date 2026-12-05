@@ -124,7 +124,7 @@ def test_write_error_is_reported_in_pipeline(setup_batch, qtbot, monkeypatch):
     def fail(**kwargs):
         raise PermissionError("denied")
 
-    monkeypatch.setattr("apkit4d.gui.controllers.batch_controller.save_batch_results", fail)
+    monkeypatch.setattr("apkit4d.batching.export.save_batch_results", fail)
     window.right_panel.get_play_button(PipelineStep.BATCH).click()
     qtbot.waitUntil(lambda: window.right_panel.batch_inspector.isEnabled(), timeout=20000)
     assert pipeline.model.get_status(PipelineStep.BATCH) == StepStatus.IDLE

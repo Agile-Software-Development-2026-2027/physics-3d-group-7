@@ -15,7 +15,8 @@ from apkit4d.core.frame_range import FrameRange
 from apkit4d.gui.constants import names, texts
 from apkit4d.gui.views.widgets.frames_selector import FramesSelector
 from apkit4d.gui.views.widgets.wheel_guard import install_wheel_guard
-from apkit4d.io.table import FORMATS
+
+_TABLE_FORMATS: tuple[str, ...] = ("parquet", "csv")
 
 
 class BatchInspector(QWidget):
@@ -49,7 +50,7 @@ class BatchInspector(QWidget):
         self.output_name.setToolTip(texts.BATCH_OUTPUT_NAME_TOOLTIP)
         layout.addRow(texts.BATCH_OUTPUT_NAME, self.output_name)
         self.format = QComboBox()
-        self.format.addItems(FORMATS)
+        self.format.addItems(_TABLE_FORMATS)
         self.format.setCurrentText("parquet")
         layout.addRow(texts.BATCH_FORMAT, self.format)
         self.frames_selector = FramesSelector(None)

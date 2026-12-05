@@ -1,6 +1,30 @@
 # Getting Started
 
-## Requirements
+## Installation instructions
+
+Download the latest pre-built package for your platform from the [releases page](https://github.com/Agile-Software-Development-2026-2027/physics-3d-group-7/releases/tag/latest), then install it as follows, depending on your platform:
+
+- Ubuntu & Debian
+
+    ```bash
+    sudo apt install ./apkit4d_*.deb
+    ```
+
+    Note, the `./` is very important here.
+
+- Arch Linux
+
+    ```bash
+    sudo pacman -U apkit4d-*.pkg.tar.zst
+    ```
+
+- Windows: double-click on the `.msi` and follow the setup wizard.
+
+Once installed, you will be able to run `apkit4d` from the terminal and the app will be also available as a desktop application.
+
+## Run from source
+
+### Requirements
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/):
 
@@ -22,7 +46,7 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/):
     brew install uv
     ```
 
-## Get the sources
+### Get the sources
 
 Clone the project repository:
 
@@ -71,30 +95,7 @@ For command-line processing, use the pipeline command:
 uv run apkit4d pipeline --help
 ```
 
-## Install on Linux desktop
-
-To install ApKit4D as a desktop app run:
-
-```bash
-scripts/install.sh install
-```
-
-This will install ApKit4D as a `uv tool`, and will add the `.desktop` entry and app icon under the `$HOME/.local` of the current user.
-
-To uninstall everything run:
-
-```bash
-scripts/install.sh uninstall
-```
-
-After installation the `apkit4d` executable will be available[^1].
-
-[^1]: It will also be possible to run it as a uv tool from anywhere: `uv tool run apkit4d`.
-
-> [!WARNING]
-> If `$HOME/.local/bin` is not in `$PATH` none of this will work.
-
-## How to update the app
+### How to update the app
 
 To get the latest changes run
 
@@ -102,4 +103,4 @@ To get the latest changes run
 git pull origin main
 ```
 
-and restart or reinstall the app with the updated sources.
+and restart the app with the updated sources.

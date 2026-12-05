@@ -7,10 +7,12 @@ that cannot be opened is reported in the status bar without losing the one that 
 Saved results are opened together with their recording, so they are shown without running the analysis.
 """
 
+from __future__ import annotations
+
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from numpy.typing import NDArray
 from PySide6.QtCore import QObject, Signal
@@ -18,9 +20,16 @@ from PySide6.QtCore import QObject, Signal
 from apkit4d.gui.constants import texts
 from apkit4d.gui.controllers.task_runner import TaskRunner
 from apkit4d.gui.views.main_window import MainWindow
-from apkit4d.io.czi import CziInfo, CziSource
-from apkit4d.io.saved_results import SavedResults, read_saved_results
-from apkit4d.io.session import PrecomputedFrameSource
+
+if TYPE_CHECKING:
+    from apkit4d.io.czi import CziInfo
+    from apkit4d.io.saved_results import SavedResults
+
+
+def _default_open_source(path: Path) -> FrameSource:
+    from apkit4d.io.czi import CziSource
+
+    return CziSource(path)
 
 
 class FrameSource(Protocol):
@@ -60,7 +69,10 @@ class FileController(QObject):
     open_failed = Signal(Path)
 
     def __init__(
-        self, window: MainWindow, open_source: SourceOpener = CziSource, parent: QObject | None = None
+        self,
+        window: MainWindow,
+        open_source: SourceOpener = _default_open_source,
+        parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self._window = window
@@ -133,6 +145,8 @@ class FileController(QObject):
             The resolved CZI path and its saved results metadata, or None if
             the JSON cannot be read or the CZI cannot be located.
         """
+        from apkit4d.io.saved_results import read_saved_results
+
         try:
             results = read_saved_results(params_path)
         except (OSError, ValueError) as error:
@@ -187,4 +201,6 @@ class FileController(QObject):
         if channel != results.channel:
             source.close()
             raise ValueError(texts.RESULTS_OTHER_CHANNEL.format(saved=results.channel, opened=channel))
+        from apkit4d.io.session import PrecomputedFrameSource
+
         return PrecomputedFrameSource(source, session, params_path=results.params_path.resolve())

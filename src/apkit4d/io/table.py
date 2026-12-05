@@ -13,6 +13,8 @@ RefactorNote:
     from a fast research at least.
 """
 
+from __future__ import annotations
+
 from pathlib import Path
 from typing import Any, Final, TextIO
 

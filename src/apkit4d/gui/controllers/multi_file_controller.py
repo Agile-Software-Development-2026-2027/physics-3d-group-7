@@ -1,14 +1,16 @@
+from __future__ import annotations
+
 from collections.abc import Callable
 from contextlib import closing
 from dataclasses import dataclass, replace
 from datetime import date
 from functools import partial
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QModelIndex, QObject, Qt, Signal
 from PySide6.QtWidgets import QAbstractItemView, QListWidgetItem
 
-from apkit4d.batching.export import save_batch_results
 from apkit4d.core.frame_range import FrameRange
 from apkit4d.core.models import DetectionConfig, PreprocessingConfig, RoiConfig, TrackingConfig
 from apkit4d.core.roi import RegionOfInterest, voxel_center_bounds
@@ -19,11 +21,9 @@ from apkit4d.gui.controllers.task_runner import TaskRunner
 from apkit4d.gui.controllers.trajectory_detection import detect_sequence
 from apkit4d.gui.models.pipeline_model import PipelineModel, PipelineStep
 from apkit4d.gui.views.main_window import MainWindow
-from apkit4d.io.czi import CziSource
-from apkit4d.io.saved_results import SavedResults
-from apkit4d.io.session import PrecomputedFrameSource
-from apkit4d.tracking.linker import ParticleLinker
-from apkit4d.tracking.motion import compute_xy_side_um
+
+if TYPE_CHECKING:
+    from apkit4d.io.saved_results import SavedResults
 
 _STATUS_ROLE = Qt.ItemDataRole.UserRole + 1
 _PERSONALIZED_SETTINGS_INDEX = 1
@@ -98,6 +98,11 @@ def _process_recordings(
             preproc = settings.preprocessing
             detection = settings.detection
             tracking = settings.tracking if settings.include_tracking else None
+            from apkit4d.batching.export import save_batch_results
+            from apkit4d.io.czi import CziSource
+            from apkit4d.tracking.linker import ParticleLinker
+            from apkit4d.tracking.motion import compute_xy_side_um
+
             with closing(CziSource(path, channel=channel)) as source:
                 info = source.info
                 if settings.roi is not None:
@@ -345,6 +350,8 @@ class MultiFileController(QObject):
         elif self._common_settings is not None and path in self._recordings:
             settings = self._settings_for_recording(path, self._common_settings)
             self._restore_settings(settings)
+            from apkit4d.io.session import PrecomputedFrameSource
+
             if not isinstance(source, PrecomputedFrameSource) and (
                 restore_session := self._sessions.get(path)
             ):
@@ -509,6 +516,8 @@ class MultiFileController(QObject):
             imported = self._imported_results.get(path)
             if imported is not None and path not in self._recording_settings:
                 source = self._files.source
+                from apkit4d.io.session import PrecomputedFrameSource
+
                 if (
                     not isinstance(source, PrecomputedFrameSource)
                     or source.params_path != imported.params_path
@@ -526,6 +535,8 @@ class MultiFileController(QObject):
             return
         result = self._saved_results.get(path)
         source = self._files.source
+        from apkit4d.io.session import PrecomputedFrameSource
+
         if (
             result is None
             and path not in self._imported_results
@@ -740,6 +751,8 @@ class MultiFileController(QObject):
         source = self._files.source
         if path == self._reference:
             result = self._result_path(path)
+            from apkit4d.io.session import PrecomputedFrameSource
+
             if result is None or (
                 isinstance(source, PrecomputedFrameSource) and source.params_path == result
             ):

@@ -18,7 +18,6 @@ from apkit4d.gui.controllers.volume_controller import RoiSelectionView, VolumeCo
 from apkit4d.gui.models.pipeline_model import PipelineModel, PipelineStep
 from apkit4d.gui.views.playback.playback_bar import PlaybackBar
 from apkit4d.gui.views.stages.roi_inspector import RoiInspector
-from apkit4d.io.czi import save_cropped_czi
 from apkit4d.visualization.viewport import RoiMode
 
 logger = logging.getLogger(__name__)
@@ -398,6 +397,8 @@ class RoiStageController(QObject):
                 return
 
         self._inspector.set_saving(True)
+
+        from apkit4d.io.czi import save_cropped_czi
 
         job = partial(save_cropped_czi)
         self._save_task_id = self._save_cropped_czi_runner.run(job)

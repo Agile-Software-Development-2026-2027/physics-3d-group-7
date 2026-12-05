@@ -1,5 +1,7 @@
 """Mouse-wheel guard preventing accidental input edits while scrolling panels."""
 
+from __future__ import annotations
+
 from typing import override
 
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, Qt

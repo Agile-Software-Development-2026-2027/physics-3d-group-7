@@ -22,14 +22,18 @@ The workflow is something like this:
   same thing for the blobs.
 """
 
+from __future__ import annotations
+
 import math
 from dataclasses import asdict, dataclass, fields
-from typing import Self
+from typing import TYPE_CHECKING, Self
 
 import numpy as np
-import pandas as pd
 
-from apkit4d.core.image import Image
+if TYPE_CHECKING:
+    import pandas as pd
+
+    from apkit4d.core.image import Image
 
 type Bounds6D = tuple[float, float, float, float, float, float]
 type Point3D = tuple[float, float, float] | np.ndarray
@@ -299,8 +303,12 @@ class RegionOfInterest:
         Returns:
             - filtered_df: new DataFrame containing only the blobs inside the ROI
         """
-        if df is None or df.empty:
-            return pd.DataFrame() if df is None else df.copy()
+        if df is None:
+            import pandas as pd
+
+            return pd.DataFrame()
+        if df.empty:
+            return df.copy()
 
         # here we create a boolean mask that checks if each blob's coordinates are within the ROI bounds
         mask = (

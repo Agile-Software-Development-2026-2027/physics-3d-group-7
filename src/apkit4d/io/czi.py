@@ -1,6 +1,7 @@
 import re
 import threading
 import xml.etree.ElementTree as ET
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -159,7 +160,7 @@ class CziSource:
 
     def _read_dt_increment(self) -> float | None:
         """Read the fixed time increment from CZI metadata."""
-        try:
+        with suppress(ET.ParseError, ValueError, TypeError):
             root = ET.fromstring(self._czi.metadata())
 
             increment = root.find(".//Information/Image/Dimensions/T/Positions/Interval/Increment")
@@ -169,9 +170,6 @@ class CziSource:
 
                 if dt_s > 0:
                     return dt_s
-
-        except ET.ParseError, ValueError, TypeError:
-            pass
 
         return None
 

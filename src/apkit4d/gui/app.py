@@ -4,12 +4,14 @@ Entry point of the desktop GUI.
 The ``gui`` command of the CLI calls ``run``. Nothing in the core imports this package.
 """
 
+from __future__ import annotations
+
 import sys
 from pathlib import Path
 
-import vtk
 from PySide6.QtCore import QtMsgType, qInstallMessageHandler
 from PySide6.QtWidgets import QApplication
+from vtkmodules.vtkCommonCore import vtkObject
 
 from apkit4d.gui.controllers.main_controller import MainController
 from apkit4d.gui.views.main_window import MainWindow
@@ -32,7 +34,7 @@ def _qt_message_handler(_mode: QtMsgType, _context, message: str) -> None:
 
 qInstallMessageHandler(_qt_message_handler)
 
-vtk.vtkObject.GlobalWarningDisplayOff()
+vtkObject.GlobalWarningDisplayOff()
 
 
 def _get_application() -> QApplication:

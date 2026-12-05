@@ -1,5 +1,7 @@
 """Domain models and protocols for precomputed/loaded analysis sessions."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable

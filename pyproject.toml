@@ -1,9 +1,12 @@
 [project]
 name = "apkit4d"
 version = "0.1.0"
-description = "Add your description here"
+description = "Visualize and analyze 4D microscopy recordings of swimming algae"
+license = "MIT"
+license-files = ["LICENSE"]
 readme = "README.md"
 requires-python = ">=3.14"
+changelog = ""
 dependencies = [
     "czifile>=2026.10.14",
     "dask[array]>=2026.8.0",
@@ -35,6 +38,7 @@ apkit4d = "apkit4d:main"
 
 [dependency-groups]
 dev = [
+    "briefcase>=0.4.7",
     "pre-commit>=4.6.2",
     "pytest>=9.1.1",
     "pytest-cov>=7.1.0",
@@ -81,6 +85,28 @@ disable = ["redefined-outer-name"]
 pythonpath = ["."]
 testpaths = ["tests"]
 addopts = "-v --cov=src --cov-fail-under=80 --cov-report=term-missing --cov-report=html"
+
 markers = [
     "gpu: marks tests requiring a CUDA GPU device (auto-skipped on CPU-only hosts)",
 ]
+
+# Software packaging
+[tool.briefcase]
+project_name = "ApKit4D"
+bundle = "com.example"
+
+[tool.briefcase.app.apkit4d]
+formal_name = "ApKit4D"
+description = "Visualize and analyze 4D microscopy recordings of swimming algae"
+sources = ["src/apkit4d"]
+icon = "images/icon"
+categories = ["Science", "Education"]
+long_description = """
+An application for visualizing and analyzing 4D (3D space + time) microscopy
+recordings of swimming algae taken in the Zeiss .czi format. The
+microorganisms are detected in 3D, their trajectories tracked across frames in
+order to perform a motility analysis and to extract metrics.
+"""
+
+[tool.briefcase.app.apkit4d.windows]
+system_installer = true   # installs to Program Files

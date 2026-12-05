@@ -1,11 +1,15 @@
 """Controller synchronizing 3D trajectory rendering with playback frames and layer settings."""
 
-from dataclasses import replace
-from typing import Protocol, runtime_checkable
+from __future__ import annotations
 
-import pandas as pd
-import pyvista as pv
+from dataclasses import replace
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
+
 from PySide6.QtCore import QObject
+
+if TYPE_CHECKING:
+    import pandas as pd
+    import pyvista as pv
 
 from apkit4d.gui.constants import texts
 from apkit4d.gui.views.main_window import MainWindow

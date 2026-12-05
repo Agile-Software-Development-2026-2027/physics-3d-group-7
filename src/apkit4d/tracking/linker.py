@@ -6,21 +6,24 @@ stability scoring, and gap closing) or the local greedy linkers (Brownian / Cona
 and shares track length filtering, chronological ID renumbering, metrics, and diagnostics.
 """
 
-from dataclasses import dataclass, field
-from typing import Any
+from __future__ import annotations
 
-import matplotlib.figure
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
+
 import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
-from apkit4d.analysis.diagnostics import render_diagnostics_figure
 from apkit4d.analysis.metrics import STATS_COLUMNS, compute_track_statistics
 from apkit4d.core.models import LinkerType, TrackingConfig
 from apkit4d.tracking.frame_to_frame import link_consecutive_frames
 from apkit4d.tracking.gap_closing import close_trajectory_gaps
 from apkit4d.tracking.greedy import link_consecutive_frames_greedy
 from apkit4d.tracking.lap import LAPSolver, solve_sparse_lap
+
+if TYPE_CHECKING:
+    import matplotlib.figure
 
 REQUIRED_COLUMNS: list[str] = ["frame", "z_um", "y_um", "x_um"]
 
@@ -155,6 +158,8 @@ class ParticleLinker:
         stats = compute_track_statistics(tracks) if compute_stats else pd.DataFrame(columns=STATS_COLUMNS)
         diagnostics_fig = None
         if compute_diagnostics and not tracks.empty:
+            from apkit4d.analysis.diagnostics import render_diagnostics_figure
+
             diagnostics_fig = render_diagnostics_figure(
                 tracks=tracks,
                 stats=stats,

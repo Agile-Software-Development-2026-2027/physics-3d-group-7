@@ -8,17 +8,17 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import numpy as np
-import pyvista as pv
 from numpy.typing import NDArray
 
 from apkit4d.core.roi import Bounds6D, _clamp_bounds_6d, _normalize_bounds
-from apkit4d.visualization.data_mapper import (
-    PreparedTrajectories,
-    TrajectoryRenderConfig,
-    build_trajectory_polydata,
-)
+
+if TYPE_CHECKING:
+    import pyvista as pv
+
+    from apkit4d.visualization.data_mapper import PreparedTrajectories, TrajectoryRenderConfig
 
 DEFAULT_OUTSIDE_OPACITY: float = 0.01
 DEFAULT_BLOB_RGB: tuple[int, int, int] = (255, 0, 0)
@@ -196,6 +196,8 @@ def build_sub_roi_blobs_polydata(
         where 'N' is the number of points in 'blobs'.
     """
     if blobs is None or blobs.n_points == 0:
+        import pyvista as pv
+
         return pv.PolyData()
 
     out_poly = blobs.copy(deep=True)
@@ -319,6 +321,8 @@ def apply_vis_sub_roi_to_trajectories(
     segments crossing AABB faces and assigns alpha 255 inside and 'state.outside_alpha' outside.
     """
     if base_poly is None or base_poly.n_points == 0 or base_poly.n_cells == 0:
+        import pyvista as pv
+
         return pv.PolyData()
 
     # we now accept either 'rgb' or 'rgba' point_data,
@@ -420,6 +424,8 @@ def apply_vis_sub_roi_to_trajectories(
                 v_cursor += 2
 
     # if there are no output points, return an empty PolyData
+    import pyvista as pv
+
     if not out_pts:
         return pv.PolyData()
 
@@ -448,5 +454,7 @@ def build_sub_roi_trajectory_polydata(
     state: VisSubRoiState | None = None,
 ) -> pv.PolyData:
     """Build display trajectory 'PolyData' with AABB boundary splitting and 'uint8' RGBA."""
+    from apkit4d.visualization.data_mapper import build_trajectory_polydata
+
     base_poly = build_trajectory_polydata(prepared, current_frame, config)
     return apply_vis_sub_roi_to_trajectories(base_poly, state)
