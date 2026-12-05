@@ -4,51 +4,50 @@ on:
   push:
     branches:
       - main
-      - SCRUM-162
 
 permissions:
   contents: write
 
 jobs:
-  # build-linux-packages:
-  #   name: Build (${{ matrix.target }})
-  #   runs-on: ubuntu-latest
-  #   strategy:
-  #     matrix:
-  #       target:
-  #         - ubuntu:24.04
-  #         - debian:trixie
-  #         - archlinux:latest
-  #         #- fedora:40
+  build-linux-packages:
+    name: Build (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        target:
+          - ubuntu:24.04
+          - debian:trixie
+          - archlinux:latest
+          #- fedora:40
 
-  #   steps:
-  #     - name: Checkout repository
-  #       uses: actions/checkout@v4
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-  #     - name: Set up uv
-  #       uses: astral-sh/setup-uv@v5
-  #       with:
-  #         enable-cache: true
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
 
-  #     - name: Set up system Python and dependencies
-  #       run: |
-  #         uv venv --python /usr/bin/python3
-  #         uv sync --frozen
+      - name: Set up system Python and dependencies
+        run: |
+          uv venv --python /usr/bin/python3
+          uv sync --frozen
 
-  #     - name: Build and package with Briefcase
-  #       run: |
-  #         touch CHANGELOG
-  #         uv run briefcase create linux system --target ${{ matrix.target }} --no-input
-  #         sed -i 's|^Exec=\(.*\)$|Exec=\1 gui|' build/apkit4d/*/*/*/usr/share/applications/*.desktop
-  #         uv run briefcase build linux system --target ${{ matrix.target }} --no-input
-  #         uv run briefcase package linux system --target ${{ matrix.target }} --no-input --adhoc-sign
-  #         rm -f CHANGELOG
+      - name: Build and package with Briefcase
+        run: |
+          touch CHANGELOG
+          uv run briefcase create linux system --target ${{ matrix.target }} --no-input
+          sed -i 's|^Exec=\(.*\)$|Exec=\1 gui|' build/apkit4d/*/*/*/usr/share/applications/*.desktop
+          uv run briefcase build linux system --target ${{ matrix.target }} --no-input
+          uv run briefcase package linux system --target ${{ matrix.target }} --no-input --adhoc-sign
+          rm -f CHANGELOG
 
-  #     - name: Upload package artifacts
-  #       uses: actions/upload-artifact@v4
-  #       with:
-  #         name: package-${{ strategy.job-index }}
-  #         path: dist/*
+      - name: Upload package artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ strategy.job-index }}
+          path: dist/*
   
   build-windows:
       name: Build (Windows)
@@ -80,27 +79,27 @@ jobs:
             path: dist/*
 
 
-  # publish-release:
-  #   name: Update GitHub Release
-  #   needs:
-  #     - build-linux-packages
-  #     - build-windows
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - name: Download all built packages
-  #       uses: actions/download-artifact@v4
-  #       with:
-  #         path: artifacts
-  #         merge-multiple: true
+  publish-release:
+    name: Update GitHub Release
+    needs:
+      - build-linux-packages
+      - build-windows
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all built packages
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
 
-  #     - name: Update 'latest' Release
-  #       uses: softprops/action-gh-release@v2
-  #       with:
-  #         tag_name: latest
-  #         name: Latest Build (${{ github.sha }})
-  #         body: |
-  #           Automated build from commit `${{ github.sha }}`.
+      - name: Update 'latest' Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest Build (${{ github.sha }})
+          body: |
+            Automated build from commit `${{ github.sha }}`.
 
-  #           See the [Installation Instructions](https://apkit4d.readthedocs.io/en/latest/getting-started.html#installation-instructions) for setup steps.
-  #         files: artifacts/*
-  #         prerelease: true
+            See the [Installation Instructions](https://apkit4d.readthedocs.io/en/latest/getting-started.html#installation-instructions) for setup steps.
+          files: artifacts/*
+          prerelease: true
