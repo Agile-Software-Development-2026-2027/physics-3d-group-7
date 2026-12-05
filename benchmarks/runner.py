@@ -2,10 +2,10 @@
 
 Usage examples::
 
-    uv run python -m benchmarks.runner --suite all --synthetic small
-    uv run python -m benchmarks.runner --input path/to/recording.czi --estimate
-    uv run python -m benchmarks.runner --suite detection --input path/to/recording.czi --tag baseline
-    uv run python -m benchmarks.runner --suite tracking --blobs path/to/blobs.parquet
+    uv run apkit4d.benchmark --suite all --synthetic small
+    uv run apkit4d.benchmark --input path/to/recording.czi --estimate
+    uv run apkit4d.benchmark --suite detection --input path/to/recording.czi --tag baseline
+    uv run apkit4d.benchmark --suite tracking --blobs path/to/blobs.parquet
 """
 
 from __future__ import annotations
