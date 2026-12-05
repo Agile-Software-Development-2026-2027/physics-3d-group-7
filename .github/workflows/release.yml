@@ -95,24 +95,3 @@ jobs:
           with:
             name: package-windows
             path: dist/*
-
-  build-macos:
-    name: Build (macOS)
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-        with:
-          enable-cache: true
-      - run: uv sync --frozen
-      - name: Package macOS DMG
-        run: |
-          touch CHANGELOG
-          uv run briefcase create macOS app --no-input
-          uv run briefcase build macOS app --no-input
-          uv run briefcase package macOS app --no-input --adhoc-sign
-          rm -f CHANGELOG
-      - uses: actions/upload-artifact@v4
-        with:
-          name: package-macos
-          path: dist/*

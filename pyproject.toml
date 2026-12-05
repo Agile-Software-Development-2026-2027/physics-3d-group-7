@@ -106,7 +106,3 @@ order to perform a motility analysis and to extract metrics.
 
 [tool.briefcase.app.apkit4d.windows]
 system_installer = true   # installs to Program Files
-
-[tool.briefcase.app.apkit4d.macOS]
-min_os_version = "14.0"
-universal_build = true   # set to true if we support Apple Silicon (we should)
