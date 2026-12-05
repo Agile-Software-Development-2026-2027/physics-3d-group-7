@@ -196,6 +196,7 @@ class MultiFileController(QObject):
         self._saved_results: dict[Path, Path] = {}
         self._imported_results: dict[Path, SavedResults] = {}
         self._pending_results: dict[Path, SavedResults] = {}
+        self._standalone_pending = False
         # Store the new reference path, the row to remove if any, and the function
         # that restores the previous settings.
         self._replacement: tuple[Path, int | None, Callable[[RecordingSettings], None]] | None = None
@@ -205,7 +206,7 @@ class MultiFileController(QObject):
         self._personalized_recordings: set[Path] = set()
         # The active CZI path, if it can be used as the batch reference
         self._reference: Path | None = None
-        # Paths selected via Open files while the first recording loads
+        # Paths selected via Open while the first recording loads
         self._pending: tuple[Path, ...] = ()
         # Paths queued for processing when the user clicks Run
         self._recordings: list[Path] = []
@@ -218,8 +219,7 @@ class MultiFileController(QObject):
         self.recording_updated.connect(self._show_recording_status)
         window.files_selected.connect(self._open_files)
         window.files_added.connect(self._add_files)
-        window.file_opened.connect(self._on_external_open)
-        window.results_opened.connect(self._on_external_open)
+        files.standalone_opening.connect(self._on_external_open)
         files.loaded.connect(self._loaded)
         files.closed.connect(self._closed)
         files.open_failed.connect(self._open_failed)
@@ -231,7 +231,7 @@ class MultiFileController(QObject):
         self._panel.settings_mode.activated.connect(self._change_settings_mode)
 
     def _open_files(self, paths: list[Path]) -> None:
-        if not paths or self._task is not None:
+        if not paths or not self._queue_idle():
             return
         recordings, results = self._resolve_queue(paths)
         if not recordings:
@@ -289,12 +289,11 @@ class MultiFileController(QObject):
         Args:
             paths: Paths selected via Add files.
         """
-        if self._reference is None or self._pending or self._task is not None or not paths:
+        if self._reference is None or not self._queue_idle():
             return
-        # When starting a queue with Add files, include the active recording.
-        if not self._recordings:
-            self._recordings.append(self._reference)
         new_paths, results = self._resolve_queue(paths)
+        if not new_paths:
+            return
         self._imported_results.update(results)
         # Clear old results and settings so each recording uses its newly added json
         for path in results:
@@ -303,7 +302,7 @@ class MultiFileController(QObject):
             self._recording_settings.pop(path, None)
             self._recording_rois.pop(path, None)
             self._personalized_recordings.add(path)
-        all_paths = self._recordings + new_paths
+        all_paths = (self._recordings or [self._reference]) + new_paths
         self._recordings = list(dict.fromkeys(all_paths))
         self._show_queue()
 
@@ -318,12 +317,14 @@ class MultiFileController(QObject):
         self._reference = (
             path if path.is_file() and path.suffix.lower() == ".czi" and source.info.n_t else None
         )
+        if self._standalone_pending:
+            self._standalone_pending = False
+            self._reset_queue()
+            self._panel.recordings.clear()
+            self._panel.status.clear()
         if self._pending and path == self._pending[0]:
+            self._reset_queue()
             self._recordings = list(self._pending)
-            self._recording_settings.clear()
-            self._recording_rois.clear()
-            self._sessions.clear()
-            self._saved_results.clear()
             self._imported_results = self._pending_results
             self._pending_results = {}
             self._personalized_recordings = set(self._imported_results)
@@ -357,7 +358,20 @@ class MultiFileController(QObject):
         self._mark_active_recording()
         self._refresh()
 
+    def _reset_queue(self) -> None:
+        self._recordings.clear()
+        self._recording_settings.clear()
+        self._recording_rois.clear()
+        self._sessions.clear()
+        self._saved_results.clear()
+        self._imported_results.clear()
+        self._personalized_recordings.clear()
+        self._common_settings = None
+
     def _open_failed(self, path: Path) -> None:
+        if self._standalone_pending:
+            self._standalone_pending = False
+            self._refresh()
         if self._pending and path == self._pending[0]:
             self._clear_pending()
         if self._replacement is not None and path == self._replacement[0]:
@@ -365,8 +379,8 @@ class MultiFileController(QObject):
             self._panel.status.setText(texts.MULTI_FILE_REPLACEMENT_ERROR)
 
     def _on_external_open(self) -> None:
-        self._remember_active_settings()
-        self._remember_active_session()
+        # If the queue is empty, the standalone file can open without a pending queue reset.
+        self._standalone_pending = bool(self._recordings)
         self._clear_pending()
 
     def _clear_pending(self) -> None:
@@ -386,11 +400,18 @@ class MultiFileController(QObject):
         self._window.show_multi_file_panel()
         self._refresh()
 
+    def _queue_idle(self) -> bool:
+        return (
+            self._task is None
+            and not self._pending
+            and self._replacement is None
+            and not self._standalone_pending
+        )
+
     def _refresh(self) -> None:
         """Enable controls based on whether a reference is loaded and a batch can start."""
-        # Allow queue changes when no batch is running and no reference is loading
-        idle = self._task is None and not self._pending and self._replacement is None
-        self._window.open_files_action.setEnabled(idle)
+        idle = self._queue_idle()
+        self._window.open_action.setEnabled(idle)
         self._window.add_files_action.setEnabled(idle and self._reference is not None)
         self._panel.run.setEnabled(idle and self._reference is not None and bool(self._recordings))
         self._panel.tracking.setEnabled(idle)
@@ -712,7 +733,7 @@ class MultiFileController(QObject):
         Args:
             item: List item for the requested recording.
         """
-        if self._task is not None or self._pending or self._replacement is not None:
+        if not self._queue_idle():
             return
         row = self._panel.recordings.row(item)
         path = self._recordings[row]

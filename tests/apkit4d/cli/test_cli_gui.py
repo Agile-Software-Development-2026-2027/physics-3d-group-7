@@ -7,7 +7,7 @@ import pytest
 from click.testing import CliRunner
 
 from apkit4d.cli import cli
-from tests.apkit4d.cli.helper import get_argument, get_option, is_param_defined
+from tests.apkit4d.cli.helper import get_argument, is_param_defined
 
 GUI = cli.commands["gui"]
 
@@ -30,16 +30,9 @@ def test_apkit4d_gui_is_defined(runner: CliRunner, fake_gui: MagicMock):  # pyri
     assert result.exit_code == 0
 
 
-@pytest.mark.parametrize("param", ["file", "--mock"])
+@pytest.mark.parametrize("param", ["file"])
 def test_apkit4d_gui_has_params_defined(param: str):
     assert is_param_defined(GUI, param)
-
-
-def test_mock_is_a_flag_with_default_false():
-    opt = get_option(GUI, "--mock")
-    assert opt.is_flag
-    assert isinstance(opt.type, click.types.BoolParamType)
-    assert opt.default is False
 
 
 def test_file_is_an_optional_variadic_path_argument():
@@ -60,21 +53,7 @@ def test_gui_opens_two_files(runner: CliRunner, fake_gui: MagicMock, tmp_path: p
     _ = b.write_bytes(b"")
     r = runner.invoke(cli, ["gui", str(a), str(b)])
     assert r.exit_code == 0
-    fake_gui.run.assert_called_once_with((a, b), mock=False)
-
-
-def test_gui_mock_flag_runs_with_mock_true(runner: CliRunner, fake_gui: MagicMock):
-    r = runner.invoke(cli, ["gui", "--mock"])
-    assert r.exit_code == 0
-    fake_gui.run.assert_called_once_with(None, mock=True)
-
-
-def test_gui_rejects_czi_with_mock_flag(runner: CliRunner, fake_gui: MagicMock, tmp_path: pathlib.Path):  # pyright: ignore[reportUnusedParameter]
-    czi = tmp_path / "sample.czi"
-    _ = czi.write_bytes(b"")
-    r = runner.invoke(cli, ["gui", str(czi), "--mock"])
-    assert r.exit_code == 2
-    assert "Cannot specify both" in r.output
+    fake_gui.run.assert_called_once_with((a, b))
 
 
 def test_gui_opens_saved_results_too(runner: CliRunner, fake_gui: MagicMock, tmp_path: pathlib.Path):
@@ -82,9 +61,10 @@ def test_gui_opens_saved_results_too(runner: CliRunner, fake_gui: MagicMock, tmp
     _ = results.write_text("{}", encoding="utf-8")
     r = runner.invoke(cli, ["gui", str(results)])
     assert r.exit_code == 0
-    fake_gui.run.assert_called_once_with(results, mock=False)
+    fake_gui.run.assert_called_once_with(results)
 
 
 def test_gui_has_no_unused_flags():
+    assert not is_param_defined(GUI, "--mock")
     assert not is_param_defined(GUI, "--software-gl")
     assert not is_param_defined(GUI, "--diagnostic")

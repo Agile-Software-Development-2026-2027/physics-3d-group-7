@@ -27,4 +27,5 @@ uv.toml
 
 # Runtime artifacts produced by the app
 data/
+benchmarks/reports/
 .vscode/settings.json

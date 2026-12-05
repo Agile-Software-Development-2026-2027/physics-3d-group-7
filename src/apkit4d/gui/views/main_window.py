@@ -61,7 +61,7 @@ class MainWindow(QMainWindow):
 
         self._left = LeftPanel()
         self._center = CenterPanel()
-        self._center.file_dropped.connect(self.open_dropped_file)
+        self._center.files_dropped.connect(self._open_selected_files)
         self._right = RightPanel()
 
         self._qt_fps_ticker = FpsCounter(window_seconds=1.0)
@@ -179,8 +179,7 @@ class MainWindow(QMainWindow):
         self.file_opened.emit(path)
         return True
 
-    def open_dropped_file(self, path: Path) -> None:
-        """Open a dropped CZI file or load dropped JSON results."""
+    def _open_selected_file(self, path: Path) -> None:
         if path.suffix.lower() == application.JSON_SUFFIX:
             self.results_opened.emit(path)
         else:
@@ -218,21 +217,17 @@ class MainWindow(QMainWindow):
     def _build_file_menu(self) -> None:
         menu = self.menuBar().addMenu(texts.MENU_FILE)
         menu.setObjectName(names.FILE_MENU)
-        self._add_action(menu, names.OPEN_ACTION, texts.ACTION_OPEN, shortcuts.OPEN, self._choose_file)
-        self.open_files_action = self._add_action(
-            menu, "openFilesAction", texts.MULTI_FILE_OPEN_ACTION, None, self._choose_files
+        self.open_action = self._add_action(
+            menu, names.OPEN_ACTION, texts.ACTION_OPEN, shortcuts.OPEN, self._choose_files
         )
         self.add_files_action = self._add_action(
-            menu, "addFilesAction", texts.MULTI_FILE_ADD_ACTION, None, self._choose_additional_files
+            menu,
+            "addFilesAction",
+            texts.MULTI_FILE_ADD_ACTION,
+            shortcuts.ADD_FILES,
+            self._choose_additional_files,
         )
         self.add_files_action.setEnabled(False)
-        self._add_action(
-            menu,
-            names.OPEN_RESULTS_ACTION,
-            texts.ACTION_OPEN_RESULTS,
-            shortcuts.OPEN_RESULTS,
-            self._choose_results,
-        )
         self._export_video_action = self._add_action(
             menu,
             names.EXPORT_VIDEO_ACTION,
@@ -374,11 +369,6 @@ class MainWindow(QMainWindow):
         menu.addAction(action)
         return action
 
-    def _choose_file(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, texts.FILE_DIALOG_TITLE, "", texts.FILE_DIALOG_FILTER)
-        if path:
-            self.open_file(Path(path))
-
     def show_multi_file_panel(self) -> None:
         """Show the batch panel when its queue is ready."""
         self._multi_file_dock.show()
@@ -388,31 +378,27 @@ class MainWindow(QMainWindow):
             self._multi_file_dock.visibilityChanged.disconnect(self._size_multi_file_dock_on_first_show)
             self.resizeDocks([self._multi_file_dock], [180], Qt.Orientation.Vertical)
 
-    def _choose_recordings(self, title: str) -> list[Path]:
-        selected_filenames, _selected_filter = QFileDialog.getOpenFileNames(
-            self, title, "", texts.MULTI_FILE_DIALOG_FILTER
-        )
+    def _choose_paths(self, title: str) -> list[Path]:
+        """Return the selected recording and results paths, or an empty list if canceled."""
+        filenames, _ = QFileDialog.getOpenFileNames(self, title, "", texts.OPEN_DIALOG_FILTER)
         paths = []
-        for filename in selected_filenames:
+        for filename in filenames:
             paths.append(Path(filename))
         return paths
 
     def _choose_files(self) -> None:
-        paths = self._choose_recordings(texts.MULTI_FILE_OPEN_DIALOG)
-        if paths:
+        self._open_selected_files(self._choose_paths(texts.OPEN_DIALOG_TITLE))
+
+    def _open_selected_files(self, paths: list[Path]) -> None:
+        if len(paths) == 1:
+            self._open_selected_file(paths[0])
+        elif paths:
+            # MultiFileController handles files_selected to open a new batch.
             self.files_selected.emit(paths)
 
     def _choose_additional_files(self) -> None:
-        paths = self._choose_recordings(texts.MULTI_FILE_ADD_DIALOG)
-        if paths:
+        if paths := self._choose_paths(texts.MULTI_FILE_ADD_DIALOG):
             self.files_added.emit(paths)
-
-    def _choose_results(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(
-            self, texts.RESULTS_DIALOG_TITLE, "", texts.RESULTS_DIALOG_FILTER
-        )
-        if path:
-            self.results_opened.emit(Path(path))
 
     @override
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
