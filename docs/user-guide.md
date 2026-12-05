@@ -17,7 +17,7 @@ The **left panel** hosts three collapsible sections:
 2. _Visualization Sub-ROI_: to select a sub-region of interest (ROI) in the 3D view after the processing has completed, thus allowing you to focus on a specific region of the results at a time;
 3. _Histograms_: hosts three interactive histograms. During playback, the histograms are updated at each time frame.
 
-The **center panel** let's you drop a file to open and then displays its contents in an interactive **3D view**. Right under it there are the controls for the playback of the 4D recording, which allow you to play, pause, and navigate through the time dimension. Here you can move through time frames, adjust the playback speed by updating the frame per second (FPS) value, and change the payback step which allows you to jump every n-th frame.
+The **center panel** lets you drop a file to open and then displays its contents in an interactive **3D view**. Right under it there are the controls for the playback of the 4D recording, which allow you to play, pause, and navigate through the time dimension. Here you can move through time frames, adjust the playback speed by updating the frame per seconds (FPS) value, and change the palyback step which allows you to jump every n-th frame.
 
 > [!TIP]
 > By hovering your mouse cursor on most of the controls, a tooltip will appear with a short description of its functionality.
@@ -28,7 +28,7 @@ The **right panel** is home to the [pipeline](#running-the-processing-pipeline),
 
 ## Loading a CZI file
 
-You can load a CZI file by either dragging and dropping it into the center panel or by using the **File > Open...** menu in the menu bar. Once the file is loaded, you will see its contents displayed in the 3D view and the histograms starting to get populated.
+You can load a CZI file by either dragging and dropping it into the center panel or by using the **File > Open...** menu in the menu bar. Once the file is loaded, you will see its contents displayed in the 3D view and the histograms populated.
 
 ![loading a CZI file](images/user_guide_loading_a_czi.png)
 
@@ -40,7 +40,7 @@ In the 3D view, you can rotate and zoom the volume by clicking-and-dragging and 
 
 ## Running the processing pipeline
 
-By clicking on the ▶️ button on a step of the pipeline, you _run_ that step. If that step depends on previous steps being completed you are scheduling the pipeline to run up-to that step: the previous steps will start running immediately and in order.
+By clicking on the ▶️ button on a step of the pipeline, you _run_ that step. If that step depends on previous steps being completed you are scheduling the pipeline to run up to that step: the previous steps will start running immediately and in order.
 
 Changing parameters of a step that is required for a later step will invalidate the later steps.
 
@@ -55,7 +55,7 @@ The steps are color coded to indicate their status:
 
 If you do not want to process the entire volume, you can select a region of interest (ROI) in the 3D view. To do so, click on the _Select ROI on 3D View_ button in the _Cropping & ROI_ section of the right panel. This will enable you to adjust a rectangular box around the region you want to process. Once you have selected the ROI, click on the _Accept_ button to confirm your selection. In the same panel you can also see the coordinates of the ROI you have selected, which you can also edit manually. You can later undo the cropping and return to the previous volume.
 
-The **first histogram** hosts to adjustable vertical lines that indicate the minimum and maximum intensity values of the selected ROI, that are used to define a range for normalization.
+The **first histogram** hosts two adjustable vertical lines that indicate the minimum and maximum intensity values of the selected ROI, which are used to define a range for normalization.
 
 The **second histogram** shows the distribution of occurrences of intensity values of the normalized ROI.
 
@@ -76,7 +76,7 @@ The preprocessing takes the ROI and applies a series of filters to it. The filte
 
 Blob detection is about identifying the algae and placing in the center of their highest density a sphere, by which we model the real organisms. You can adjust the minimum and maximum size of the blobs to be detected, as well as the threshold for detection.
 
-The **third histogram** plots the response of the blob detection algorithm. The adjustable vertical line indicates the threshold for detection. Higher threshold means less blobs are detected, so more false negatives, while lower threshold means more blobs are detected, so more false positives.
+The **third histogram** plots the response of the blob detection algorithm. The adjustable vertical line indicates the threshold for detection. Higher threshold means fewer blobs are detected, so more false negatives, while lower threshold means more blobs are detected, so more false positives.
 
 You can find blobs on each frame you move to by enabling the _Find blobs (current frame)_ checkbox. Or you can find blobs on all frames in batch by clicking the ▶️ button.
 
@@ -84,7 +84,7 @@ You can find blobs on each frame you move to by enabling the _Find blobs (curren
 
 ### Tracking and linking
 
-The tracking and linking step is about linking the detected blobs across time frames. The 3D view will show the paths of the tracked blobs color mapped based on the speed of the blob. From the _Appearance_ section, it is also possible to color the paths using a flat color or using a different color for each one, to better discern them.
+The tracking and linking step is about linking the detected blobs across time frames. The 3D view will show the paths of the tracked blobs color-mapped based on the speed of the blob. From the _Appearance_ section, it is also possible to color the paths using a flat color or using a different color for each one, to better discern them.
 
 Other than the linear assignment problem (LAP) we also have two greedy algorithms, the Brownian and the Conal. Being greedy algorithms, they are faster than the LAP, but they are also less accurate.
 
@@ -101,13 +101,13 @@ For the tracking, the _Appearance_ section lets you change
 
 ### Exporting the results
 
-The last step of the pipeline collects the computed results and saves them on disk. You can choose between the [parquet](https://en.wikipedia.org/wiki/Apache_Parquet) (smaller) format or the CSV format. The ▶️ runs the export.
+The last step of the pipeline collects the computed results and saves them on disk. You can choose between the [parquet](https://en.wikipedia.org/wiki/Apache_Parquet) (smaller) format or the CSV format. The ▶️ button runs the export.
 
 Three files will be produced in the example in the image below:
 
-- `Experiment-933-Crop-01_tracks.parquet`
-- `Experiment-933-Crop-01_blobs_params.json`
 - `Experiment-933-Crop-01_blobs.parquet`
+- `Experiment-933-Crop-01_blobs_params.json`
+- `Experiment-933-Crop-01_tracks.parquet`
 
 The `..._tracks.parquet` file contains the information about the tracked and linked blobs, and the `..._blobs.parquet` file contains the detected blobs' information. 
 
@@ -122,7 +122,7 @@ Here you can also reduce the frame range further, by discarding the results for 
 
 The [ROI](#selecting-a-region-of-interest-roi-and-cropping-a-range-of-frames) excludes a portion of the original volume, ignores it, discards it. Only what remains is considered for processing.
 
-The **Visualization Sub-ROI** applies the same concepts but limits it to visualization: the volume outside the Sub-ROI is not discarded preprocessing results are still saved for it.
+The **Visualization Sub-ROI** applies the same concepts but limits it to visualization: the volume outside the Sub-ROI is not discarded, and preprocessing results are still saved for it.
 
 The Sub-ROI is helpful to focus further on a specific region of the preexisting ROI. The Sub-ROI is retained when [exporting a video](#exporting-a-recording-as-a-video).
 
@@ -148,29 +148,29 @@ Layers are useful when you want to focus on a specific aspect of the results. Th
 :align: left
 ```
 
-If you have a file loaded, you can export a video of the recording by using the **File > Export as video...** menu in the menu bar. You can choose the output file name and format, as well as the frame range to export. The exported video will show the 3D view as it is currently configured, so you can use the [Layers](#layers) and you can adjust the zoom and rotation directly.
+If you have a file loaded, you can export a video of the recording by using the **File > Export as video...** menu in the menu bar. You can choose the output file name, as well as the frame range to export. The exported video will show the 3D view as it is currently configured, so you can use the [Layers](#layers) and you can adjust the zoom and rotation directly.
 
-The export video dialog lets choose a range of frames to include in the the video. This range needs to be necessarily contained in the range set in the [first step of the pipeline](#selecting-a-region-of-interest-roi-and-cropping-a-range-of-frames).
+The export video dialog lets you choose a range of frames to include in the video. This range must be contained in the range set in the [first step of the pipeline](#selecting-a-region-of-interest-roi-and-cropping-a-range-of-frames).
 
 The _Video Settings_ let you adjust
 
 - the video quality over file size ratio
 - the frames per second, which affects the speed of the produced video
 - the resolution of each frame in pixels
-- which video encoder standard to use (H265 and AV1 are more efficient when compressing but they may be slower or less supported in general)
-- the encoding preset is another indicator of quality (slower -> more video quality)
+- the video encoder standard to use (H265 and AV1 are more efficient when compressing but they may be slower or less supported in general)
+- the encoding preset to influence quality (slower -> more video quality)
 
 The export will store an `.mp4` file on disk at the location you specified.
 
 ## Loading results back into the application
 
-The results saved at the [end of the pipeline](#exporting-the-results) can be loaded back into the application. You can do so via dragging-and-dropping the `.json` produced by the export or by selecting the file via the menubar **File > Open...**.
+The results saved at the [end of the pipeline](#exporting-the-results) can be loaded back into the application. You can do so via dragging and dropping the `.json` produced by the export or by selecting the file via the menu bar **File > Open...**.
 
 Since the `.json` file stores all the parameters of the pipeline and references the tabular results of [blob detection](#blob-detection) and [tracking](#tracking-and-linking), after loading the files you will see all the results being restored back into the application. This way you do not have to start from the beginning each time.
 
 ## Working with multiple CZI files at once
 
-It is possible to run the processing on multiple `.czi` files in a queue. To do this you can navigate to **File > Open...** and select multiple files or drop a multiple selection in the application when there is no file loaded.
+It is possible to run the processing on multiple `.czi` files in a queue. To do this you can navigate to **File > Open...** and select multiple files or drop a multiple selection into the application when there is no file loaded.
 
 At any time you can add other files by navigating to **File > Add files...**.
 
