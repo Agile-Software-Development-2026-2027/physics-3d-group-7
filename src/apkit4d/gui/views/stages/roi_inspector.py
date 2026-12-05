@@ -1,8 +1,11 @@
 """Inspector widget for selecting and editing the 3D Region of Interest"""
 
+from pathlib import Path
+
 from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import (
     QDoubleSpinBox,
+    QFileDialog,
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
@@ -31,7 +34,7 @@ class RoiInspector(QWidget):
         reset_roi_clicked: Emitted when the user resets the ROI to the full volume.
         bounds_edited: Emitted with a ``RegionOfInterest`` when spinboxes are edited manually.
         undo_roi_clicked: Emitted when the user reverts to the previous ROI.
-        save_roi_clicked: Emitted when the user clicks 'Save New ROI'.
+        save_cropped_czi_clicked: Emitted when the user clicks 'Save Cropped CZI'.
         selected_frames_confirmed: Emitted when the frame range is changed.
     """
 
@@ -41,7 +44,7 @@ class RoiInspector(QWidget):
     reset_roi_clicked = Signal()
     bounds_edited = Signal(object)
     undo_roi_clicked = Signal()
-    save_roi_clicked = Signal()
+    save_cropped_czi_clicked = Signal()
     selected_frames_confirmed = Signal(object)  # FrameRange | None
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -149,10 +152,10 @@ class RoiInspector(QWidget):
         self.frames_selector.selected_frames_confirmed.connect(self.selected_frames_confirmed.emit)
         form.addRow(texts.INSPECTOR_LABEL_SELECT_FRAMES, self.frames_selector)
 
-        self.save_button = QPushButton(texts.INSPECTOR_BUTTON_SAVE_ROI)
+        self.save_button = QPushButton(texts.INSPECTOR_BUTTON_SAVE_CZI)
         self.save_button.setObjectName(names.ROI_INSPECTOR_SAVE_BUTTON)
-        self.save_button.setToolTip(texts.INSPECTOR_TOOLTIP_SAVE_ROI)
-        self.save_button.clicked.connect(self.save_roi_clicked.emit)
+        self.save_button.setToolTip(texts.INSPECTOR_TOOLTIP_SAVE_CZI)
+        self.save_button.clicked.connect(self.save_cropped_czi_clicked.emit)
         form.addRow(VSeparator())
 
         self._reset_btn = QPushButton(texts.INSPECTOR_BUTTON_RESET_ROI)
@@ -162,6 +165,12 @@ class RoiInspector(QWidget):
         form.addRow(self._reset_btn)
 
         form.addRow(self.save_button)
+
+        self._save_cropped_roi_status = QLabel()
+        self._save_cropped_roi_status.setContentsMargins(10, 0, 10, 0)
+        self._save_cropped_roi_status.setWordWrap(True)
+        self._save_cropped_roi_status.setVisible(False)
+        form.addRow(self._save_cropped_roi_status)
 
         self._main_layout.addWidget(group)
 
@@ -276,3 +285,38 @@ class RoiInspector(QWidget):
         self._cancel_btn.setEnabled(enabled and self._editing_mode)
         self._undo_btn.setEnabled(enabled and self._has_undo)
         self.frames_selector.disable(not enabled or not self.has_recording)
+
+    def set_save_cropped_czi_status(self, status: str) -> None:
+        self._save_cropped_roi_status.setVisible(status != "")
+        self._save_cropped_roi_status.setText(status)
+
+    def choose_cropped_czi_save_path(self, source_path: str) -> Path | None:
+        """Open a modal save dialog to choose a destination path for a cropped CZI file.
+
+        Suppresses the built-in overwrite confirmation
+        prompt so a custom warning dialog can be shown when the user
+        attempts to overwrite the currently open file.
+
+        Args:
+            source_path: Initial file path pre-populated in the dialog.
+
+        Returns:
+            The resolved target `Path` if confirmed with a non-empty selection,
+            or `None` if the dialog is canceled or no file is selected.
+        """
+
+        dialog = QFileDialog(
+            self,
+            texts.ROI_SAVE_DIALOG_TITLE,
+            source_path,
+            texts.FILE_DIALOG_FILTER,
+        )
+        dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
+        dialog.setOption(QFileDialog.Option.DontUseNativeDialog, True)
+        dialog.setOption(QFileDialog.Option.DontConfirmOverwrite, True)
+
+        if dialog.exec() == QFileDialog.DialogCode.Accepted and dialog.selectedFiles():
+            target = Path(dialog.selectedFiles()[0])
+            return target.resolve()
+
+        return None

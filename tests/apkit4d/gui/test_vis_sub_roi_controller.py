@@ -191,32 +191,21 @@ def _make_harness(qtbot, *, with_view: bool = True):
     )
 
 
-# sub-roi readiness requires both displayed bounds and completed detection step
-def test_readiness_requires_clean_detection_and_displayed_bounds(qtbot) -> None:
+# sub-roi readiness requires only displayed bounds, regardless of pipeline state
+def test_readiness_requires_displayed_bounds_regardless_of_pipeline_state(qtbot) -> None:
     h = _make_harness(qtbot)
     assert h.controller.is_available is False
     assert h.section.is_available is False
 
-    # Displayed bounds alone are not enough
+    # Displayed bounds alone unlock the section immediately
     h.view.emit_displayed_bounds((0.0, 50.0, 0.0, 40.0, 0.0, 20.0))
-    assert h.controller.is_available is False
-    assert h.section.is_available is False
-
-    # Completing ROI and PREPROCESSING without DETECTION is still not enough
-    h.model.set_step_status(PipelineStep.ROI, StepStatus.COMPLETED)
-    h.model.set_step_status(PipelineStep.PREPROCESSING, StepStatus.COMPLETED)
-    assert h.controller.is_available is False
-    assert h.section.is_available is False
-
-    # Completing DETECTION unlocks the section even before TRACKING and BATCH run
-    h.model.set_step_status(PipelineStep.DETECTION, StepStatus.COMPLETED)
     assert h.controller.is_available is True
     assert h.section.is_available is True
 
 
 # editing a parameter in a completed pipeline makes the step dirty,
-# which locks the controller and disables the effect while preserving bounds and opacity
-def test_dirty_step_locks_and_disables_effect_while_preserving_bounds_and_opacity(qtbot) -> None:
+# which does not lock or disable the Visualization Sub-ROI
+def test_dirty_step_does_not_lock_or_disable_sub_roi(qtbot) -> None:
     h = _make_harness(qtbot)
     h.view.emit_displayed_bounds((0.0, 50.0, 0.0, 40.0, 0.0, 20.0))
     _complete_all_steps(h.model)
@@ -229,28 +218,18 @@ def test_dirty_step_locks_and_disables_effect_while_preserving_bounds_and_opacit
     assert h.view.vis_sub_roi_state.outside_opacity == pytest.approx(0.20)
     assert h.view.box_visible is True
 
-    # Editing a parameter makes PREPROCESSING dirty even though PipelineModel.is_complete stays True
+    # Editing a parameter makes PREPROCESSING dirty, but Sub-ROI stays available and active
     original_gamma = h.model.get_preproc_params().gamma_correction_to_apply
     h.model.update_step_params(PipelineStep.PREPROCESSING, gamma_correction_to_apply=original_gamma + 0.5)
     assert h.model.is_complete is True
     assert h.model.is_step_dirty(PipelineStep.PREPROCESSING) is True
 
-    assert h.controller.is_available is False
-    assert h.section.is_available is False
-    assert h.view.box_visible is False
-    assert h.view.vis_sub_roi_state.enabled is False
-    assert h.view.vis_sub_roi_state.bounds == pytest.approx((10.0, 50.0, 0.0, 40.0, 0.0, 20.0))
-    assert h.view.vis_sub_roi_state.outside_opacity == pytest.approx(0.20)
-
-    # Reverting parameter clears dirty flag ->
-    # unlocks again with bounds/opacity preserved and enabled=False
-    h.model.update_step_params(PipelineStep.PREPROCESSING, gamma_correction_to_apply=original_gamma)
     assert h.controller.is_available is True
     assert h.section.is_available is True
-    assert h.view.vis_sub_roi_state.enabled is False
-    assert h.section.is_sub_roi_enabled is False
-    assert h.section.bounds == pytest.approx((10.0, 50.0, 0.0, 40.0, 0.0, 20.0))
-    assert h.section.outside_opacity == pytest.approx(0.20)
+    assert h.view.box_visible is True
+    assert h.view.vis_sub_roi_state.enabled is True
+    assert h.view.vis_sub_roi_state.bounds == pytest.approx((10.0, 50.0, 0.0, 40.0, 0.0, 20.0))
+    assert h.view.vis_sub_roi_state.outside_opacity == pytest.approx(0.20)
 
 
 # enabling the effect without prior bounds initializes bounds to displayed volume bounds,
@@ -321,17 +300,16 @@ def test_distinct_reset_semantics_vis_reset_pipeline_reset_and_session_reset(qtb
     assert h.section.bounds == pytest.approx(bounds)
     assert h.model.is_complete is True
 
-    # 2. Pipeline reset: locks UI, disables effect, preserves bounds & outside_opacity
-    # (does NOT call clear_vis_sub_roi)
+    # 2. Pipeline reset: leaves Sub-ROI available and enabled with bounds & outside_opacity preserved
     h.section.findChild(QDoubleSpinBox, names.VIS_SUB_ROI_X_MIN).setValue(12.0)
     clear_calls_before = h.view.clear_calls
     h.model.reset_all()
 
     assert h.view.clear_calls == clear_calls_before
-    assert h.controller.is_available is False
-    assert h.section.is_available is False
-    assert h.view.box_visible is False
-    assert h.view.vis_sub_roi_state.enabled is False
+    assert h.controller.is_available is True
+    assert h.section.is_available is True
+    assert h.view.box_visible is True
+    assert h.view.vis_sub_roi_state.enabled is True
     assert h.view.vis_sub_roi_state.bounds == pytest.approx((12.0, 40.0, 0.0, 40.0, 0.0, 20.0))
     assert h.view.vis_sub_roi_state.outside_opacity == pytest.approx(0.30)
 

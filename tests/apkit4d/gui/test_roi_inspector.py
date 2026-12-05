@@ -138,7 +138,7 @@ class TestRoiInspector:
         inspector.accept_roi_clicked.connect(lambda: accept_clicks.append(True))
         inspector.cancel_roi_clicked.connect(lambda: cancel_clicks.append(True))
         inspector.undo_roi_clicked.connect(lambda: undo_clicks.append(True))
-        inspector.save_roi_clicked.connect(lambda: save_clicks.append(True))
+        inspector.save_cropped_czi_clicked.connect(lambda: save_clicks.append(True))
         inspector.reset_roi_clicked.connect(lambda: reset_clicks.append(True))
 
         inspector.findChild(QPushButton, names.ROI_INSPECTOR_SELECT_BUTTON).click()
