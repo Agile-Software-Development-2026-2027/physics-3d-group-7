@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - main
-      - SCRUM-155
+      - SCRUM-162
 
 permissions:
   contents: write
