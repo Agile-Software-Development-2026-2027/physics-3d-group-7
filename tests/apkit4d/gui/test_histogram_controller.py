@@ -2,8 +2,9 @@ from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
+from PySide6.QtCore import QObject
 
-from apkit4d.gui.controllers.histogram_controller import HistogramController
+from apkit4d.gui.controllers.histogram_controller import HistogramController, _RecomputeThrottle
 from apkit4d.gui.controllers.volume_controller import PreparedVolume, VolumeController
 from apkit4d.gui.models.pipeline_model import PipelineModel, PipelineStep
 from apkit4d.gui.views.histograms.preprocessed_intensity_histogram import PreprocessedIntensityHistogram
@@ -317,3 +318,40 @@ def test_histogram_drag_updates_model_without_circular_panel_signal(qtbot, monke
     model.update_step_params(PipelineStep.PREPROCESSING, highest_intensity=900.0)
     vol_ctrl.apply_preproc_params(model.get_preproc_params())
     assert bounds_calls == [(60.0, 900.0)]
+
+
+def test_recompute_throttle_merges_new_volumes_and_keeps_the_last(qtbot) -> None:
+    calls: list[bool] = []
+
+    class Owner(QObject):
+        def recompute(self, reset_range: bool) -> None:
+            calls.append(reset_range)
+
+    owner = Owner()
+    throttle = _RecomputeThrottle(100, owner.recompute, owner)
+
+    throttle.request(True)  # the first new volume runs at once
+    assert calls == [True]
+
+    for _ in range(5):  # a burst of new volumes, like the playback
+        throttle.request(True)
+    assert calls == [True]
+
+    qtbot.waitUntil(lambda: len(calls) == 2, timeout=1000)  # merged into one, after the interval
+    assert calls == [True, True]
+
+
+def test_recompute_throttle_runs_at_once_for_the_same_volume() -> None:
+    calls: list[bool] = []
+
+    class Owner(QObject):
+        def recompute(self, reset_range: bool) -> None:
+            calls.append(reset_range)
+
+    owner = Owner()
+    throttle = _RecomputeThrottle(10_000, owner.recompute, owner)
+
+    throttle.request(True)
+    throttle.request(False)  # the user moves an intensity line: no waiting
+    throttle.request(False)
+    assert calls == [True, False, False]
