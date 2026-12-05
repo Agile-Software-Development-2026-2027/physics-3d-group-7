@@ -17,7 +17,6 @@ from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QApplication, QDialog
 
 from apkit4d.core.system import clamp_worker_count, default_worker_count
-from apkit4d.gui.constants import texts
 from apkit4d.gui.controllers.appearance_controller import AppearanceController, AppearanceView
 from apkit4d.gui.controllers.batch_controller import BatchController
 from apkit4d.gui.controllers.blob_detection_controller import BlobDetectionController, BlobView
@@ -60,7 +59,6 @@ from apkit4d.gui.views.widgets.dialogs.pipeline_settings_dialog import (
 )
 from apkit4d.gui.views.widgets.dialogs.video_export_dialog import VideoExportDialog
 from apkit4d.io.czi import CziSource
-from apkit4d.io.mock import MockConfig, create_mock_source
 from apkit4d.io.session import PrecomputedSession, PrecomputedSource, infer_completed_steps
 from apkit4d.tracking.linker import TrackingResult
 
@@ -409,13 +407,6 @@ class MainController(QObject):
     def trajectory_controller(self) -> TrajectoryController | None:
         """Controller of 3D trajectory visualization, None if the application has no 3D view."""
         return self._trajectory_controller
-
-    def open_mock(self, config: MockConfig | None = None) -> None:
-        """Open a synthetic mock recording in the background."""
-        self._file_controller.open_with(
-            Path(texts.MOCK_SOURCE_NAME),
-            lambda: create_mock_source(config),
-        )
 
     def apply_precomputed_session(self, session: PrecomputedSession, dt_s: float | None = None) -> None:
         """Hydrate pipeline stages, precomputed blobs, and trajectories from `session`."""
