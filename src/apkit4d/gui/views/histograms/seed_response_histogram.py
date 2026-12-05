@@ -93,7 +93,7 @@ class SeedResponseHistogram(pg.PlotWidget):
 
     def set_threshold(self, value: float) -> None:
         """
-        Move the line to `value`. It does not emit `threshold_changed_by_user`.
+        Move the line to ``value``. It does not emit ``threshold_changed_by_user``.
 
         Args:
             value: Threshold to show.
@@ -155,7 +155,9 @@ class SeedResponseHistogram(pg.PlotWidget):
         # the threshold line is not part of the autorange, this set the range so that it is always visible
         top = max(float(self._values.max()) if self._values.size else 0.0, self._threshold)
         self.getViewBox().setXRange(DetectionConfig.LOG_THRESHOLD_MIN, max(top, 0.1), padding=0.1)
-        self.enableAutoRange(axis="y")
+        self.getViewBox().setYRange(0, 5, padding=0.1) if self._values.size == 0.0 else self.enableAutoRange(
+            axis="y"
+        )
 
     def _update_title(self, threshold: float | None = None) -> None:
         if self._values.size == 0:

@@ -9,7 +9,7 @@ class DebouncedSlider(FrameSlider):
     Our FrameSlider with a custom debounce, so that we avoid
     emitting 329 signals in the blink of an eye.
 
-    Connect to `self.value_debounced`.
+    Connect to ``self.value_debounced``.
 
     Args:
         delay_ms: minimum delay in milliseconds between emission of signals.

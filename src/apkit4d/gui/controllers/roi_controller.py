@@ -1,20 +1,24 @@
 """Controller orchestrating the Stage 1 Region of Interest (ROI) workflow."""
 
 import logging
+from functools import partial
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal
+from PySide6.QtWidgets import QMessageBox
 
 from apkit4d.core.frame_range import FrameRange
 from apkit4d.core.roi import Bounds6D, RegionOfInterest
-from apkit4d.gui.constants import texts
+from apkit4d.gui.constants import application, texts
 from apkit4d.gui.controllers.file_controller import FileController, FrameSource
 from apkit4d.gui.controllers.pipeline_controller import PipelineController
 from apkit4d.gui.controllers.playback_controller import PlaybackController
+from apkit4d.gui.controllers.task_runner import TaskRunner
 from apkit4d.gui.controllers.volume_controller import RoiSelectionView, VolumeController
 from apkit4d.gui.models.pipeline_model import PipelineModel, PipelineStep
 from apkit4d.gui.views.playback.playback_bar import PlaybackBar
 from apkit4d.gui.views.stages.roi_inspector import RoiInspector
+from apkit4d.io.czi import save_cropped_czi
 from apkit4d.visualization.viewport import RoiMode
 
 logger = logging.getLogger(__name__)
@@ -49,6 +53,11 @@ class RoiStageController(QObject):
 
         self._full_volume_bounds: Bounds6D | None = None
         self._roi_history: list[RegionOfInterest | None] = []
+        self._source_path: Path | None = None
+        self._save_task_id: int | None = None
+        self._save_cropped_czi_runner = TaskRunner(self)
+        self._save_cropped_czi_runner.succeeded.connect(self._on_save_cropped_czi_succeeded)
+        self._save_cropped_czi_runner.failed.connect(self._on_save_cropped_czi_failed)
 
         self._connect_signals()
         self._pipeline_controller.set_stage_runner(PipelineStep.ROI, self.commit_active_roi)
@@ -73,7 +82,7 @@ class RoiStageController(QObject):
 
     def show_roi(self, roi: RegionOfInterest | None) -> None:
         """
-        Show `roi` as the accepted ROI: the volume is cropped to it and the inspector shows its bounds.
+        Show ``roi`` as the accepted ROI: the volume is cropped to it and the inspector shows its bounds.
 
         Used for the ROI of saved results, whose parameters and stage status are restored by the caller.
         """
@@ -119,6 +128,7 @@ class RoiStageController(QObject):
         self._inspector.reset_roi_clicked.connect(self._on_reset_roi)
         self._inspector.bounds_edited.connect(self._on_inspector_bounds_edited)
         self._inspector.undo_roi_clicked.connect(self._on_undo_roi)
+        self._inspector.save_cropped_czi_clicked.connect(self._on_save_cropped_czi)
         self._inspector.selected_frames_confirmed.connect(self._on_selected_frames_confirmed)
 
         if self._roi_view is not None:
@@ -317,15 +327,111 @@ class RoiStageController(QObject):
                 self._inspector.set_roi_bounds(self._full_volume_bounds)
             self._inspector.set_status_text(texts.INSPECTOR_STATUS_ROI_FULL)
 
-    def _on_source_loaded(self, _path: Path, source: FrameSource) -> None:
+    def _on_source_loaded(self, path: Path, _source: FrameSource) -> None:
+        self._source_path = path
+
         if inspector := self._inspector:
             inspector.has_recording = True
 
         self._reset_frame_range_to_full()
 
     def _on_source_closed(self) -> None:
+        self._source_path = None
         self._pipeline_model.set_roi_params(self._pipeline_model.get_roi_params().with_frame_range(None))
 
         if inspector := self._inspector:
             inspector.has_recording = False
             inspector.frames_selector.set_frame_range(None, True)
+
+    def _is_same_as_open_source(self, output_path: Path) -> bool:
+        source_path = self._source_path
+
+        if source_path is None or not source_path.is_file():
+            return False
+
+        try:
+            return output_path.resolve() == source_path.resolve()
+        except OSError:
+            return False
+
+    def _on_save_cropped_czi(self) -> None:
+        """Prompt for a destination path and save the active ROI and frame range to CZI."""
+
+        if self._inspector is None:
+            return
+
+        source = self._file_controller.source
+        if source is None or source.info.n_t <= 0 or self._save_task_id is not None:
+            return
+
+        default_path = (
+            str(self._source_path.with_name(f"{self._source_path.stem}_crop{application.CZI_SUFFIX}"))
+            if self._source_path is not None
+            else ""
+        )
+        output_path = self._inspector.choose_cropped_czi_save_path(default_path)
+        if output_path is None:
+            return
+
+        if output_path.suffix.lower() != application.CZI_SUFFIX:
+            output_path = output_path.with_name(f"{output_path.name}{application.CZI_SUFFIX}")
+
+        if self._is_same_as_open_source(output_path):
+            QMessageBox.warning(
+                self._inspector,
+                texts.ROI_SAVE_DIALOG_TITLE,
+                texts.STATUS_CZI_SAVE_SAME_FILE,
+                QMessageBox.StandardButton.Ok,
+                QMessageBox.StandardButton.Ok,
+            )
+            return
+
+        if output_path.exists():
+            reply = QMessageBox.warning(
+                self._inspector,
+                texts.ROI_SAVE_DIALOG_TITLE,
+                texts.STATUS_CZI_SAVE_OVERRIDE_FILE.format(file=output_path.name),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if reply != QMessageBox.StandardButton.Yes:
+                return
+
+        self._inspector.set_saving(True)
+
+        job = partial(save_cropped_czi)
+        self._save_task_id = self._save_cropped_czi_runner.run(job)
+
+    def _on_save_cropped_czi_succeeded(self, task_id: int, result: object) -> None:
+        if task_id != self._save_task_id:
+            return
+
+        self._save_task_id = None
+
+        if self._inspector is not None:
+            self._inspector.set_saving(False)
+
+        saved_path = Path(str(result))
+        self._set_save_cropped_czi_status(texts.STATUS_CZI_SAVED.format(path=saved_path.name))
+
+        logger.debug(f"Saved ROI CZI to {saved_path}")
+
+    def _on_save_cropped_czi_failed(self, task_id: int, error: object) -> None:
+        if task_id != self._save_task_id:
+            return
+
+        self._save_task_id = None
+
+        if self._inspector is not None:
+            self._inspector.set_saving(False)
+
+        reason = str(error) or type(error).__name__
+        self._set_save_cropped_czi_status(texts.STATUS_CZI_SAVE_FAILED.format(reason=reason))
+
+        logger.error(f"Failed to save cropped CZI: {error}")
+
+    def _set_save_cropped_czi_status(self, status: str) -> None:
+        if self._inspector is None:
+            return
+
+        self._inspector.set_save_cropped_czi_status(status)

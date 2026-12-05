@@ -3,7 +3,7 @@ Shades derived from the palette of the active theme, so that the components foll
 
 The themes define a few base colors (window, text, button, accent, ...). Every other shade, such as
 the border of a control or its background while the mouse is over it, is a mix of those colors with
-the proportions in `theme.tokens`. Painting a component with these functions keeps it consistent
+the proportions in ``theme.tokens``. Painting a component with these functions keeps it consistent
 with the playback bar in every theme.
 """
 
@@ -22,9 +22,9 @@ def mix(first: QColor, second: QColor, amount: float) -> QColor:
     Return a color between two colors.
 
     Args:
-        first: The color returned when `amount` is 0.
-        second: The color returned when `amount` is 1.
-        amount: How far to go from `first` to `second`, from 0 to 1.
+        first: The color returned when ``amount`` is 0.
+        second: The color returned when ``amount`` is 1.
+        amount: How far to go from ``first`` to ``second``, from 0 to 1.
     """
     return QColor(
         round(first.red() + (second.red() - first.red()) * amount),

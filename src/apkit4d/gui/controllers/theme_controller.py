@@ -2,7 +2,7 @@
 Controller of the theme: keeps the active theme and changes it.
 
 The 3D view and any other component that draws by itself (graphs, for example) connect to
-`theme_changed` to follow the theme, because the palette does not reach them.
+``theme_changed`` to follow the theme, because the palette does not reach them.
 """
 
 from PySide6.QtCore import QObject, Signal
@@ -22,7 +22,7 @@ class ThemeController(QObject):
         parent: Qt parent, so the controller lives as long as its owner.
 
     Signals:
-        theme_changed: Emitted with the new `Theme` every time the active theme changes.
+        theme_changed: Emitted with the new ``Theme`` every time the active theme changes.
     """
 
     theme_changed = Signal(object)  # object, because the payload is a Python enum
@@ -40,7 +40,7 @@ class ThemeController(QObject):
 
     def set_theme(self, theme: Theme) -> None:
         """
-        Apply `theme`. Nothing happens if it is already the active one.
+        Apply ``theme``. Nothing happens if it is already the active one.
 
         Args:
             theme: Theme to apply.

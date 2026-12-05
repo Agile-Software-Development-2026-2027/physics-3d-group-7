@@ -19,7 +19,7 @@ ColorRole = QPalette.ColorRole
 
 
 def _with_opacity(color: QColor, opacity: int) -> QColor:
-    """Return a copy of `color` with the given opacity, from 0 (invisible) to 255 (solid)."""
+    """Return a copy of ``color`` with the given opacity, from 0 (invisible) to 255 (solid)."""
     result = QColor(color)
     result.setAlpha(opacity)
     return result

@@ -24,7 +24,7 @@ class BatchController(QObject):
     """Save pipeline results when its Batch stage enters RUNNING.
 
     The blobs are always saved. The tracks are saved too, with their configuration, when the
-    Tracking stage is completed and `tracking` holds its result.
+    Tracking stage is completed and ``tracking`` holds its result.
 
     Only the frames selected in the Batch stage are saved. They can only be chosen among the
     frames of the ROI, since those are the only ones the previous stages processed.

@@ -10,7 +10,7 @@ from PySide6.QtCore import QObject, Signal
 from apkit4d.core.roi import Bounds6D
 from apkit4d.gui.constants import texts
 from apkit4d.gui.controllers.file_controller import FileController, FrameSource
-from apkit4d.gui.models.pipeline_model import PIPELINE_STEP_ORDER, PipelineModel, PipelineStep, StepStatus
+from apkit4d.gui.models.pipeline_model import PipelineModel
 from apkit4d.visualization.vis_sub_roi import (
     DEFAULT_OUTSIDE_OPACITY,
     VisSubRoiState,
@@ -24,7 +24,7 @@ class _SignalLike(Protocol):
 
 @runtime_checkable
 class VisSubRoiView(Protocol):
-    """Rendering and interactive 3D box contract provided by `Viewport`.
+    """Rendering and interactive 3D box contract provided by ``Viewport``.
     we define all we need from the viewport
     """
 
@@ -68,7 +68,7 @@ class VisSubRoiView(Protocol):
 
 @runtime_checkable
 class VisSubRoiSectionView(Protocol):
-    """UI section contract provided by `VisSubRoiSection` in the left panel.
+    """UI section contract provided by ``VisSubRoiSection`` in the left panel.
     we define all we need from the sub_roi section
     """
 
@@ -118,12 +118,12 @@ class VisSubRoiSectionView(Protocol):
 class VisSubRoiController(QObject):
     """Coordinates Visualization Sub-ROI availability, UI controls, and 3D Viewport state.
 
-    Strictly display-only: never modifies scientific data, `VolumeController` DATA_ROI state,
-    or `PipelineModel` step statuses/parameters.
+    Strictly display-only: never modifies scientific data, ``VolumeController`` DATA_ROI state,
+    or ``PipelineModel`` step statuses/parameters.
 
     Signals:
         interaction_starting: Emitted right before starting 3D Sub-ROI selection so
-            `MainController` can cancel any active DATA_ROI edit cleanly.
+            ``MainController`` can cancel any active DATA_ROI edit cleanly.
     """
 
     interaction_starting = Signal()
@@ -160,16 +160,8 @@ class VisSubRoiController(QObject):
 
     @property
     def is_available(self) -> bool:
-        """True only when the detection is complete and a display volume is available."""
-        if self._vis_view is None or self._displayed_volume_bounds is None:
-            return False
-        # only available when the blobs are calculated
-        if (
-            self._pipeline_model.statuses.get(PipelineStep.DETECTION, StepStatus.COMPLETED)
-            != StepStatus.COMPLETED
-        ):
-            return False
-        return not any(self._pipeline_model.is_step_dirty(step) for step in PIPELINE_STEP_ORDER)
+        """True whenever a viewport and a displayed volume are available."""
+        return self._vis_view is not None and self._displayed_volume_bounds is not None
 
     def stop_interaction(self) -> None:
         """Exit active 3D selection/box editing on the viewport without altering effect state."""
@@ -183,13 +175,9 @@ class VisSubRoiController(QObject):
 
     def _connect_signals(self) -> None:
         """
-        connect signals from the pipeline model, file controller, viewport,
+        connect signals from the file controller, viewport,
         and UI section to the appropriate handlers.
         """
-        self._pipeline_model.step_status_changed.connect(self._on_step_status_changed)
-        self._pipeline_model.step_params_changed.connect(self._on_step_params_changed)
-        self._pipeline_model.pipeline_reset.connect(self._on_pipeline_reset)
-
         self._file_controller.loaded.connect(self._on_file_loaded)
         self._file_controller.closed.connect(self._on_file_closed)
 
@@ -208,7 +196,7 @@ class VisSubRoiController(QObject):
             self._section.handles_visibility_toggled.connect(self._on_handles_visibility_toggled)
 
     def _sync_ui_from_state(self, state: VisSubRoiState) -> None:
-        """Push volume bounds and `VisSubRoiState` to the UI section without emitting signals."""
+        """Push volume bounds and ``VisSubRoiState`` to the UI section without emitting signals."""
         if self._section is None:
             return
         if self._displayed_volume_bounds is not None:
@@ -268,20 +256,6 @@ class VisSubRoiController(QObject):
             self._section.set_handles_toggle_enabled(
                 state_to_show.enabled and state_to_show.bounds is not None
             )
-
-    def _on_step_status_changed(self, _step: PipelineStep, _status: StepStatus) -> None:
-        self._sync_availability()
-
-    def _on_step_params_changed(self, _step: PipelineStep) -> None:
-        self._sync_availability()
-
-    def _on_pipeline_reset(self) -> None:
-        """Disable effect and lock UI on pipeline reset while preserving bounds and opacity."""
-        self._handles_visible = False
-        if self._vis_view is not None:
-            self._vis_view.stop_vis_sub_roi_interaction()
-            self._vis_view.set_vis_sub_roi_enabled(False)
-        self._sync_availability(force_ui_sync=True)
 
     def _on_file_loaded(self, _path: object, _source: FrameSource) -> None:
         """Reset VIS_SUB_ROI completely when a new recording is opened."""

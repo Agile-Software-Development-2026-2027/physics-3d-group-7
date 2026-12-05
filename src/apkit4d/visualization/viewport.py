@@ -810,7 +810,7 @@ class Viewport(QWidget):
         return self._vis_sub_roi_state
 
     def _apply_vis_sub_roi_state(self, state: VisSubRoiState) -> VisSubRoiState:
-        """Update `_vis_sub_roi_state` and sync volume, blobs, and trajectories without rendering."""
+        """Update ``_vis_sub_roi_state`` and sync volume, blobs, and trajectories without rendering."""
         grid_bounds = self._volume_grid.bounds if self._volume_grid is not None else None
         clamped = state.with_clamped_bounds(grid_bounds) if grid_bounds is not None else state
         self._vis_sub_roi_state = clamped
@@ -820,7 +820,7 @@ class Viewport(QWidget):
         return clamped
 
     def set_vis_sub_roi_state(self, state: VisSubRoiState) -> None:
-        """Apply a `VisSubRoiState` across volume, blobs, and trajectories without mutating data."""
+        """Apply a ``VisSubRoiState`` across volume, blobs, and trajectories without mutating data."""
         self._apply_vis_sub_roi_state(state)
         self._request_render()
 
@@ -845,7 +845,7 @@ class Viewport(QWidget):
         )
 
     def set_vis_sub_roi_outside_opacity(self, outside_opacity: float) -> None:
-        """Update outside opacity in `[0.0, 1.0]` while preserving bounds and enabled state."""
+        """Update outside opacity in ``[0.0, 1.0]`` while preserving bounds and enabled state."""
         self.set_vis_sub_roi_state(
             VisSubRoiState(
                 enabled=self._vis_sub_roi_state.enabled,
@@ -855,7 +855,7 @@ class Viewport(QWidget):
         )
 
     def clear_vis_sub_roi(self) -> None:
-        """Clear Sub-ROI bounds and disable attenuation while preserving `outside_opacity`."""
+        """Clear Sub-ROI bounds and disable attenuation while preserving ``outside_opacity``."""
         self.stop_vis_sub_roi_interaction()
         self.set_vis_sub_roi_state(
             VisSubRoiState(
@@ -903,7 +903,7 @@ class Viewport(QWidget):
     def stop_vis_sub_roi_interaction(self) -> None:
         """Exit VIS_SUB_ROI 3D selection/editing and hide its wireframe and handles.
 
-        Preserves `_vis_sub_roi_state` (enabled flag, bounds, and outside opacity).
+        Preserves ``_vis_sub_roi_state`` (enabled flag, bounds, and outside opacity).
         """
         was_waiting_or_dragging = self._vis_sub_roi_mode in (
             VisSubRoiMode.WAITING_FIRST_POINT,
@@ -1042,7 +1042,7 @@ class Viewport(QWidget):
         self._vis_sub_roi_box_widget = widget
 
     def _enable_vis_sub_roi_box_widget(self, bounds: Bounds6D) -> None:
-        """Place the VIS_SUB_ROI box widget on `bounds` and enable handle interaction."""
+        """Place the VIS_SUB_ROI box widget on ``bounds`` and enable handle interaction."""
         self._ensure_vis_sub_roi_box_widget()
         rep = self._vis_sub_roi_box_rep
         if rep is None or self._vis_sub_roi_box_widget is None:
@@ -2022,7 +2022,7 @@ class Viewport(QWidget):
         clamp_if_outside: bool = False,
     ) -> Vec3D | None:
         """
-        find the 3D point on `self.volume_bounds` under the mouse cursor.
+        find the 3D point on ``self.volume_bounds`` under the mouse cursor.
 
 
         Parameters:
@@ -2030,11 +2030,11 @@ class Viewport(QWidget):
             clamp_if_outside:
                 - False (used on the first click): returns None if the user clicks outside the volume.
                 - True (used during the drag): if the cursor goes outside the volume's bounds,
-                  it still projects the point and clamps it to the edges of `self.volume_bounds`.
+                  it still projects the point and clamps it to the edges of ``self.volume_bounds``.
 
         Returns:
             the 3D coordinates of the point on the volume bounds under the cursor, or None
-            if the cursor is outside the volume and `clamp_if_outside` is False
+            if the cursor is outside the volume and ``clamp_if_outside`` is False
         """
         if self.volume_bounds is None:
             return None
@@ -2329,7 +2329,7 @@ class Viewport(QWidget):
 
     def _enable_roi_box_widget(self, bounds: Bounds6D) -> None:
         """
-        Places the VTK box widget on `bounds` and turns it on for interactive editing.
+        Places the VTK box widget on ``bounds`` and turns it on for interactive editing.
 
         Parameters:
             bounds: The bounds of the ROI to visualize as a 3D box.
@@ -2485,7 +2485,7 @@ class Viewport(QWidget):
     def accept_roi_selection(self) -> RegionOfInterest | None:
         """
         Confirms the currently edited ROI, turns off the 3D editing handles and preview box,
-        resets the mode to INACTIVE, and emits `roi_accepted` with the final RegionOfInterest.
+        resets the mode to INACTIVE, and emits ``roi_accepted`` with the final RegionOfInterest.
 
         Parameters:
             None
@@ -2568,7 +2568,7 @@ class Viewport(QWidget):
     @staticmethod
     def _is_pure_translation(new_bounds: Bounds6D, old_bounds: Bounds6D, tol: float) -> bool:
         """
-        Tells if `new_bounds` is `old_bounds` only moved, with the same size on every axis.
+        Tells if ``new_bounds`` is ``old_bounds`` only moved, with the same size on every axis.
         Moving the whole box keeps its size, while dragging a face changes the size on one axis.
 
         Parameters:
@@ -2594,7 +2594,7 @@ class Viewport(QWidget):
         volume_bounds: Bounds6D,
     ) -> Bounds6D:
         """
-        Puts a box of the given size as near as possible to `virtual_bounds` while staying inside
+        Puts a box of the given size as near as possible to ``virtual_bounds`` while staying inside
         the volume. Every axis is handled on its own, so if the box is stopped by the edge on X it
         still follows the cursor on Y and Z (it "slides" along the edge).
 

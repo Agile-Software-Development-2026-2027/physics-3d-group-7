@@ -4,7 +4,7 @@ This module decomposes large bipartite candidate matchings into connected compon
 using sparse graph traversal. Trivial 1-to-1 components are solved immediately, while
 ambiguous components are solved via linear sum assignment. This decomposition keeps
 optimization time minimal even for thousands of particles.
-This is basically used to `optimize` other parts of teh code while running on the CPU.
+This is basically used to ``optimize`` other parts of teh code while running on the CPU.
 
 This may not find an use when/if we move the processing on GPU.
 
@@ -85,10 +85,10 @@ def solve_sparse_lap(
 
     RefactorNote:
         Whilst this function seems quite a bit different if you analyze it closely you will notice
-        it is basically the same as the legacy `solve_lap` but with clearer variables names, comments
+        it is basically the same as the legacy ``solve_lap`` but with clearer variables names, comments
         and expanded assignments to make it easier to read and understand.
         In particular single letter variables were removed as much as I thought it was needed (all of them)
-        Yeah `idx` instead of `i` is redundant but I could not have said `all of them` in that case.
+        Yeah ``idx`` instead of ``i`` is redundant but I could not have said ``all of them`` in that case.
     """
     if len(rows) == 0:
         return np.empty((0, 2), dtype=np.int32)

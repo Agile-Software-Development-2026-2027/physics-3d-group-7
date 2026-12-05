@@ -188,7 +188,7 @@ class VideoExportController(QObject):
 
     @property
     def selected_frames(self) -> FrameRange | None:
-        """Frames to export, always inside `frame_bounds`."""
+        """Frames to export, always inside ``frame_bounds``."""
         return self._selected_frames if self._source_loaded else None
 
     def _on_pipeline_parameter_changed(self, step: PipelineStep) -> None:
@@ -344,7 +344,7 @@ class VideoExportController(QObject):
 
     def request_preview_frame(self, frame: int) -> None:
         """
-        Navigates to `frame` and emit `preview_ready` when rendered.
+        Navigates to ``frame`` and emit ``preview_ready`` when rendered.
 
         Args:
             frame: 0-based frame index.

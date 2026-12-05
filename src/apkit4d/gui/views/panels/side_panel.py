@@ -24,7 +24,7 @@ class SidePanel(QWidget):
 
     def add_control(self, widget: QWidget) -> None:
         """
-        Add `widget` below the controls already in the panel.
+        Add ``widget`` below the controls already in the panel.
 
         Args:
             widget: Button or other control to show.

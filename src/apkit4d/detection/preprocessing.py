@@ -2,7 +2,7 @@
 
 This happens after ROI slicing and before blob detection.
 
-See the `preprocess` function for more details on the pipeline.
+See the ``preprocess`` function for more details on the pipeline.
 
 Memory copies and allocations are avoided as much as possible during the
 preprocessing sub-pipeline.
@@ -29,11 +29,11 @@ def sigmas_to_voxels(
 def denoise(
     vol: Image[np.float32], p: PreprocessingConfig, voxel_dim: tuple[float, float, float]
 ) -> Image[np.float32]:
-    """Smooths out `vol` via Gaussian filtering. Averages the noise.
+    """Smooths out ``vol`` via Gaussian filtering. Averages the noise.
 
     Args:
         vol: raw 3D volume, not mutated
-        p: preprocessing configuration, `denoise_z_um` and `denoise_xy_um` are read
+        p: preprocessing configuration, ``denoise_z_um`` and ``denoise_xy_um`` are read
         voxel_dim: voxel size in micrometers
 
     Returns:
@@ -53,10 +53,10 @@ def subtract_background(
 ) -> Image[np.float32]:
     """Removes background noise from the already smoothed volume.
 
-    It does different things based on `p.bg_mode`:
-        - BgMode.NONE: identity, returns `smoothed` unchanged
+    It does different things based on ``p.bg_mode``:
+        - BgMode.NONE: identity, returns ``smoothed`` unchanged
         - BgMode.PERCENTILE_PER_SLICE: takes the Z slices (planes) and subtracts
-          the `p.bg_percentile` computed on the slice from every voxel in it.
+          the ``p.bg_percentile`` computed on the slice from every voxel in it.
         - BgMode.WIDE_GAUSSIAN: computes a very coarse Gaussian filter and
           subtracts from the image
 
@@ -179,7 +179,7 @@ def suggest_window(
         volume: raw image volume
         low_percentile: bottom of the intensity scale
         high_percentile: top of the intensity scale
-        ignore_zeroes: whether to ignore the nil voxels in `volume`
+        ignore_zeroes: whether to ignore the nil voxels in ``volume``
 
     Returns:
         the range (lowest_intensity, highest_intensity) in arbitrary units

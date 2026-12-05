@@ -1,10 +1,10 @@
-# Getting started
+# Getting Started
 
 ## Requirements
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/):
 
-- Unix like systems (Linux, macOS):
+- Unix-like systems (Linux, macOS):
 
     ```bash
     curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -99,7 +99,7 @@ After installation the `apkit4d` executable will be available[^1].
 To get the latest changes run
 
 ```bash
-git pull
+git pull origin main
 ```
 
 and restart or reinstall the app with the updated sources.

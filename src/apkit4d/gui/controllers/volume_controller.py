@@ -47,7 +47,7 @@ from apkit4d.visualization.data_mapper import create_volume_grid
 
 
 class VolumeView(Protocol):
-    """What the controller needs from the 3D view. `Viewport` provides it."""
+    """What the controller needs from the 3D view. ``Viewport`` provides it."""
 
     def show_volume(
         self, grid: pv.ImageData, reset_camera: bool = True, force_update: bool = False
@@ -68,7 +68,7 @@ class _SignalLike(Protocol):
 
 @runtime_checkable
 class RoiSelectionView(Protocol):
-    """Optional interactive ROI selection contract provided by `Viewport`."""
+    """Optional interactive ROI selection contract provided by ``Viewport``."""
 
     @property
     def roi_updated(self) -> _SignalLike: ...
@@ -565,7 +565,7 @@ class VolumeController(QObject):
             self.first_frame_loaded.emit()
 
     def _apply_roi_and_show(self, full_volume: Image[np.float32]) -> None:
-        """Extract the ROI slice from `full_volume`, then preprocess or display it."""
+        """Extract the ROI slice from ``full_volume``, then preprocess or display it."""
         cropped = crop_frame(full_volume, self._current_frame, self._voxel, self._roi)
         self._current_roi_volume = cropped.raw_roi_volume
         self._current_roi_origin = cropped.origin_xyz_um if self._roi is not None else None
@@ -601,7 +601,7 @@ class VolumeController(QObject):
         force_update: bool = False,
     ) -> bool:
         """
-        Builds a PyVista grid from `volume` and hand gives it to the view
+        Builds a PyVista grid from ``volume`` and hand gives it to the view
 
         Returns:
             False when the volume is rejected True otherwise
