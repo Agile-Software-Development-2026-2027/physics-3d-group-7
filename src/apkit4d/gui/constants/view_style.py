@@ -10,6 +10,13 @@ OPACITY_MIN_PERCENT: int = 10
 OPACITY_MAX_PERCENT: int = 400
 OPACITY_DEFAULT_PERCENT: int = 100
 
+# Blob appearance
+BLOB_SIZE_DEFAULT = 4.0
+BLOB_SIZE_MIN = 1.0
+BLOB_SIZE_MAX = 20.0
+BLOB_SIZE_STEP = 0.5
+BLOB_COLOR_DEFAULT = "#ff0000"
+
 # trajectory visualization defaults
 TRAJECTORY_COLORMAPS: tuple[str, ...] = ("inferno", "turbo", "viridis", "magma", "plasma", "cividis", "gray")
 TRAJECTORY_FLAT_COLOR_DEFAULT: str = "#ffffff"

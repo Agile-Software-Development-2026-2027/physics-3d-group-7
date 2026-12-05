@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from matplotlib import colormaps
-from PySide6.QtWidgets import QComboBox, QPushButton
+from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QPushButton
 
 from apkit4d.gui.constants import names, view_style
 from apkit4d.gui.controllers.appearance_controller import AppearanceController, readable_color
@@ -47,6 +47,8 @@ def test_every_colormap_offered_exists_in_matplotlib() -> None:
 def test_view_starts_with_the_choices_of_the_panel(controller, view) -> None:
     view.set_colormap.assert_called_with(view_style.COLORMAPS[0])
     view.set_volume_opacity.assert_called_with(1.0)
+    view.set_blob_size.assert_called_with(view_style.BLOB_SIZE_DEFAULT)
+    view.set_blob_color.assert_called_with((255, 0, 0))
 
 
 def test_colors_start_with_the_theme(controller, view, panel) -> None:
@@ -74,6 +76,9 @@ def test_controls_of_the_panel_reach_the_view(controller, view, panel) -> None:
 
     panel.findChild(FrameSlider, names.OPACITY_SLIDER).setValue(250)
     view.set_volume_opacity.assert_called_with(2.5)
+
+    panel.findChild(QDoubleSpinBox, names.BLOB_SIZE_SPINBOX).setValue(6.5)
+    view.set_blob_size.assert_called_with(6.5)
 
 
 def test_chosen_background_stays_with_the_theme_and_the_text_follows_it(controller, view, panel) -> None:
@@ -108,6 +113,22 @@ def test_chosen_flat_color_stays_when_theme_or_outline_changes(controller, panel
     panel.appearance_section.background_chosen.emit("#ffffff")
 
     assert button_color(panel, names.FLAT_COLOR_BUTTON) == "#00aa00"
+
+
+def test_chosen_blob_color_stays_when_theme_or_outline_changes(controller, view, panel) -> None:
+    panel.appearance_section.blob_color_chosen.emit("#123456")
+
+    view.set_blob_color.assert_called_with((18, 52, 86))
+    assert button_color(panel, names.BLOB_COLOR_BUTTON) == "#123456"
+
+    view.set_blob_color.reset_mock()
+
+    controller.set_theme(Theme.LIGHT)
+    panel.appearance_section.outline_chosen.emit("#ff0000")
+    panel.appearance_section.background_chosen.emit("#ffffff")
+
+    view.set_blob_color.assert_not_called()
+    assert button_color(panel, names.BLOB_COLOR_BUTTON) == "#123456"
 
 
 @pytest.mark.parametrize(

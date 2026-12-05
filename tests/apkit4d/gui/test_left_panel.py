@@ -10,6 +10,7 @@ from PySide6.QtGui import QAction, QColor
 from PySide6.QtWidgets import (
     QColorDialog,
     QComboBox,
+    QDoubleSpinBox,
     QFormLayout,
     QLabel,
     QPushButton,
@@ -66,6 +67,8 @@ def test_open_section_is_tall_enough_for_its_content(panel) -> None:
         (names.TRAJECTORY_COLORMAP_BOX, texts.BOX_TRAJECTORY_COLORMAP),
         (names.TRAJECTORY_FLAT_COLOR_BOX, texts.BOX_TRAJECTORY_FLAT_COLOR),
         (names.TRAJECTORY_TAIL_BOX, texts.BOX_TRAJECTORY_TAIL),
+        (names.BLOB_COLOR_BOX, texts.BOX_BLOB_COLOR),
+        (names.BLOB_SIZE_BOX, texts.BOX_BLOB_SIZE),
     ],
 )
 def test_appearance_section_has_a_form_label_for_each_setting(panel, name, title) -> None:
@@ -76,7 +79,7 @@ def test_appearance_section_has_a_form_label_for_each_setting(panel, name, title
 def test_appearance_section_uses_one_form_layout(panel) -> None:
     layouts = panel.appearance_section.findChildren(QFormLayout)
     assert len(layouts) == 1
-    assert layouts[0].rowCount() == 9
+    assert layouts[0].rowCount() == 11
 
 
 def test_theme_button_asks_to_switch_the_theme(panel, qtbot) -> None:
@@ -106,6 +109,8 @@ def test_each_box_holds_its_control(panel) -> None:
     assert panel.appearance_section.findChild(QComboBox, names.TRAJECTORY_COLOR_MODE_COMBO) is not None
     assert panel.appearance_section.findChild(QComboBox, names.TRAJECTORY_COLORMAP_COMBO) is not None
     assert panel.appearance_section.findChild(ColorButton, names.FLAT_COLOR_BUTTON) is not None
+    assert panel.appearance_section.findChild(QDoubleSpinBox, names.BLOB_SIZE_SPINBOX) is not None
+    assert panel.appearance_section.findChild(ColorButton, names.BLOB_COLOR_BUTTON) is not None
 
 
 def test_colormap_combo_offers_the_colormaps_and_starts_on_the_first(panel) -> None:
@@ -147,7 +152,11 @@ def test_opacity_slider_has_no_frame_preview(panel) -> None:
 
 @pytest.mark.parametrize(
     ("button_name", "signal_name"),
-    [(names.BACKGROUND_BUTTON, "background_chosen"), (names.OUTLINE_BUTTON, "outline_chosen")],
+    [
+        (names.BACKGROUND_BUTTON, "background_chosen"),
+        (names.OUTLINE_BUTTON, "outline_chosen"),
+        (names.BLOB_COLOR_BUTTON, "blob_color_chosen"),
+    ],
 )
 def test_color_buttons_emit_the_color_chosen_in_the_dialog(
     panel, qtbot, monkeypatch, button_name, signal_name
@@ -172,9 +181,11 @@ def test_set_colors_shows_them_on_the_buttons(panel) -> None:
     panel.set_background_color("#1f2023")
     panel.set_outline_color("white")
     panel.appearance_section.set_flat_color("#123456")
+    panel.appearance_section.set_blob_color("#00ff00")
     assert panel.findChild(ColorButton, names.BACKGROUND_BUTTON).color == "#1f2023"
     assert panel.findChild(ColorButton, names.OUTLINE_BUTTON).color == "#ffffff"
     assert panel.findChild(ColorButton, names.FLAT_COLOR_BUTTON).color == "#123456"
+    assert panel.findChild(ColorButton, names.BLOB_COLOR_BUTTON).color == "#00ff00"
 
 
 def test_layer_actions_emit_visibility_signals(qtbot) -> None:
@@ -283,3 +294,52 @@ def test_left_panel_includes_collapsed_vis_sub_roi_section(panel) -> None:
     assert section.title == texts.SECTION_VIS_SUB_ROI
     assert not section.is_expanded()
     assert section.outside_opacity == pytest.approx(0.01)
+
+
+def test_blob_controls_start_with_default_values(panel) -> None:
+    spinbox = panel.findChild(QDoubleSpinBox, names.BLOB_SIZE_SPINBOX)
+
+    assert spinbox.minimum() == view_style.BLOB_SIZE_MIN
+    assert spinbox.maximum() == view_style.BLOB_SIZE_MAX
+    assert spinbox.singleStep() == view_style.BLOB_SIZE_STEP
+    assert panel.appearance_section.blob_size == view_style.BLOB_SIZE_DEFAULT
+    assert panel.appearance_section.blob_color == view_style.BLOB_COLOR_DEFAULT
+
+
+def test_changing_blob_size_emits_value(panel, qtbot) -> None:
+    spinbox = panel.findChild(QDoubleSpinBox, names.BLOB_SIZE_SPINBOX)
+
+    with qtbot.waitSignal(panel.appearance_section.blob_size_changed, timeout=1000) as blocker:
+        spinbox.setValue(6.5)
+
+    assert blocker.args == [6.5]
+    assert panel.appearance_section.blob_size == 6.5
+
+
+@pytest.mark.parametrize(
+    ("widget_type", "widget_name", "value", "default"),
+    [
+        (
+            QDoubleSpinBox,
+            names.BLOB_SIZE_SPINBOX,
+            8.0,
+            view_style.BLOB_SIZE_DEFAULT,
+        ),
+        (
+            QSpinBox,
+            names.TRAJECTORY_TAIL_SPINBOX,
+            25,
+            view_style.TRAJECTORY_TAIL_DEFAULT,
+        ),
+    ],
+)
+def test_clearing_spinbox_restores_default(panel, qtbot, widget_type, widget_name, value, default) -> None:
+    spinbox = panel.findChild(widget_type, widget_name)
+    spinbox.setValue(value)
+
+    editor = spinbox.lineEdit()
+    editor.selectAll()
+    qtbot.keyClick(editor, Qt.Key.Key_Backspace)
+    qtbot.keyClick(editor, Qt.Key.Key_Return)
+
+    assert spinbox.value() == default
