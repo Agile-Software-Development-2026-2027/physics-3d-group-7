@@ -2,8 +2,8 @@
 
 Usage examples::
 
-    uv run python -m benchmarks.runner --suite all --tier T0_small --compare cpu_ref
-    uv run python -m benchmarks.runner --suite detection --tier T3 --tag baseline_T3
+    uv run apkit4d.benchmark --suite all --tier T0_small --compare cpu_ref
+    uv run apkit4d.benchmark --suite detection --tier T3 --tag baseline_T3
 """
 
 from __future__ import annotations

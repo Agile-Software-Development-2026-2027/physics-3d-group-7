@@ -32,6 +32,7 @@ build-backend = "uv_build"
 
 [project.scripts]
 apkit4d = "apkit4d:main"
+"apkit4d.benchmark" = "apkit4d:benchmark_main"
 
 [dependency-groups]
 dev = [
