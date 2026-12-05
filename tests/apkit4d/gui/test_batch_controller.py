@@ -190,17 +190,20 @@ def test_new_output_folder_reexports_without_repeating_analysis(setup_batch, qtb
     source.read.assert_not_called()
 
 
-def test_batch_reset_to_defaults_restores_source_folder_format_and_frames(setup_batch, tmp_path):
+def test_batch_reset_to_defaults_restores_output_settings_and_frames(setup_batch, tmp_path):
     window, _controller, _files, _source, _pipeline, _detections, _metadata = setup_batch
     view = window.right_panel.batch_inspector
 
     view.output_dir.setText(str(tmp_path / "custom"))
+    view.output_name.setText("custom")
     view.format.setCurrentText("csv")
     view.set_selected_frames(1, 2)
 
     view.reset_btn.click()
 
     assert view.output_dir.text() == str(tmp_path)
+    assert view.output_name.text() == ""
+    assert view.output_name.placeholderText() == "sample"
     assert view.format.currentText() == "parquet"
     assert view.selected_frames == FrameRange(0, 3)
 

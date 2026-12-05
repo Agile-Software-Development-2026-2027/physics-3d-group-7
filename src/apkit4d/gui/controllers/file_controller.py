@@ -127,7 +127,7 @@ class FileController(QObject):
         If the recording is neither where the results say nor next to them, the user is asked where it is.
 
         Args:
-            params_path: The ``<stem>_blobs_params.json`` written when the results were saved.
+            params_path: The JSON file written when the results were saved.
         """
         resolved = self.resolve_results(params_path)
         if resolved is not None:

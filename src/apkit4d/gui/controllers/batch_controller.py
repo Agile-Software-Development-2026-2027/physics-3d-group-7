@@ -65,10 +65,14 @@ class BatchController(QObject):
         self._set_enabled()
 
     def set_source(self, path: Path, source: FrameSource) -> None:
+        from apkit4d.batching.processor import stem_of
+
         self._pipeline.reset_pipeline()
         self._source = (path, getattr(source, "channel", 0)) if source.info.n_t > 0 else None
         self._view.set_default_output_dir(str(path.parent))
         self._view.output_dir.setText(str(path.parent))
+        self._view.output_name.setPlaceholderText(stem_of(path))
+        self._view.output_name.clear()
         self._n_frames = max(0, source.info.n_t)
         self._sync_frame_bounds(force=True)  # a new recording starts with all the frames selected
 
@@ -165,6 +169,7 @@ class BatchController(QObject):
                 progress=self.progress_changed.emit,
                 tracks=tracks,
                 tracking_config=tracking_config,
+                output_name=self._view.output_name.text(),
             )
             self._batch_started_at = time.monotonic()
             self._progress(0, len(detections))
