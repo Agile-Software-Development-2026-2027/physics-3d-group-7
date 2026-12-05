@@ -1,11 +1,12 @@
-"""Unit tests for RoiStageController workflow, preview preservation, and model sync."""
+"""Unit tests for RoiStageController workflow, preview preservation, and model sync, and for RoiInspector."""
 
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import pytest
 from PySide6.QtCore import QObject, Signal
-from PySide6.QtWidgets import QDoubleSpinBox, QLabel, QPushButton, QWidget
+from PySide6.QtWidgets import QDoubleSpinBox, QFileDialog, QLabel, QPushButton, QWidget
 
 from apkit4d.core.frame_range import FrameRange
 from apkit4d.core.models import RoiConfig
@@ -17,6 +18,7 @@ from apkit4d.gui.controllers.roi_controller import RoiStageController
 from apkit4d.gui.models.pipeline_model import PipelineModel, PipelineStep, StepStatus
 from apkit4d.gui.views.panels.right_panel import RightPanel
 from apkit4d.gui.views.playback.playback_bar import PlaybackBar
+from apkit4d.gui.views.stages import roi_inspector as roi_inspector_module
 from apkit4d.gui.views.stages.roi_inspector import RoiInspector
 from apkit4d.visualization.viewport import RoiMode
 
@@ -489,3 +491,148 @@ def test_roi_controller_set_roi_inspector_has_recording_to_false_when_a_recordin
     h.controller._file_controller.closed.emit()
 
     assert not h.inspector.has_recording
+
+
+@pytest.fixture
+def inspector(qtbot) -> RoiInspector:
+    right_panel = RightPanel()
+    qtbot.addWidget(right_panel)
+    widget = right_panel.roi_inspector
+    assert isinstance(widget, RoiInspector)
+    widget.set_volume_bounds((0.0, 100.0, 0.0, 80.0, 0.0, 40.0))
+    return widget
+
+
+class FakeFileDialog:
+    """Stand-in for QFileDialog: records construction and options, never shows anything."""
+
+    # the code under test reads these enums from the class it imported
+    AcceptMode = QFileDialog.AcceptMode
+    Option = QFileDialog.Option
+    DialogCode = QFileDialog.DialogCode
+
+    exec_result = QFileDialog.DialogCode.Rejected
+    selected: list[str] = []
+
+    instances: list[FakeFileDialog] = []
+
+    def __init__(self, parent=None, caption="", directory="", filter="") -> None:
+        self.parent = parent
+        self.caption = caption
+        self.directory = directory
+        self.filter = filter
+        self.accept_mode = None
+        self.options: dict = {}
+        self.exec_calls = 0
+        FakeFileDialog.instances.append(self)
+
+    def setAcceptMode(self, mode) -> None:  # noqa: N802
+        self.accept_mode = mode
+
+    def setOption(self, option, on=True) -> None:  # noqa: N802
+        self.options[option] = on
+
+    def exec(self):
+        self.exec_calls += 1
+        return type(self).exec_result
+
+    def selectedFiles(self) -> list[str]:  # noqa: N802
+        return list(type(self).selected)
+
+
+@pytest.fixture
+def fake_dialog(monkeypatch) -> type[FakeFileDialog]:
+    FakeFileDialog.instances = []
+    FakeFileDialog.exec_result = QFileDialog.DialogCode.Rejected
+    FakeFileDialog.selected = []
+    monkeypatch.setattr(roi_inspector_module, "QFileDialog", FakeFileDialog)
+    return FakeFileDialog
+
+
+def _accept_dialog(fake: type[FakeFileDialog], *files: str) -> None:
+    fake.exec_result = QFileDialog.DialogCode.Accepted
+    fake.selected = list(files)
+
+
+def test_choose_cropped_czi_save_path_returns_resolved_selected_path(
+    inspector, fake_dialog, tmp_path
+) -> None:
+    target = tmp_path / "out_crop.czi"
+    _accept_dialog(fake_dialog, str(target))
+
+    result = inspector.choose_cropped_czi_save_path(str(tmp_path / "in_crop.czi"))
+
+    assert isinstance(result, Path)
+    assert result == target.resolve()
+
+
+def test_choose_cropped_czi_save_path_resolves_relative_and_dotted_paths(
+    inspector, fake_dialog, tmp_path, monkeypatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    _accept_dialog(fake_dialog, "sub/../out.czi")
+
+    result = inspector.choose_cropped_czi_save_path("")
+
+    assert result == (tmp_path / "out.czi").resolve()
+    assert result.is_absolute()
+
+
+def test_choose_cropped_czi_save_path_returns_none_when_rejected(inspector, fake_dialog) -> None:
+    fake_dialog.exec_result = QFileDialog.DialogCode.Rejected
+    fake_dialog.selected = ["/tmp/ignored.czi"]  # must be ignored when the dialog is cancelled
+
+    assert inspector.choose_cropped_czi_save_path("/tmp/in_crop.czi") is None
+
+
+def test_choose_cropped_czi_save_path_returns_none_when_accepted_without_selection(
+    inspector, fake_dialog
+) -> None:
+    _accept_dialog(fake_dialog)  # accepted but selectedFiles() == []
+
+    assert inspector.choose_cropped_czi_save_path("/tmp/in_crop.czi") is None
+
+
+def test_choose_cropped_czi_save_path_uses_save_mode(inspector, fake_dialog) -> None:
+    inspector.choose_cropped_czi_save_path("")
+
+    assert fake_dialog.instances[0].accept_mode == QFileDialog.AcceptMode.AcceptSave
+
+
+def test_choose_cropped_czi_save_path_suppresses_builtin_overwrite_prompt(inspector, fake_dialog) -> None:
+    inspector.choose_cropped_czi_save_path("")
+
+    assert fake_dialog.instances[0].options[QFileDialog.Option.DontConfirmOverwrite] is True
+
+
+def test_choose_cropped_czi_save_path_opens_the_dialog_exactly_once(inspector, fake_dialog) -> None:
+    inspector.choose_cropped_czi_save_path("")
+
+    assert len(fake_dialog.instances) == 1
+    assert fake_dialog.instances[0].exec_calls == 1
+
+
+def test_set_saving_toggles_save_button(inspector) -> None:
+    button = inspector.findChild(QPushButton, names.ROI_INSPECTOR_SAVE_BUTTON)
+    assert button is not None
+
+    inspector.set_saving(True)
+    assert not button.isEnabled()
+
+    inspector.set_saving(False)
+    assert button.isEnabled()
+
+
+def test_set_save_cropped_czi_status_updates_label(inspector) -> None:
+    inspector.set_save_cropped_czi_status("Saved: out.czi")
+
+    labels = [label.text() for label in inspector.findChildren(QLabel)]
+    assert "Saved: out.czi" in labels
+
+
+def test_set_status_text_updates_status_label(inspector) -> None:
+    inspector.set_status_text("status text")
+
+    label = inspector.findChild(QLabel, names.ROI_INSPECTOR_STATUS_LABEL)
+    assert label is not None
+    assert label.text() == "status text"

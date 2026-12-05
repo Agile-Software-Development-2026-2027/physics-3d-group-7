@@ -25,8 +25,14 @@ INSPECTOR_STATUS_ROI_ACTIVE: str = (
 )
 INSPECTOR_BUTTON_UNDO_ROI: str = "Undo Last Crop"
 INSPECTOR_TOOLTIP_UNDO_ROI: str = "Revert to the previous Region of Interest before the last accepted crop."
-INSPECTOR_LABEL_SELECT_FRAMES: str = "Select Frames:"
+INSPECTOR_LABEL_SELECT_FRAMES: str = "Select frames:"
 INSPECTOR_BUTTON_SAVE_CZI: str = "Save Cropped CZI"
 INSPECTOR_TOOLTIP_SAVE_CZI: str = (
     "Save the current CZI file as a new CZI file cropped to the active ROI and selected frame range."
 )
+ROI_SAVE_DIALOG_TITLE: str = "Save CZI with ROI and Frame Range"
+STATUS_SAVING_CZI: str = "Saving cropped CZI to {name}: {progress}%"
+STATUS_CZI_SAVED: str = "Saved cropped CZI to '{path}'"
+STATUS_CZI_SAVE_FAILED: str = "Failed to save CZI: {reason}"
+STATUS_CZI_SAVE_SAME_FILE: str = "Cannot overwrite the currently open CZI file."
+STATUS_CZI_SAVE_OVERRIDE_FILE: str = "The file '{file}' already exists. Do you want to overwrite it?"
