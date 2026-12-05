@@ -81,3 +81,6 @@ disable = ["redefined-outer-name"]
 pythonpath = ["."]
 testpaths = ["tests"]
 addopts = "-v --cov=src --cov-fail-under=80 --cov-report=term-missing --cov-report=html"
+markers = [
+    "gpu: marks tests requiring a CUDA GPU device (auto-skipped on CPU-only hosts)",
+]

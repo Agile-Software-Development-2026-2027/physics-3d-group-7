@@ -5,6 +5,7 @@ remaining importable during development and CI parity testing.
 """
 
 from benchmarks.datasets import (
+    BENCHMARK_DATA_DIR_ENV,
     DEFAULT_DT_S,
     DEFAULT_VOXEL_UM,
     DatasetSpec,
@@ -40,6 +41,7 @@ from benchmarks.metrics import (
 )
 
 __all__ = [
+    "BENCHMARK_DATA_DIR_ENV",
     "BlobParityMetrics",
     "DEFAULT_DT_S",
     "DEFAULT_VOXEL_UM",

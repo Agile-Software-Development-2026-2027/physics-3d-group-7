@@ -1,6 +1,7 @@
 """Benchmark dataset registry, parameter presets, and synthetic ground-truth generators.
 
-This module resolves the real Zeiss CZI microscopy corpus in ``legacy/`` and provides
+This module resolves real Zeiss CZI microscopy datasets from a caller-supplied data
+directory (or the ``APKIT4D_BENCHMARK_DATA_DIR`` environment variable) and provides
 deterministic in-memory T0 synthetic 3D/4D generators (anisotropic blobs with touching
 pairs, illumination gradients, Poisson/Gaussian noise, and crossing/gapped trajectories)
 for reproducible benchmarking and CI parity tests.
@@ -9,6 +10,7 @@ for reproducible benchmarking and CI parity tests.
 from __future__ import annotations
 
 import logging
+import os
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -31,8 +33,8 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_VOXEL_UM: Final[tuple[float, float, float]] = (18.138, 2.812, 2.812)
 DEFAULT_DT_S: Final[float] = 0.0505
+BENCHMARK_DATA_DIR_ENV: Final[str] = "APKIT4D_BENCHMARK_DATA_DIR"
 _SQRT_3: Final[float] = float(np.sqrt(3.0))
-_DEFAULT_REPO_ROOT: Final[Path] = Path(__file__).resolve().parent.parent
 
 
 class DatasetTier(StrEnum):
@@ -56,8 +58,9 @@ class DatasetSpec:
         shape_tzyx: Expected 4D volume dimensions ``(T, Z, Y, X)``.
         voxel_um: Physical voxel spacing ``(z, y, x)`` in micrometers.
         dt_s: Acquisition frame interval in seconds.
-        czi_path: Resolved path to the ``.czi`` file, or ``None`` for synthetic datasets.
+        czi_path: Resolved path to the ``.czi`` file, or ``None`` if synthetic or unconfigured.
         blobs_parquet_path: Optional pre-extracted detections Parquet path for tracking benchmarks.
+        is_synthetic: True when this tier is generated in-memory rather than read from disk.
         description: Summary of the dataset's primary benchmarking role.
     """
 
@@ -68,19 +71,15 @@ class DatasetSpec:
     dt_s: float = DEFAULT_DT_S
     czi_path: Path | None = None
     blobs_parquet_path: Path | None = None
+    is_synthetic: bool = False
     description: str = ""
-
-    @property
-    def is_synthetic(self) -> bool:
-        """Return True when this tier is generated in-memory rather than read from disk."""
-        return self.czi_path is None
 
     @property
     def is_available(self) -> bool:
         """Return True when the dataset can be loaded in the current environment."""
-        if self.czi_path is None:
+        if self.is_synthetic:
             return True
-        return self.czi_path.is_file()
+        return self.czi_path is not None and self.czi_path.is_file()
 
 
 @dataclass(frozen=True)
@@ -100,22 +99,44 @@ class ParameterPreset:
     description: str = ""
 
 
-def get_dataset_registry(root: Path | None = None) -> dict[DatasetTier, DatasetSpec]:
-    """Return the full benchmark dataset registry resolved relative to ``root``.
+def _resolve_data_dir(data_dir: Path | str | None) -> Path | None:
+    """Resolve an explicit ``data_dir`` argument or fallback to ``APKIT4D_BENCHMARK_DATA_DIR``."""
+    if data_dir is not None:
+        return Path(data_dir)
+    env_val = os.environ.get(BENCHMARK_DATA_DIR_ENV)
+    return Path(env_val) if env_val else None
+
+
+def _resolve_candidate(base_dir: Path | None, *relative_candidates: str) -> Path | None:
+    """Return the first existing candidate under ``base_dir``, or the primary candidate path."""
+    if base_dir is None:
+        return None
+    for rel in relative_candidates:
+        candidate = base_dir / rel
+        if candidate.is_file():
+            return candidate
+    return base_dir / relative_candidates[0]
+
+
+def get_dataset_registry(data_dir: Path | str | None = None) -> dict[DatasetTier, DatasetSpec]:
+    """Return the full benchmark dataset registry resolved relative to ``data_dir``.
 
     Args:
-        root: Repository root directory containing ``legacy/``. Defaults to the project root.
+        data_dir: Directory containing real ``.czi`` and optional ``_blobs.parquet`` files.
+            When ``None``, falls back to the ``APKIT4D_BENCHMARK_DATA_DIR`` environment
+            variable; if neither is set, real dataset paths are ``None`` and only synthetic
+            T0 tiers are available.
 
     Returns:
         Mapping from ``DatasetTier`` to ``DatasetSpec``.
     """
-    base = root if root is not None else _DEFAULT_REPO_ROOT
-    legacy_dir = base / "legacy"
+    base_dir = _resolve_data_dir(data_dir)
     return {
         DatasetTier.T0_SMALL: DatasetSpec(
             tier=DatasetTier.T0_SMALL,
             name="Synthetic Ground-Truth (Small)",
             shape_tzyx=(10, 32, 128, 128),
+            is_synthetic=True,
             description=(
                 "Fast CI synthetic suite with known centroids, touching pairs, and crossing/gapped tracks."
             ),
@@ -124,66 +145,75 @@ def get_dataset_registry(root: Path | None = None) -> dict[DatasetTier, DatasetS
             tier=DatasetTier.T0_MEDIUM,
             name="Synthetic Ground-Truth (Medium)",
             shape_tzyx=(50, 64, 256, 256),
+            is_synthetic=True,
             description="Larger synthetic volumetric and tracking suite without external CZI dependencies.",
         ),
         DatasetTier.T1: DatasetSpec(
             tier=DatasetTier.T1,
             name="Experiment-933-Crop-02",
             shape_tzyx=(600, 11, 100, 100),
-            czi_path=legacy_dir / "Experiment-933-Crop-02.czi",
-            blobs_parquet_path=legacy_dir / "Experiment-933-Crop-02_blobs.parquet",
+            czi_path=_resolve_candidate(base_dir, "Experiment-933-Crop-02.czi"),
+            blobs_parquet_path=_resolve_candidate(base_dir, "Experiment-933-Crop-02_blobs.parquet"),
             description="Fast multi-frame and end-to-end batch/tracking smoke benchmark.",
         ),
         DatasetTier.T2: DatasetSpec(
             tier=DatasetTier.T2,
             name="Experiment-933-Crop-01",
             shape_tzyx=(600, 21, 150, 150),
-            czi_path=legacy_dir / "us_vs_us" / "Experiment-933-Crop-01.czi",
-            blobs_parquet_path=legacy_dir / "us_vs_us" / "Experiment-933-Crop-01_blobs.parquet",
+            czi_path=_resolve_candidate(
+                base_dir,
+                "Experiment-933-Crop-01.czi",
+                "us_vs_us/Experiment-933-Crop-01.czi",
+            ),
+            blobs_parquet_path=_resolve_candidate(
+                base_dir,
+                "Experiment-933-Crop-01_blobs.parquet",
+                "us_vs_us/Experiment-933-Crop-01_blobs.parquet",
+            ),
             description="Tracking parity and linker comparison corpus (35,754 blobs across 600 frames).",
         ),
         DatasetTier.T3: DatasetSpec(
             tier=DatasetTier.T3,
             name="Experiment-933-timeCrop-10frames",
             shape_tzyx=(10, 95, 512, 512),
-            czi_path=legacy_dir / "Experiment-933-timeCrop-10frames.czi",
-            blobs_parquet_path=legacy_dir / "Experiment-933-timeCrop-10frames_blobs.parquet",
+            czi_path=_resolve_candidate(base_dir, "Experiment-933-timeCrop-10frames.czi"),
+            blobs_parquet_path=_resolve_candidate(base_dir, "Experiment-933-timeCrop-10frames_blobs.parquet"),
             description="Primary full-resolution volumetric micro- and macro-benchmark (24.9M voxels/frame).",
         ),
         DatasetTier.T4: DatasetSpec(
             tier=DatasetTier.T4,
             name="Experiment-933-Lightfield 4D Processing-03",
             shape_tzyx=(2378, 95, 512, 512),
-            czi_path=legacy_dir / "Experiment-933-Lightfield 4D Processing-03.czi",
+            czi_path=_resolve_candidate(base_dir, "Experiment-933-Lightfield 4D Processing-03.czi"),
             description="11 GB stress and soaking benchmark for I/O, RAM, and GPU VRAM stability.",
         ),
     }
 
 
-def resolve_dataset(tier: DatasetTier, root: Path | None = None) -> DatasetSpec:
+def resolve_dataset(tier: DatasetTier, data_dir: Path | str | None = None) -> DatasetSpec:
     """Resolve a single dataset tier specification.
 
     Args:
         tier: Dataset tier to resolve.
-        root: Optional repository root directory.
+        data_dir: Optional directory containing real benchmark datasets.
 
     Returns:
         Resolved ``DatasetSpec``.
     """
-    return get_dataset_registry(root=root)[tier]
+    return get_dataset_registry(data_dir=data_dir)[tier]
 
 
-def is_dataset_available(tier: DatasetTier, root: Path | None = None) -> bool:
+def is_dataset_available(tier: DatasetTier, data_dir: Path | str | None = None) -> bool:
     """Check whether a dataset tier is available on disk (or synthetic in-memory).
 
     Args:
         tier: Dataset tier to check.
-        root: Optional repository root directory.
+        data_dir: Optional directory containing real benchmark datasets.
 
     Returns:
         True if the dataset can be loaded.
     """
-    return resolve_dataset(tier, root=root).is_available
+    return resolve_dataset(tier, data_dir=data_dir).is_available
 
 
 def get_parameter_presets() -> dict[str, ParameterPreset]:

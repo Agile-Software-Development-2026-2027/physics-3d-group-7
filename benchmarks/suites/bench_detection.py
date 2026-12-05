@@ -1,0 +1,175 @@
+"""Blob detection benchmark suite (Stages 3.x: LoG, seeds, watershed, stats, and find_blobs)."""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+import numpy as np
+import pandas as pd
+from numpy.typing import NDArray
+
+from apkit4d.core.models import DetectionConfig
+from apkit4d.detection.blob_detection import (
+    find_blobs,
+    find_seeds,
+    log_response,
+    max_by_label,
+    stats_by_label,
+    watershed_from_seeds,
+)
+from apkit4d.detection.preprocessing import preprocess
+from benchmarks.datasets import get_parameter_presets
+from benchmarks.metrics import ParityTier, compare_blobs, evaluate_blob_parity
+from benchmarks.suites import SuiteContext, load_single_frame
+from benchmarks.telemetry import BenchmarkCaseResult, BenchmarkTiming, StageTimer, run_with_warmup
+
+logger = logging.getLogger(__name__)
+
+
+def _profile_detection_stages_cpu_ref(
+    preproc: NDArray[np.float32],
+    raw: NDArray[Any],
+    det_cfg: DetectionConfig,
+    voxel_um: tuple[float, float, float],
+) -> tuple[dict[str, float], int]:
+    """Run one instrumented pass of the detection sub-stages to report per-stage timing."""
+    timer = StageTimer()
+    with timer.stage("log_response"):
+        smoothed, response = log_response(preproc, det_cfg, voxel_um)
+    with timer.stage("find_seeds"):
+        seeds = find_seeds(response, det_cfg, voxel_um)
+    n_seeds = int(len(seeds))
+    if n_seeds == 0:
+        return timer.summary_ms(), 0
+
+    with timer.stage("watershed_from_seeds"):
+        labels = watershed_from_seeds(smoothed, seeds, det_cfg)
+    n_lab = n_seeds + 1
+    with timer.stage("max_by_label_and_mask"):
+        peaks = max_by_label(labels, smoothed, n_lab)
+        labels[smoothed < det_cfg.grow_frac * peaks[labels]] = 0
+    with timer.stage("stats_by_label"):
+        _ = stats_by_label(labels, raw, n_lab)
+
+    return timer.summary_ms(), n_seeds
+
+
+def _run_detection_backend(
+    preproc: NDArray[np.float32],
+    raw: NDArray[Any],
+    det_cfg: DetectionConfig,
+    voxel_um: tuple[float, float, float],
+    backend: str,
+) -> pd.DataFrame:
+    """Dispatch full ``find_blobs`` execution to the requested backend."""
+    if backend == "cpu_ref":
+        blobs, _labels, _resp = find_blobs(
+            image=preproc,
+            p=det_cfg,
+            voxel_dim=voxel_um,
+            intensity=raw,
+            frame=0,
+        )
+        return blobs
+    raise NotImplementedError(f"Detection backend '{backend}' is not yet registered.")
+
+
+def run_detection_suite(ctx: SuiteContext) -> list[BenchmarkCaseResult]:
+    """Benchmark 3D blob detection end-to-end and per sub-stage.
+
+    Args:
+        ctx: Shared suite execution context.
+
+    Returns:
+        List of ``BenchmarkCaseResult`` entries.
+    """
+    raw, voxel_um = load_single_frame(ctx, frame_idx=0)
+    preset = get_parameter_presets()["default_fast"]
+    preproc = np.asarray(preprocess(raw, preset.preprocessing, voxel_um), dtype=np.float32)
+    det_cfg = preset.detection
+    n_voxels = int(raw.size)
+
+    results: list[BenchmarkCaseResult] = []
+    ref_blobs: pd.DataFrame | None = None
+
+    for backend in ctx.backends:
+        try:
+            blobs, timing = run_with_warmup(
+                lambda b=backend: _run_detection_backend(preproc, raw, det_cfg, voxel_um, b),
+                warmup=ctx.warmup,
+                repeats=ctx.repeats,
+            )
+        except NotImplementedError as exc:
+            results.append(
+                BenchmarkCaseResult(
+                    suite="detection",
+                    case_name="find_blobs_default",
+                    backend=backend,
+                    tier=ctx.tier.value,
+                    timing=BenchmarkTiming(
+                        warmup_runs=0,
+                        repeat_runs=0,
+                        median_ms=0.0,
+                        mean_ms=0.0,
+                        min_ms=0.0,
+                        max_ms=0.0,
+                        std_ms=0.0,
+                        peak_rss_mb=0.0,
+                    ),
+                    status="skipped",
+                    note=str(exc),
+                )
+            )
+            continue
+
+        stages_ms: dict[str, float] = {}
+        n_seeds: int | None = None
+        if backend == "cpu_ref":
+            stages_ms, n_seeds = _profile_detection_stages_cpu_ref(preproc, raw, det_cfg, voxel_um)
+            ref_blobs = blobs
+
+        parity_metrics_dict: dict[str, Any] | None = None
+        parity_verdict_dict: dict[str, Any] | None = None
+        if backend != "cpu_ref" and ref_blobs is not None:
+            pm = compare_blobs(
+                ref_blobs,
+                blobs,
+                diameter_xy_um=det_cfg.diameter_xy_um,
+                diameter_z_um=det_cfg.diameter_z_um,
+                voxel_um=voxel_um,
+            )
+            pv = evaluate_blob_parity(pm, ParityTier.TIER_1_EXACT)
+            parity_metrics_dict = pm.to_dict()
+            parity_verdict_dict = pv.to_dict()
+
+        extra: dict[str, Any] = {
+            "shape_zyx": list(raw.shape),
+            "n_voxels": n_voxels,
+            "n_blobs": int(len(blobs)),
+        }
+        if n_seeds is not None:
+            extra["n_seeds"] = n_seeds
+
+        results.append(
+            BenchmarkCaseResult(
+                suite="detection",
+                case_name="find_blobs_default",
+                backend=backend,
+                tier=ctx.tier.value,
+                timing=timing,
+                stages_ms=stages_ms,
+                extra=extra,
+                parity_metrics=parity_metrics_dict,
+                parity_verdict=parity_verdict_dict,
+            )
+        )
+        logger.info(
+            "detection/find_blobs_default [%s] (%s): median=%.2f ms, blobs=%d",
+            backend,
+            ctx.tier.value,
+            timing.median_ms,
+            len(blobs),
+        )
+
+    return results
