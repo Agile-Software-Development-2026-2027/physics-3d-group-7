@@ -1,4 +1,4 @@
-"""Unit tests for benchmarks.datasets (registry, presets, and synthetic ground-truth generators)."""
+"""Unit tests for apkit4d.benchmarks.datasets (workload estimation, presets, and synthetic generators)."""
 
 from __future__ import annotations
 
@@ -9,12 +9,7 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 import pytest
 
-from apkit4d.core.models import BgMode, DetectionConfig, LinkerType, PreprocessingConfig, TrackingConfig
-from apkit4d.detection.blob_detection import DETECTION_COLUMNS, find_blobs
-from apkit4d.detection.preprocessing import preprocess
-from apkit4d.io.czi import CziInfo
-from apkit4d.tracking.linker import ParticleLinker
-from benchmarks.datasets import (
+from apkit4d.benchmarks.datasets import (
     ComplexityClass,
     SyntheticPreset,
     SyntheticTrackingConfig,
@@ -29,7 +24,12 @@ from benchmarks.datasets import (
     get_parameter_presets,
     get_tracking_presets,
 )
-from benchmarks.metrics import compare_blobs, compare_tracks
+from apkit4d.benchmarks.metrics import compare_blobs, compare_tracks
+from apkit4d.core.models import BgMode, DetectionConfig, LinkerType, PreprocessingConfig, TrackingConfig
+from apkit4d.detection.blob_detection import DETECTION_COLUMNS, find_blobs
+from apkit4d.detection.preprocessing import preprocess
+from apkit4d.io.czi import CziInfo
+from apkit4d.tracking.linker import ParticleLinker
 
 
 class TestWorkloadEstimationAndPresets:
@@ -76,7 +76,7 @@ class TestWorkloadEstimationAndPresets:
             dt_s=0.0505,
             dt_source="test",
         )
-        with patch("benchmarks.datasets.CziSource", return_value=fake_src):
+        with patch("apkit4d.benchmarks.datasets.CziSource", return_value=fake_src):
             wl = estimate_czi_workload(czi_file)
 
         fake_src.close.assert_called_once()

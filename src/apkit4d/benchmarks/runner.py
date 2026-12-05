@@ -2,10 +2,10 @@
 
 Usage examples::
 
-    uv run apkit4d.benchmark --suite all --synthetic small
-    uv run apkit4d.benchmark --input path/to/recording.czi --estimate
-    uv run apkit4d.benchmark --suite detection --input path/to/recording.czi --tag baseline
-    uv run apkit4d.benchmark --suite tracking --blobs path/to/blobs.parquet
+    uv run apkit4d benchmark --suite all --synthetic small
+    uv run apkit4d benchmark --input path/to/recording.czi --estimate
+    uv run apkit4d benchmark --suite detection --input path/to/recording.czi --tag baseline
+    uv run apkit4d benchmark --suite tracking --blobs path/to/blobs.parquet
 """
 
 from __future__ import annotations
@@ -20,14 +20,14 @@ from typing import Any
 
 import click
 
-from benchmarks.datasets import SyntheticPreset, WorkloadProfile
-from benchmarks.suites import SuiteContext
-from benchmarks.suites.bench_batch_pipeline import run_batch_pipeline_suite
-from benchmarks.suites.bench_detection import run_detection_suite
-from benchmarks.suites.bench_gpu_resilience import run_gpu_resilience_suite
-from benchmarks.suites.bench_preprocessing import run_preprocessing_suite
-from benchmarks.suites.bench_tracking import run_tracking_suite
-from benchmarks.telemetry import BenchmarkCaseResult, DeviceInfo, collect_device_info
+from apkit4d.benchmarks.datasets import SyntheticPreset, WorkloadProfile
+from apkit4d.benchmarks.suites import SuiteContext
+from apkit4d.benchmarks.suites.bench_batch_pipeline import run_batch_pipeline_suite
+from apkit4d.benchmarks.suites.bench_detection import run_detection_suite
+from apkit4d.benchmarks.suites.bench_gpu_resilience import run_gpu_resilience_suite
+from apkit4d.benchmarks.suites.bench_preprocessing import run_preprocessing_suite
+from apkit4d.benchmarks.suites.bench_tracking import run_tracking_suite
+from apkit4d.benchmarks.telemetry import BenchmarkCaseResult, DeviceInfo, collect_device_info
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +41,7 @@ SUITE_REGISTRY: dict[str, SuiteRunner] = {
     "gpu_resilience": run_gpu_resilience_suite,
 }
 
-DEFAULT_REPORT_DIR: Path = Path(__file__).resolve().parent / "reports"
+DEFAULT_REPORT_DIR: Path = Path("benchmarks/reports")
 
 
 def _sanitize_slug(text: str) -> str:

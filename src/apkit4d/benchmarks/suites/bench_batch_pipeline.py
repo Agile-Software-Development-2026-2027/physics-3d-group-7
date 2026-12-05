@@ -9,12 +9,12 @@ import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
+from apkit4d.benchmarks.datasets import get_parameter_presets
+from apkit4d.benchmarks.metrics import ParityTier, compare_blobs, evaluate_blob_parity
+from apkit4d.benchmarks.suites import SuiteContext, load_frame_sequence
+from apkit4d.benchmarks.telemetry import BenchmarkCaseResult, BenchmarkTiming, run_with_warmup
 from apkit4d.detection.blob_detection import find_blobs
 from apkit4d.detection.preprocessing import preprocess
-from benchmarks.datasets import get_parameter_presets
-from benchmarks.metrics import ParityTier, compare_blobs, evaluate_blob_parity
-from benchmarks.suites import SuiteContext, load_frame_sequence
-from benchmarks.telemetry import BenchmarkCaseResult, BenchmarkTiming, run_with_warmup
 
 logger = logging.getLogger(__name__)
 

@@ -8,12 +8,12 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from apkit4d.benchmarks.datasets import get_parameter_presets
+from apkit4d.benchmarks.metrics import ParityTier, compare_volumes, evaluate_volume_parity
+from apkit4d.benchmarks.suites import SuiteContext, load_single_frame
+from apkit4d.benchmarks.telemetry import BenchmarkCaseResult, BenchmarkTiming, run_with_warmup
 from apkit4d.core.models import PreprocessingConfig
 from apkit4d.detection.preprocessing import preprocess
-from benchmarks.datasets import get_parameter_presets
-from benchmarks.metrics import ParityTier, compare_volumes, evaluate_volume_parity
-from benchmarks.suites import SuiteContext, load_single_frame
-from benchmarks.telemetry import BenchmarkCaseResult, BenchmarkTiming, run_with_warmup
 
 logger = logging.getLogger(__name__)
 

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import logging
 
-from benchmarks.suites import SuiteContext
-from benchmarks.telemetry import (
+from apkit4d.benchmarks.suites import SuiteContext
+from apkit4d.benchmarks.telemetry import (
     BenchmarkCaseResult,
     BenchmarkTiming,
     collect_device_info,

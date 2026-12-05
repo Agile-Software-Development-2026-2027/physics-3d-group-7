@@ -1,4 +1,4 @@
-"""Unit tests for benchmarks.runner CLI and benchmark suites."""
+"""Unit tests for apkit4d.benchmarks.runner CLI and benchmark suites."""
 
 from __future__ import annotations
 
@@ -8,19 +8,19 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
-from benchmarks.datasets import (
+from apkit4d.benchmarks.datasets import (
     SyntheticPreset,
     SyntheticTrackingConfig,
     estimate_synthetic_workload,
     generate_synthetic_tracks,
 )
-from benchmarks.runner import (
+from apkit4d.benchmarks.runner import (
     cli,
     render_markdown_scorecard,
     run_benchmarks,
     write_benchmark_report,
 )
-from benchmarks.telemetry import BenchmarkCaseResult, BenchmarkTiming, collect_device_info
+from apkit4d.benchmarks.telemetry import BenchmarkCaseResult, BenchmarkTiming, collect_device_info
 
 
 class TestBenchmarkRunnerAndSuites:

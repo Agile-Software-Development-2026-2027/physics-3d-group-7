@@ -1,4 +1,4 @@
-"""Unit tests for benchmarks.telemetry (StageTimer, run_with_warmup, and device info)."""
+"""Unit tests for apkit4d.benchmarks.telemetry (StageTimer, run_with_warmup, and device info)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from benchmarks.telemetry import (
+from apkit4d.benchmarks.telemetry import (
     BenchmarkCaseResult,
     StageTimer,
     collect_device_info,

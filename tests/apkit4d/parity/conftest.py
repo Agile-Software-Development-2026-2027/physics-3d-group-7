@@ -16,11 +16,7 @@ import pandas as pd
 import pytest
 from numpy.typing import NDArray
 
-from apkit4d.core.models import DetectionConfig, PreprocessingConfig, TrackingConfig
-from apkit4d.detection.blob_detection import find_blobs
-from apkit4d.detection.preprocessing import preprocess
-from apkit4d.tracking.linker import ParticleLinker
-from benchmarks.datasets import (
+from apkit4d.benchmarks.datasets import (
     SyntheticTrackingConfig,
     SyntheticTrackingResult,
     SyntheticVolumeConfig,
@@ -28,7 +24,7 @@ from benchmarks.datasets import (
     generate_synthetic_tracks,
     generate_synthetic_volume,
 )
-from benchmarks.metrics import (
+from apkit4d.benchmarks.metrics import (
     ParityTier,
     compare_blobs,
     compare_tracks,
@@ -37,7 +33,11 @@ from benchmarks.metrics import (
     evaluate_track_parity,
     evaluate_volume_parity,
 )
-from benchmarks.telemetry import collect_device_info
+from apkit4d.benchmarks.telemetry import collect_device_info
+from apkit4d.core.models import DetectionConfig, PreprocessingConfig, TrackingConfig
+from apkit4d.detection.blob_detection import find_blobs
+from apkit4d.detection.preprocessing import preprocess
+from apkit4d.tracking.linker import ParticleLinker
 
 PreprocessingFn = Callable[
     [NDArray[Any], PreprocessingConfig, tuple[float, float, float]],

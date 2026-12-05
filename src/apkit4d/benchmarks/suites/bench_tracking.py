@@ -8,12 +8,12 @@ from typing import Any
 import pandas as pd
 
 from apkit4d.analysis.metrics import compute_track_statistics
+from apkit4d.benchmarks.datasets import get_tracking_presets
+from apkit4d.benchmarks.metrics import ParityTier, compare_tracks, evaluate_track_parity
+from apkit4d.benchmarks.suites import SuiteContext, load_blobs_table
+from apkit4d.benchmarks.telemetry import BenchmarkCaseResult, BenchmarkTiming, StageTimer, run_with_warmup
 from apkit4d.core.models import TrackingConfig
 from apkit4d.tracking.linker import ParticleLinker, TrackingResult
-from benchmarks.datasets import get_tracking_presets
-from benchmarks.metrics import ParityTier, compare_tracks, evaluate_track_parity
-from benchmarks.suites import SuiteContext, load_blobs_table
-from benchmarks.telemetry import BenchmarkCaseResult, BenchmarkTiming, StageTimer, run_with_warmup
 
 logger = logging.getLogger(__name__)
 

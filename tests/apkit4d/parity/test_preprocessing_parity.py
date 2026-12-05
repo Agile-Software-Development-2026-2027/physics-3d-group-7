@@ -5,8 +5,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from apkit4d.benchmarks.datasets import SyntheticVolumeResult, get_parameter_presets
 from apkit4d.detection.preprocessing import preprocess
-from benchmarks.datasets import SyntheticVolumeResult, get_parameter_presets
 from tests.apkit4d.parity.conftest import (
     PREPROCESSING_VARIANTS,
     ParityVariant,

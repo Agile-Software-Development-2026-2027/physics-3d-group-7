@@ -1,10 +1,6 @@
-"""Benchmarking, profiling, and scientific-parity validation tooling for apkit4d.
+"""Benchmarking, profiling, and scientific-parity validation tooling for apkit4d."""
 
-This package lives outside ``src/apkit4d`` so it is excluded from shipped wheels while
-remaining importable during development and CI parity testing.
-"""
-
-from benchmarks.datasets import (
+from apkit4d.benchmarks.datasets import (
     DEFAULT_DT_S,
     DEFAULT_VOXEL_UM,
     ComplexityClass,
@@ -25,7 +21,7 @@ from benchmarks.datasets import (
     get_parameter_presets,
     get_tracking_presets,
 )
-from benchmarks.metrics import (
+from apkit4d.benchmarks.metrics import (
     BlobParityMetrics,
     ParityTier,
     ParityVerdict,

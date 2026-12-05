@@ -11,8 +11,7 @@ import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
-from apkit4d.io.czi import CziSource
-from benchmarks.datasets import (
+from apkit4d.benchmarks.datasets import (
     SyntheticPreset,
     SyntheticTrackingConfig,
     SyntheticVolumeConfig,
@@ -24,6 +23,7 @@ from benchmarks.datasets import (
     generate_synthetic_tracks,
     generate_synthetic_volume,
 )
+from apkit4d.io.czi import CziSource
 
 logger = logging.getLogger(__name__)
 
