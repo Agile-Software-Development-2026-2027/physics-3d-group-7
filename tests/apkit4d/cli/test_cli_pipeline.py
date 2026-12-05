@@ -12,6 +12,7 @@ from click.testing import CliRunner
 from apkit4d.batching.export import save_batch_results
 from apkit4d.cli import cli
 from apkit4d.core import system
+from apkit4d.core.models import DetectionConfig
 from apkit4d.core.roi import RegionOfInterest
 from apkit4d.core.system import default_worker_count
 from apkit4d.io.table import read_table
@@ -440,10 +441,66 @@ def test_multiple_recordings_use_shared_parameters_and_write_separate_results(ru
     saved_recordings = set()
     for path in exports:
         saved = json.loads(path.read_text())
-        saved_recordings.add(pathlib.Path(saved["czi"]))
+        assert not pathlib.Path(saved["czi"]).is_absolute()
+        saved_recordings.add((path.parent / saved["czi"]).resolve())
         assert saved["tracking"]["min_len"] == 2
         assert (path.parent / saved["tracks_table"]).is_file()
-    assert saved_recordings == {first, second}
+    assert saved_recordings == {first.resolve(), second.resolve()}
+
+
+def test_ordered_czi_options_use_individual_parameters_and_separate_outputs(runner, tmp_path):
+    first = tmp_path / "source.czi"
+    second = tmp_path / "other.czi"
+    first.touch()
+    second.touch()
+    first_params = tmp_path / "low.json"
+    last_params = tmp_path / "high.json"
+    first_params.write_text(json.dumps({"blob": {"threshold": 0.2}}))
+    last_params.write_text(json.dumps({"blob": {"threshold": 0.8}}))
+    output = tmp_path / "exports"
+
+    def detect(**kwargs):
+        return save_results(kwargs["out_dir"], kwargs["czi"])
+
+    with patch("apkit4d.cli.commands.pipeline.run_batch", side_effect=detect) as mock_run:
+        result = runner.invoke(
+            cli,
+            [
+                "pipeline",
+                "--czi",
+                str(first),
+                "--json",
+                str(first_params),
+                "--czi",
+                str(second),
+                f"--czi={first}",
+                f"--json={last_params}",
+                "--only",
+                "detection",
+                "--out",
+                str(output),
+            ],
+        )
+
+    assert result.exit_code == 0, result.output
+    calls = [call.kwargs for call in mock_run.call_args_list]
+    assert [call["czi"] for call in calls] == [first, second, first]
+    assert [call["blob_params"].threshold for call in calls] == [0.2, DetectionConfig().threshold, 0.8]
+    assert len(list(output.glob("*/*_blobs_params.json"))) == 3
+
+
+@pytest.mark.parametrize("duplicate", [False, True])
+def test_json_requires_its_own_preceding_czi(runner, tmp_path, duplicate):
+    czi = tmp_path / "source.czi"
+    czi.touch()
+    params = write_params(tmp_path, {})
+    pair = ["--json", str(params)]
+    args = ["--czi", str(czi), *pair, *pair] if duplicate else [*pair, "--czi", str(czi)]
+
+    result = runner.invoke(cli, ["pipeline", *args])
+
+    assert result.exit_code == 2
+    assert "Each --json must follow its own --czi." in result.output
 
 
 def test_multiple_recordings_continue_after_a_failure(runner, tmp_path):

@@ -93,7 +93,13 @@ def status(window):
 
 def test_open_action_emits_the_chosen_json(window, qtbot, saved, monkeypatch):
     _, params = saved
-    monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *args: ([str(params)], ""))
+    params = params.rename(params.with_name("experiment.json"))
+
+    def choose_json(_parent, _title, _directory, file_filter):
+        assert file_filter == "Recordings and results (*.czi *.json)"
+        return [str(params)], ""
+
+    monkeypatch.setattr(QFileDialog, "getOpenFileNames", choose_json)
     with qtbot.waitSignal(window.results_opened) as blocker:
         window.findChild(QAction, names.OPEN_ACTION).trigger()
     assert blocker.args == [params]
@@ -107,6 +113,7 @@ def test_cancelling_the_dialog_opens_nothing(window, qtbot, monkeypatch):
 
 def test_saved_results_open_on_their_recording(window, qtbot, saved):
     recording, params = saved
+    params = params.rename(params.with_name("experiment.json"))
     files = FileController(window, FakeRecording)
 
     with qtbot.waitSignal(files.loaded) as blocker:
@@ -228,16 +235,25 @@ def test_saved_results_fill_the_pipeline_and_the_view(qtbot, qapp, window, saved
     qtbot.waitUntil(lambda: view.show_blobs.call_args.args[0].n_points == 2, timeout=5000)
 
 
-def test_opened_results_can_be_exported_again_with_their_tracks_and_roi(qtbot, qapp, window, saved, tmp_path):
+@pytest.mark.parametrize("output_name", ["", "experiment 01"])
+def test_opened_results_can_be_exported_again_with_their_tracks_and_roi(
+    qtbot, qapp, window, saved, tmp_path, output_name
+):
     _, params = saved
     controller = open_in_the_app(qtbot, qapp, window, params, MagicMock())
     inspector = window.right_panel.batch_inspector
-    inspector.output_dir.setText(str(tmp_path / "again"))
+    folder = tmp_path / "again"
+    inspector.output_dir.setText(str(folder))
+    inspector.output_name.setText(output_name)
+    params_name = f"{output_name}.json" if output_name else "sample_blobs_params.json"
 
     controller.pipeline_controller.run_pipeline()
-    qtbot.waitUntil(lambda: (tmp_path / "again" / "sample_blobs_params.json").is_file(), timeout=10000)
+    qtbot.waitUntil(lambda: (folder / params_name).is_file(), timeout=10000)
+    wait_for_background_tasks()
 
-    again = json.loads((tmp_path / "again" / "sample_blobs_params.json").read_text())
+    again = json.loads((folder / params_name).read_text())
+    assert again["table"] == f"{output_name or 'sample'}_blobs.parquet"
+    assert again["tracks_table"] == f"{output_name or 'sample'}_tracks.parquet"
     assert again["roi"] == ROI.to_dict()
     assert again["tracking"]["min_len"] == 2
     assert read_table(tmp_path / "again" / again["table"])["frame"].tolist() == [0, 1, 1, 2]

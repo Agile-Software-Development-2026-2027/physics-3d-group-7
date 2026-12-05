@@ -20,6 +20,8 @@ def get_output_type_label(output_type: OutputType) -> str:
 
 # batch output
 BATCH_OUTPUT: str = "Output folder"
+BATCH_OUTPUT_NAME: str = "Output name"
+BATCH_OUTPUT_NAME_TOOLTIP: str = "Base name for all exported files. Leave blank to use the recording name."
 BATCH_BROWSE: str = "Browse..."
 BATCH_FORMAT: str = "Table format"
 BATCH_FRAMES: str = "Frames to export"

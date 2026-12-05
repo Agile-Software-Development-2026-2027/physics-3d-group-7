@@ -7,6 +7,7 @@ import json
 import logging
 from collections.abc import Sequence
 from enum import Enum
+from os.path import relpath
 from pathlib import Path
 from typing import Any
 
@@ -39,6 +40,30 @@ def json_serializable(obj: Any) -> Any:
     if isinstance(obj, np.ndarray):
         return obj.tolist()
     raise TypeError(f"Object of type {obj.__class__.__name__} is not JSON serializable")
+
+
+def write_results_metadata(params_path: Path, metadata: dict[str, Any]) -> None:
+    """Write result metadata to a JSON file.
+
+    The recording path is relative to the JSON folder when possible.
+
+    Args:
+        params_path: Destination JSON file path.
+        metadata: Result metadata to write, including the recording path if available.
+    """
+    saved = dict(metadata)
+    if "czi" in saved:
+        recording = Path(saved["czi"]).resolve()
+        try:
+            recording_path = Path(relpath(recording, params_path.parent.resolve())).as_posix()
+        except ValueError:
+            # Keep the absolute path when the CZI and JSON are on different Windows drives.
+            recording_path = recording.as_posix()
+        saved["czi"] = recording_path
+        info = saved.get("info")
+        if isinstance(info, dict) and "path" in info:
+            saved["info"] = {**info, "path": recording_path}
+    params_path.write_text(json.dumps(saved, indent=2, default=json_serializable), encoding="utf-8")
 
 
 def _resolve_num_frames(explicit_frames: int | None, metadata: dict[str, Any], seen_frames: int) -> int:
@@ -154,7 +179,7 @@ class StreamingDiskDetectionSink:
         final_meta["blobs_per_frame_mean"] = float(total_blobs / max(1, num_frames))
 
         self._params_path.parent.mkdir(parents=True, exist_ok=True)
-        self._params_path.write_text(json.dumps(final_meta, indent=2, default=json_serializable))
+        write_results_metadata(self._params_path, final_meta)
 
         logger.debug(
             "Finalized streaming disk sink: %d blobs across %d frames -> %s",

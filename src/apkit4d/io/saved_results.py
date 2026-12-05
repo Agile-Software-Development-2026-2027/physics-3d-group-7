@@ -35,7 +35,7 @@ class SavedResults:
     The json of saved results and the recording they belong to. The tables are read by ``load_session``.
 
     Attributes:
-        params_path: The ``<stem>_blobs_params.json`` file.
+        params_path: The JSON file describing the saved results.
         metadata: What the json contains.
         recording: The recording the results were computed on, None if it is neither where the json
             says nor next to the results.
@@ -119,9 +119,13 @@ class SavedResults:
                 raise FileNotFoundError(f"{name} not found next to {self.params_path.name}")
             return path
         # older exports do not name their tables, they only follow the naming convention
-        if not self.params_path.name.endswith(PARAMS_SUFFIX):
-            return None
-        return find_table(folder, self.params_path.name.removesuffix(PARAMS_SUFFIX), suffix)
+        if self.params_path.name.endswith(PARAMS_SUFFIX):
+            stem = self.params_path.name.removesuffix(PARAMS_SUFFIX)
+            table = find_table(folder, stem, suffix)
+            if table is not None:
+                return table
+        recording_stem = PureWindowsPath(self.recording_name).stem.replace(" ", "_")
+        return find_table(folder, recording_stem, suffix)
 
     def _params[T](self, key: str, build: Callable[[dict[str, Any]], T]) -> T | None:
         """The parameters saved under ``key``, None if they are missing or cannot be read."""
@@ -139,11 +143,11 @@ def read_saved_results(params_path: Path) -> SavedResults:
     """
     Read the json of saved results and look for their recording.
 
-    The recording is looked for where the json says, then next to the json and in the folder above it,
-    since results are often saved in a subfolder (like ``out``) of the recordings.
+    Relative recording paths are interpreted from the results folder first. The recording can
+    also be found by name next to the results or in their parent folder.
 
     Args:
-        params_path: The ``<stem>_blobs_params.json`` written by an export.
+        params_path: The JSON file written by an export.
 
     Raises:
         OSError: If the file cannot be read.
@@ -161,7 +165,8 @@ def read_saved_results(params_path: Path) -> SavedResults:
 def _find_recording(params_path: Path, written: str) -> Path | None:
     name = PureWindowsPath(written).name
     folder = params_path.parent
-    for candidate in (Path(written), folder / written, folder / name, folder.parent / name):
+    # Keep the working-directory lookup as a fallback for older exports.
+    for candidate in (folder / written, folder / name, folder.parent / name, Path(written)):
         if candidate.is_file():
             return candidate.resolve()
     return None
