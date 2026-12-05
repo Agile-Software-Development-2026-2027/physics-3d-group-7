@@ -2,6 +2,11 @@
 
 This guide explains how to do most tasks using ApKit4D. It assumes you have already [obtained the software](getting-started).
 
+TODO:
+
+- update the screenshots when the appearance of the app changes through this sprint
+- mention appearance settings for the blob in [blob detection](#blob-detection)
+
 ## Overview of the ApKit4D Graphical User Interface (GUI)
 
 Right after starting the ApKit4D GUI, you will see the **main window**, which contains a menu bar, a left panel, a right panel, and a center panel.
@@ -81,13 +86,22 @@ You can find blobs on each frame you move to by enabling the _Find blobs (curren
 
 The tracking and linking step is about linking the detected blobs across time frames. The 3D view will show the paths of the tracked blobs color mapped based on the speed of the blob. From the _Appearance_ section, it is also possible to color the paths using a flat color or using a different color for each one, to better discern them.
 
-Other then the linear assignment problem (LAP) we also have two greedy algorithms, the Brownian and the Conal. Being greedy algorithms, they are faster than the LAP, but they are also less accurate.
+Other than the linear assignment problem (LAP) we also have two greedy algorithms, the Brownian and the Conal. Being greedy algorithms, they are faster than the LAP, but they are also less accurate.
+
+For the tracking, the _Appearance_ section lets you change
+
+- the coloring strategy of the paths
+  - by _Speed_: the color of the path is based on the speed of the blob,
+  - by _Path_: the color of the path is based on the path ID, so each path has a different color,
+  - _Flat_: all paths have the same color, which you can choose from the color picker
+- the color map used to color the paths based on speed
+- and the trail length, i.e. how many previous frames to show for each path.
 
 ![tracking and linking](images/user_guide_tracking_linking.png)
 
 ### Exporting the results
 
-The last step of the pipeline collects the computed results and saves them on disk. You can choose between the [parquet](https://en.wikipedia.org/wiki/Apache_Parquet) (smaller) format or the CSV format, the ▶️ will run the export.
+The last step of the pipeline collects the computed results and saves them on disk. You can choose between the [parquet](https://en.wikipedia.org/wiki/Apache_Parquet) (smaller) format or the CSV format. The ▶️ runs the export.
 
 Three files will be produced in the example in the image below:
 
@@ -95,11 +109,24 @@ Three files will be produced in the example in the image below:
 - `Experiment-933-Crop-01_blobs_params.json`
 - `Experiment-933-Crop-01_blobs.parquet`
 
-The `tracks.parquet` file contains the information about the tracked and linked blobs, and the `blobs.parquet` file contains the detected blobs' information. The `blobs_params.json` file contains the parameters for the whole pipeline and references the other two files, so make sure to keep them together if you move them around.
+The `..._tracks.parquet` file contains the information about the tracked and linked blobs, and the `..._blobs.parquet` file contains the detected blobs' information. 
+
+> [!WARNING]
+> The `..._blobs_params.json` file contains the parameters for the whole pipeline and references the other two files, so make sure to keep them together if you move them around.
 
 Here you can also reduce the frame range further, by discarding the results for some of the computed frames, whose results won't be exported.
 
 ![exporting the results](images/user_guide_export.png)
+
+## The Visualization Sub-ROI
+
+The [ROI](#selecting-a-region-of-interest-roi-and-cropping-a-range-of-frames) excludes a portion of the original volume, ignores it, discards it. Only what remains is considered for processing.
+
+The **Visualization Sub-ROI** applies the same concepts but limits it to visualization: the volume outside the Sub-ROI is not discarded preprocessing results are still saved for it.
+
+The Sub-ROI is helpful to focus further on a specific region of the preexisting ROI. The Sub-ROI is retained when [exporting a video](#exporting-a-recording-as-a-video).
+
+![Visualization Sub-ROI](images/user_guide_sub_roi.png)
 
 ## Layers
 
@@ -115,12 +142,60 @@ Layers are useful when you want to focus on a specific aspect of the results. Th
 
 ## Exporting a recording as a video
 
-TODO
+```{image} images/user_guide_export_video.png
+:alt: export video dialog
+:width: 50%
+:align: left
+```
+
+If you have a file loaded, you can export a video of the recording by using the **File > Export as video...** menu in the menu bar. You can choose the output file name and format, as well as the frame range to export. The exported video will show the 3D view as it is currently configured, so you can use the [Layers](#layers) and you can adjust the zoom and rotation directly.
+
+The export video dialog lets choose a range of frames to include in the the video. This range needs to be necessarily contained in the range set in the [first step of the pipeline](#selecting-a-region-of-interest-roi-and-cropping-a-range-of-frames).
+
+The _Video Settings_ let you adjust
+
+- the video quality over file size ratio
+- the frames per second, which affects the speed of the produced video
+- the resolution of each frame in pixels
+- which video encoder standard to use (H265 and AV1 are more efficient when compressing but they may be slower or less supported in general)
+- the encoding preset is another indicator of quality (slower -> more video quality)
+
+The export will store an `.mp4` file on disk at the location you specified.
 
 ## Loading results back into the application
 
-TODO
+The results saved at the [end of the pipeline](#exporting-the-results) can be loaded back into the application. You can do so via dragging-and-dropping the `.json` produced by the export or by selecting the file via the menubar **File > Open...**.
+
+Since the `.json` file stores all the parameters of the pipeline and references the tabular results of [blob detection](#blob-detection) and [tracking](#tracking-and-linking), after loading the files you will see all the results being restored back into the application. This way you do not have to start from the beginning each time.
 
 ## Working with multiple CZI files at once
 
-TODO
+It is possible to run the processing on multiple `.czi` files in a queue. To do this you can navigate to **File > Open...** and select multiple files or drop a multiple selection in the application when there is no file loaded.
+
+At any time you can add other files by navigating to **File > Add files...**.
+
+> [!NOTE]
+> In general, **File > Open...** _replaces_ the current opened file(s).
+
+Right after loading more than one `.czi` file the _Multi-file processing_ pane will appear. You can toggle its visibility independently from the menu bar at **View > Multi-file processing**.
+
+In the pane, for each file you can apply the _Common settings_ or some specific settings for it. When you are done, you press the **Run** button.
+
+Once processing completes it will save the results separately for each input `.czi` file. In the example pictured below it stores the following file hierarchy
+
+```text
+multi
+└── apkit4d-batch-2026-12-05
+    ├── 1
+    │   ├── Experiment-933-Crop-01_blobs.parquet
+    │   ├── Experiment-933-Crop-01_blobs_params.json
+    │   └── Experiment-933-Crop-01_tracks.parquet
+    └── 2
+        ├── Experiment-933-Crop-02_blobs.parquet
+        ├── Experiment-933-Crop-02_blobs_params.json
+        └── Experiment-933-Crop-02_tracks.parquet
+```
+
+You will also be able to jump through the processed files by double-clicking on each of them. Here you will be able to see the results of the processing in the 3D view. Note that the line in bold corresponds to the currently selected file.
+
+![Multi file processing](images/user_guide_multi.png)
