@@ -76,23 +76,12 @@ uv run apkit4d pipeline --help
 To install ApKit4D as a desktop app run:
 
 ```bash
-scripts/install.sh install
+sudo apt install ./name.deb
 ```
-
-This will install ApKit4D as a `uv tool`, and will add the `.desktop` entry and app icon under the `$HOME/.local` of the current user.
-
-To uninstall everything run:
 
 ```bash
-scripts/install.sh uninstall
+sudo pacman -U name.tar.gz
 ```
-
-After installation the `apkit4d` executable will be available[^1].
-
-[^1]: It will also be possible to run it as a uv tool from anywhere: `uv tool run apkit4d`.
-
-> [!WARNING]
-> If `$HOME/.local/bin` is not in `$PATH` none of this will work.
 
 ## How to update the app
 
