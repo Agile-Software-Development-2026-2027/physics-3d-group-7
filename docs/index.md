@@ -24,6 +24,7 @@ cli-batching
 
 development-setup
 development-commands
+cli-benchmarking
 gui-style
 gui-library-choice
 cli-library-evaluation

@@ -1,4 +1,4 @@
-"""Unit tests for benchmarks.metrics (volume, blob, and trajectory parity comparators)."""
+"""Unit tests for apkit4d.benchmarks.metrics (volume, blob, and trajectory parity comparators)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from benchmarks.metrics import (
+from apkit4d.benchmarks.metrics import (
     ParityTier,
     adjusted_rand_index,
     compare_blobs,

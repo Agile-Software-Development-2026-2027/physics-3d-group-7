@@ -219,7 +219,7 @@ class BenchmarkCaseResult:
     suite: str
     case_name: str
     backend: str
-    tier: str
+    workload: str
     timing: BenchmarkTiming
     stages_ms: dict[str, float] = field(default_factory=dict)
     extra: dict[str, Any] = field(default_factory=dict)
@@ -234,7 +234,7 @@ class BenchmarkCaseResult:
             "suite": self.suite,
             "case_name": self.case_name,
             "backend": self.backend,
-            "tier": self.tier,
+            "workload": self.workload,
             "status": self.status,
             "note": self.note,
             "timing": self.timing.to_dict(),

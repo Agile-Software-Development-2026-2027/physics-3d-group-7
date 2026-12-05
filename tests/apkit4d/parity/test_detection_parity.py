@@ -5,11 +5,11 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from apkit4d.benchmarks.datasets import SyntheticVolumeResult
+from apkit4d.benchmarks.metrics import compare_blobs
 from apkit4d.core.models import BgMode, DetectionConfig, PreprocessingConfig
 from apkit4d.detection.blob_detection import DETECTION_COLUMNS, find_blobs
 from apkit4d.detection.preprocessing import preprocess
-from benchmarks.datasets import SyntheticVolumeResult
-from benchmarks.metrics import compare_blobs
 from tests.apkit4d.parity.conftest import (
     DETECTION_VARIANTS,
     DetectionFn,

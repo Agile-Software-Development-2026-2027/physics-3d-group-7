@@ -9,6 +9,10 @@ import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
+from apkit4d.benchmarks.datasets import get_parameter_presets
+from apkit4d.benchmarks.metrics import ParityTier, compare_blobs, evaluate_blob_parity
+from apkit4d.benchmarks.suites import SuiteContext, load_single_frame
+from apkit4d.benchmarks.telemetry import BenchmarkCaseResult, BenchmarkTiming, StageTimer, run_with_warmup
 from apkit4d.core.models import DetectionConfig
 from apkit4d.detection.blob_detection import (
     find_blobs,
@@ -19,10 +23,6 @@ from apkit4d.detection.blob_detection import (
     watershed_from_seeds,
 )
 from apkit4d.detection.preprocessing import preprocess
-from benchmarks.datasets import get_parameter_presets
-from benchmarks.metrics import ParityTier, compare_blobs, evaluate_blob_parity
-from benchmarks.suites import SuiteContext, load_single_frame
-from benchmarks.telemetry import BenchmarkCaseResult, BenchmarkTiming, StageTimer, run_with_warmup
 
 logger = logging.getLogger(__name__)
 
@@ -84,7 +84,21 @@ def run_detection_suite(ctx: SuiteContext) -> list[BenchmarkCaseResult]:
     Returns:
         List of ``BenchmarkCaseResult`` entries.
     """
-    raw, voxel_um = load_single_frame(ctx, frame_idx=0)
+    try:
+        raw, voxel_um = load_single_frame(ctx, frame_idx=0)
+    except FileNotFoundError as exc:
+        return [
+            BenchmarkCaseResult(
+                suite="detection",
+                case_name="find_blobs_default",
+                backend=ctx.backends[0] if ctx.backends else "cpu_ref",
+                workload=ctx.workload.label,
+                timing=BenchmarkTiming(0, 0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+                status="skipped",
+                note=str(exc),
+            )
+        ]
+
     preset = get_parameter_presets()["default_fast"]
     preproc = np.asarray(preprocess(raw, preset.preprocessing, voxel_um), dtype=np.float32)
     det_cfg = preset.detection
@@ -106,7 +120,7 @@ def run_detection_suite(ctx: SuiteContext) -> list[BenchmarkCaseResult]:
                     suite="detection",
                     case_name="find_blobs_default",
                     backend=backend,
-                    tier=ctx.tier.value,
+                    workload=ctx.workload.label,
                     timing=BenchmarkTiming(
                         warmup_runs=0,
                         repeat_runs=0,
@@ -143,9 +157,11 @@ def run_detection_suite(ctx: SuiteContext) -> list[BenchmarkCaseResult]:
             parity_metrics_dict = pm.to_dict()
             parity_verdict_dict = pv.to_dict()
 
+        mvox_per_s = (n_voxels / 1e6) / max(timing.median_ms / 1000.0, 1e-9)
         extra: dict[str, Any] = {
             "shape_zyx": list(raw.shape),
             "n_voxels": n_voxels,
+            "mvoxels_per_s": round(mvox_per_s, 2),
             "n_blobs": int(len(blobs)),
         }
         if n_seeds is not None:
@@ -156,7 +172,7 @@ def run_detection_suite(ctx: SuiteContext) -> list[BenchmarkCaseResult]:
                 suite="detection",
                 case_name="find_blobs_default",
                 backend=backend,
-                tier=ctx.tier.value,
+                workload=ctx.workload.label,
                 timing=timing,
                 stages_ms=stages_ms,
                 extra=extra,
@@ -165,10 +181,11 @@ def run_detection_suite(ctx: SuiteContext) -> list[BenchmarkCaseResult]:
             )
         )
         logger.info(
-            "detection/find_blobs_default [%s] (%s): median=%.2f ms, blobs=%d",
+            "detection/find_blobs_default [%s] (%s): median=%.2f ms (%.2f MVox/s), blobs=%d",
             backend,
-            ctx.tier.value,
+            ctx.workload.label,
             timing.median_ms,
+            mvox_per_s,
             len(blobs),
         )
 

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import logging
 
-from benchmarks.suites import SuiteContext
-from benchmarks.telemetry import (
+from apkit4d.benchmarks.suites import SuiteContext
+from apkit4d.benchmarks.telemetry import (
     BenchmarkCaseResult,
     BenchmarkTiming,
     collect_device_info,
@@ -28,7 +28,7 @@ def run_gpu_resilience_suite(ctx: SuiteContext) -> list[BenchmarkCaseResult]:
                 suite="gpu_resilience",
                 case_name="vram_stability_and_oom_fallback",
                 backend="gpu",
-                tier=ctx.tier.value,
+                workload=ctx.workload.label,
                 timing=BenchmarkTiming(
                     warmup_runs=0,
                     repeat_runs=0,
@@ -50,7 +50,7 @@ def run_gpu_resilience_suite(ctx: SuiteContext) -> list[BenchmarkCaseResult]:
             suite="gpu_resilience",
             case_name="vram_stability_and_oom_fallback",
             backend=dev.gpu_backend or "gpu",
-            tier=ctx.tier.value,
+            workload=ctx.workload.label,
             timing=BenchmarkTiming(
                 warmup_runs=0,
                 repeat_runs=0,
