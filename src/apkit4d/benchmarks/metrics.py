@@ -25,7 +25,7 @@ from scipy.stats import ks_2samp, spearmanr
 from skimage.metrics import structural_similarity
 
 from apkit4d.analysis.metrics import compute_track_statistics
-from benchmarks.datasets import DEFAULT_VOXEL_UM
+from apkit4d.benchmarks.datasets import DEFAULT_VOXEL_UM
 
 logger = logging.getLogger(__name__)
 

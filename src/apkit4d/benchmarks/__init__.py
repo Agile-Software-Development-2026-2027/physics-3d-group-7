@@ -1,30 +1,27 @@
-"""Benchmarking, profiling, and scientific-parity validation tooling for apkit4d.
+"""Benchmarking, profiling, and scientific-parity validation tooling for apkit4d."""
 
-This package lives outside ``src/apkit4d`` so it is excluded from shipped wheels while
-remaining importable during development and CI parity testing.
-"""
-
-from benchmarks.datasets import (
-    BENCHMARK_DATA_DIR_ENV,
+from apkit4d.benchmarks.datasets import (
     DEFAULT_DT_S,
     DEFAULT_VOXEL_UM,
-    DatasetSpec,
-    DatasetTier,
+    ComplexityClass,
     ParameterPreset,
+    SyntheticPreset,
     SyntheticTrackingConfig,
     SyntheticTrackingResult,
     SyntheticVolumeConfig,
     SyntheticVolumeResult,
+    WorkloadProfile,
+    classify_complexity,
+    estimate_blobs_workload,
+    estimate_czi_workload,
+    estimate_synthetic_workload,
     generate_synthetic_stack,
     generate_synthetic_tracks,
     generate_synthetic_volume,
-    get_dataset_registry,
     get_parameter_presets,
     get_tracking_presets,
-    is_dataset_available,
-    resolve_dataset,
 )
-from benchmarks.metrics import (
+from apkit4d.benchmarks.metrics import (
     BlobParityMetrics,
     ParityTier,
     ParityVerdict,
@@ -41,35 +38,36 @@ from benchmarks.metrics import (
 )
 
 __all__ = [
-    "BENCHMARK_DATA_DIR_ENV",
     "BlobParityMetrics",
+    "ComplexityClass",
     "DEFAULT_DT_S",
     "DEFAULT_VOXEL_UM",
-    "DatasetSpec",
-    "DatasetTier",
     "ParameterPreset",
     "ParityTier",
     "ParityVerdict",
+    "SyntheticPreset",
     "SyntheticTrackingConfig",
     "SyntheticTrackingResult",
     "SyntheticVolumeConfig",
     "SyntheticVolumeResult",
     "TrackParityMetrics",
     "VolumeParityMetrics",
+    "WorkloadProfile",
     "adjusted_rand_index",
+    "classify_complexity",
     "compare_blobs",
     "compare_tracks",
     "compare_volumes",
+    "estimate_blobs_workload",
+    "estimate_czi_workload",
+    "estimate_synthetic_workload",
     "evaluate_blob_parity",
     "evaluate_track_parity",
     "evaluate_volume_parity",
     "generate_synthetic_stack",
     "generate_synthetic_tracks",
     "generate_synthetic_volume",
-    "get_dataset_registry",
     "get_parameter_presets",
     "get_tracking_presets",
-    "is_dataset_available",
     "normalized_mutual_info",
-    "resolve_dataset",
 ]

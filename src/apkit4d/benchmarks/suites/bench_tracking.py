@@ -8,12 +8,12 @@ from typing import Any
 import pandas as pd
 
 from apkit4d.analysis.metrics import compute_track_statistics
+from apkit4d.benchmarks.datasets import get_tracking_presets
+from apkit4d.benchmarks.metrics import ParityTier, compare_tracks, evaluate_track_parity
+from apkit4d.benchmarks.suites import SuiteContext, load_blobs_table
+from apkit4d.benchmarks.telemetry import BenchmarkCaseResult, BenchmarkTiming, StageTimer, run_with_warmup
 from apkit4d.core.models import TrackingConfig
 from apkit4d.tracking.linker import ParticleLinker, TrackingResult
-from benchmarks.datasets import get_tracking_presets
-from benchmarks.metrics import ParityTier, compare_tracks, evaluate_track_parity
-from benchmarks.suites import SuiteContext, load_blobs_table
-from benchmarks.telemetry import BenchmarkCaseResult, BenchmarkTiming, StageTimer, run_with_warmup
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +65,7 @@ def run_tracking_suite(
                 suite="tracking",
                 case_name="all_presets",
                 backend=ctx.backends[0] if ctx.backends else "cpu_ref",
-                tier=ctx.tier.value,
+                workload=ctx.workload.label,
                 timing=BenchmarkTiming(
                     warmup_runs=0,
                     repeat_runs=0,
@@ -105,7 +105,7 @@ def run_tracking_suite(
                         suite="tracking",
                         case_name=preset_name,
                         backend=backend,
-                        tier=ctx.tier.value,
+                        workload=ctx.workload.label,
                         timing=BenchmarkTiming(
                             warmup_runs=0,
                             repeat_runs=0,
@@ -133,29 +133,34 @@ def run_tracking_suite(
                 parity_verdict_dict = pv.to_dict()
 
             n_tracks = int(track_res.tracks["track_id"].nunique()) if not track_res.tracks.empty else 0
+            det_per_s = n_detections / max(timing.median_ms / 1000.0, 1e-9)
+            blobs_per_frame = round(n_detections / float(n_frames), 2) if n_frames > 0 else 0.0
             results.append(
                 BenchmarkCaseResult(
                     suite="tracking",
                     case_name=preset_name,
                     backend=backend,
-                    tier=ctx.tier.value,
+                    workload=ctx.workload.label,
                     timing=timing,
                     stages_ms=stages_ms,
                     extra={
                         "n_detections": n_detections,
                         "n_frames": n_frames,
                         "n_tracks": n_tracks,
+                        "blobs_per_frame": blobs_per_frame,
+                        "detections_per_s": round(det_per_s, 1),
                     },
                     parity_metrics=parity_metrics_dict,
                     parity_verdict=parity_verdict_dict,
                 )
             )
             logger.info(
-                "tracking/%s [%s] (%s): median=%.2f ms, tracks=%d, detections=%d",
+                "tracking/%s [%s] (%s): median=%.2f ms (%.1f det/s), tracks=%d, detections=%d",
                 preset_name,
                 backend,
-                ctx.tier.value,
+                ctx.workload.label,
                 timing.median_ms,
+                det_per_s,
                 n_tracks,
                 n_detections,
             )

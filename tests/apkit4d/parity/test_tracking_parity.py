@@ -6,8 +6,8 @@ import pandas as pd
 import pytest
 
 from apkit4d.analysis.metrics import compute_track_statistics
+from apkit4d.benchmarks.datasets import SyntheticTrackingResult, get_tracking_presets
 from apkit4d.tracking.linker import ParticleLinker
-from benchmarks.datasets import SyntheticTrackingResult, get_tracking_presets
 from tests.apkit4d.parity.conftest import (
     TRACKING_VARIANTS,
     ParityVariant,
