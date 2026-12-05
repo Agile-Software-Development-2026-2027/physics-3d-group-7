@@ -44,7 +44,21 @@ def run_preprocessing_suite(
     Returns:
         List of ``BenchmarkCaseResult`` entries.
     """
-    raw, voxel_um = load_single_frame(ctx, frame_idx=0)
+    try:
+        raw, voxel_um = load_single_frame(ctx, frame_idx=0)
+    except FileNotFoundError as exc:
+        return [
+            BenchmarkCaseResult(
+                suite="preprocessing",
+                case_name="all_presets",
+                backend=ctx.backends[0] if ctx.backends else "cpu_ref",
+                workload=ctx.workload.label,
+                timing=BenchmarkTiming(0, 0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+                status="skipped",
+                note=str(exc),
+            )
+        ]
+
     all_presets = get_parameter_presets()
     selected = preset_names if preset_names is not None else tuple(all_presets.keys())
     n_voxels = int(raw.size)
@@ -67,7 +81,7 @@ def run_preprocessing_suite(
                         suite="preprocessing",
                         case_name=preset_name,
                         backend=backend,
-                        tier=ctx.tier.value,
+                        workload=ctx.workload.label,
                         timing=BenchmarkTiming(
                             warmup_runs=0,
                             repeat_runs=0,
@@ -100,7 +114,7 @@ def run_preprocessing_suite(
                     suite="preprocessing",
                     case_name=preset_name,
                     backend=backend,
-                    tier=ctx.tier.value,
+                    workload=ctx.workload.label,
                     timing=timing,
                     extra={
                         "shape_zyx": list(raw.shape),
@@ -112,11 +126,12 @@ def run_preprocessing_suite(
                 )
             )
             logger.info(
-                "preprocessing/%s [%s] (%s): median=%.2f ms, peak_rss=%.1f MB",
+                "preprocessing/%s [%s] (%s): median=%.2f ms (%.2f MVox/s), peak_rss=%.1f MB",
                 preset_name,
                 backend,
-                ctx.tier.value,
+                ctx.workload.label,
                 timing.median_ms,
+                mvox_per_s,
                 timing.peak_rss_mb,
             )
 

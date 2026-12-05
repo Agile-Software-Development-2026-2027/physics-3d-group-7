@@ -62,8 +62,23 @@ def run_batch_pipeline_suite(ctx: SuiteContext) -> list[BenchmarkCaseResult]:
     Returns:
         List of ``BenchmarkCaseResult`` entries.
     """
-    frames, voxel_um, _dt_s = load_frame_sequence(ctx, default_max_frames=5)
+    try:
+        frames, voxel_um, _dt_s = load_frame_sequence(ctx)
+    except FileNotFoundError as exc:
+        return [
+            BenchmarkCaseResult(
+                suite="batch_pipeline",
+                case_name="sequential",
+                backend=ctx.backends[0] if ctx.backends else "cpu_ref",
+                workload=ctx.workload.label,
+                timing=BenchmarkTiming(0, 0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+                status="skipped",
+                note=str(exc),
+            )
+        ]
+
     n_frames = len(frames)
+    total_voxels = sum(int(f.size) for f in frames)
     det_cfg = get_parameter_presets()["default_fast"].detection
 
     results: list[BenchmarkCaseResult] = []
@@ -82,7 +97,7 @@ def run_batch_pipeline_suite(ctx: SuiteContext) -> list[BenchmarkCaseResult]:
                     suite="batch_pipeline",
                     case_name=f"sequential_{n_frames}f",
                     backend=backend,
-                    tier=ctx.tier.value,
+                    workload=ctx.workload.label,
                     timing=BenchmarkTiming(
                         warmup_runs=0,
                         repeat_runs=0,
@@ -117,30 +132,33 @@ def run_batch_pipeline_suite(ctx: SuiteContext) -> list[BenchmarkCaseResult]:
 
         fps = n_frames / max(timing.median_ms / 1000.0, 1e-9)
         ms_per_frame = timing.median_ms / max(n_frames, 1)
+        mvox_per_s = (total_voxels / 1e6) / max(timing.median_ms / 1000.0, 1e-9)
         results.append(
             BenchmarkCaseResult(
                 suite="batch_pipeline",
                 case_name=f"sequential_{n_frames}f",
                 backend=backend,
-                tier=ctx.tier.value,
+                workload=ctx.workload.label,
                 timing=timing,
                 extra={
                     "n_frames": n_frames,
                     "n_blobs": int(len(blobs)),
                     "fps": round(fps, 3),
                     "ms_per_frame": round(ms_per_frame, 2),
+                    "mvoxels_per_s": round(mvox_per_s, 2),
                 },
                 parity_metrics=parity_metrics_dict,
                 parity_verdict=parity_verdict_dict,
             )
         )
         logger.info(
-            "batch_pipeline/sequential_%df [%s] (%s): median=%.2f ms (%.2f fps, %d blobs)",
+            "batch_pipeline/sequential_%df [%s] (%s): median=%.2f ms (%.2f fps, %.2f MVox/s, %d blobs)",
             n_frames,
             backend,
-            ctx.tier.value,
+            ctx.workload.label,
             timing.median_ms,
             fps,
+            mvox_per_s,
             len(blobs),
         )
 

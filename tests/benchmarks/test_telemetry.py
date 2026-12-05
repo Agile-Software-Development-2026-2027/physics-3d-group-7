@@ -70,7 +70,7 @@ class TestTelemetry:
             suite="unit",
             case_name="noop",
             backend="cpu_ref",
-            tier="T0_small",
+            workload="synthetic:small [S]",
             timing=timing,
             stages_ms={"s1": 1.2},
             extra={"n": 10},
