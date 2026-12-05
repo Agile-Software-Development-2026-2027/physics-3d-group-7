@@ -7,7 +7,6 @@ from apkit4d.gui.constants.application import CZI_SUFFIX, JSON_SUFFIX
 # center panel
 PLACEHOLDER: str = f"Drop {CZI_SUFFIX} recordings or {JSON_SUFFIX} results files here"
 # main window
-MOCK_SOURCE_NAME: str = "Mock Algae Session"
 WINDOW_TITLE_WITH_FILE: str = "{name} - {app}"
 STATUS_NO_FILE: str = "No file open"
 STATUS_OPENING: str = "Opening {name}..."
