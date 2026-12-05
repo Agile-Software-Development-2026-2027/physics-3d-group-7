@@ -2,12 +2,16 @@
 Controller coordinating the intensity histogram with volume data and preprocessing settings.
 """
 
+import math
+import time
+import weakref
+from collections.abc import Callable
 from functools import partial
 from typing import cast
 
 import numpy as np
 from numpy.typing import NDArray
-from PySide6.QtCore import QObject
+from PySide6.QtCore import QObject, QTimer
 
 from apkit4d.gui.controllers.task_runner import TaskRunner
 from apkit4d.gui.controllers.volume_controller import PreparedVolume, VolumeController
@@ -21,6 +25,56 @@ from apkit4d.gui.views.histograms.roi_intensity_histogram import (
     compute_roi_histogram_stats,
 )
 from apkit4d.gui.views.stages.preprocessing_inspector import PreprocessingInspector
+
+# During the playback a new volume comes for every frame. Computing and drawing both histograms for each one
+# slows the playback down (the tasks wait for the GIL, mostly while VTK draws the 3D view) and nobody can read
+# a histogram that changes tens of times per second. So they are recomputed at most this often.
+HISTOGRAM_UPDATE_INTERVAL_MS = 200
+
+
+class _RecomputeThrottle(QObject):
+    """
+    Lets the recompute for a new volume through at most once every `interval_ms`.
+
+    The first new volume after a quiet moment is computed at once, so a single change (a step, the end of
+    the playback) shows without delay. The new volumes that come too early are merged into one recompute,
+    which runs when the interval is over, so the last volume is always shown. A recompute for the same
+    volume (the user moves the intensity lines) runs at once, so the histogram follows the mouse.
+    """
+
+    def __init__(
+        self, interval_ms: int, recompute: Callable[[bool], None], parent: QObject | None = None
+    ) -> None:
+        super().__init__(parent)
+        # a weak reference: the controller keeps the throttle, and a strong one back would make a cycle that
+        # only the garbage collector frees, destroying the histograms at a random moment
+        self._recompute = weakref.WeakMethod(recompute)
+        self._interval_s = interval_ms / 1000
+        self._last_run = -math.inf
+        self._reset_range = False
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.timeout.connect(self._run)
+
+    def request(self, reset_range: bool) -> None:
+        """
+        Ask for a recompute. `reset_range` is True when the volume is new, and it is kept if a later
+        request merged with this one does not ask for it.
+        """
+        self._reset_range = self._reset_range or reset_range
+        if self._timer.isActive():
+            return
+        wait_s = self._last_run + self._interval_s - time.monotonic()
+        if not reset_range or wait_s <= 0:
+            self._run()
+        else:
+            self._timer.start(math.ceil(wait_s * 1000))
+
+    def _run(self) -> None:
+        reset_range, self._reset_range = self._reset_range, False
+        self._last_run = time.monotonic()
+        if (recompute := self._recompute()) is not None:
+            recompute(reset_range)
 
 
 class HistogramController(QObject):
@@ -54,7 +108,10 @@ class HistogramController(QObject):
         self._roi_in_flight_meta: tuple[int, bool] = (0, False)
 
         self._histogram.set_async_mode(True)
-        self._histogram.recompute_requested.connect(self._schedule_roi_recompute)
+        self._roi_throttle = _RecomputeThrottle(
+            HISTOGRAM_UPDATE_INTERVAL_MS, self._schedule_roi_recompute, self
+        )
+        self._histogram.recompute_requested.connect(self._roi_throttle.request)
 
         # preprocessed histogram background runner
         self._preproc_runner = TaskRunner(self)
@@ -67,7 +124,10 @@ class HistogramController(QObject):
 
         if self._preproc_histogram is not None:
             self._preproc_histogram.set_async_mode(True)
-            self._preproc_histogram.recompute_requested.connect(self._schedule_preproc_recompute)
+            self._preproc_throttle = _RecomputeThrottle(
+                HISTOGRAM_UPDATE_INTERVAL_MS, self._schedule_preproc_recompute, self
+            )
+            self._preproc_histogram.recompute_requested.connect(self._preproc_throttle.request)
 
         initial_params = pipeline_model.get_preproc_params()
         self._histogram.set_intensity_bounds(
