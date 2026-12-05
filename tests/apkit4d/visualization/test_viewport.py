@@ -1194,6 +1194,44 @@ class TestAppearance:
         viewport.clear()
         assert "tracks_highlighted" not in viewport.plotter.actors
 
+    def test_blobs_use_gaussian_mapper_with_default_size(self, viewport):
+        viewport.show_blobs(make_poly())
+
+        mapper = viewport.plotter.actors["blobs"].mapper
+        assert mapper.IsA("vtkPointGaussianMapper")
+        assert mapper.scale_factor == pytest.approx(4.0)
+
+    def test_set_blob_size_updates_existing_actor(self, viewport):
+        viewport.show_blobs(make_poly())
+        actor = viewport.plotter.actors["blobs"]
+
+        viewport.set_blob_size(6.5)
+
+        assert viewport.plotter.actors["blobs"] is actor
+        assert actor.mapper.scale_factor == pytest.approx(6.5)
+
+    def test_blob_size_chosen_before_showing_blobs_is_used(self, viewport):
+        viewport.set_blob_size(7.0)
+        viewport.show_blobs(make_poly())
+
+        assert viewport.plotter.actors["blobs"].mapper.scale_factor == pytest.approx(7.0)
+
+    def test_blob_appearance_stays_on_the_next_frames(self, viewport):
+        viewport.show_blobs(make_poly())
+        actor = viewport.plotter.actors["blobs"]
+
+        viewport.set_blob_size(6.5)
+        viewport.set_blob_color((0, 255, 0))
+
+        viewport.show_blobs(make_poly(2))
+
+        assert viewport.plotter.actors["blobs"] is actor
+        assert actor.mapper.scale_factor == pytest.approx(6.5)
+        np.testing.assert_array_equal(
+            viewport._blobs_poly.point_data["rgba"],
+            np.tile((0, 255, 0, 255), (viewport._blobs_poly.n_points, 1)),
+        )
+
 
 class TestViewportFpsTicker:
     def test_render_fps_starts_at_zero(self, viewport):
@@ -1390,6 +1428,36 @@ class TestViewportBlobsAndTrajectoriesSubRoi:
         assert "rgba" not in src_poly.point_data
         assert viewport._blobs_source_poly is not None
         assert viewport._blobs_source_poly.points[0, 0] == pytest.approx(2.0)
+
+    def test_set_blob_color_preserves_sub_roi_opacity(self, viewport):
+        _, src_poly = self._sample_blobs()
+        viewport.show_blobs(src_poly)
+        actor = viewport.plotter.actors["blobs"]
+
+        viewport.set_vis_sub_roi_bounds((1.0, 4.0, 1.0, 4.0, 1.0, 4.0))
+        viewport.set_vis_sub_roi_enabled(True)
+
+        alpha = viewport._blobs_poly.point_data["rgba"][:, 3].copy()
+
+        viewport.set_blob_color((0, 255, 0))
+
+        assert viewport.plotter.actors["blobs"] is actor
+        np.testing.assert_array_equal(
+            viewport._blobs_poly.point_data["rgba"][:, :3],
+            np.tile((0, 255, 0), (3, 1)),
+        )
+        np.testing.assert_array_equal(
+            viewport._blobs_poly.point_data["rgba"][:, 3],
+            alpha,
+        )
+
+        viewport.set_vis_sub_roi_enabled(False)
+
+        np.testing.assert_array_equal(
+            viewport._blobs_poly.point_data["rgba"],
+            np.tile((0, 255, 0, 255), (3, 1)),
+        )
+        assert "rgba" not in src_poly.point_data
 
     def test_trajectories_sub_roi_splits_reuses_actor_preserves_line_width_rgb_and_restores(self, viewport):
         prepared, src_poly = self._sample_trajectories(
