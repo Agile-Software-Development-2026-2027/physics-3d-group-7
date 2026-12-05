@@ -1,18 +1,23 @@
-"""Benchmark dataset registry, parameter presets, and synthetic ground-truth generators.
+"""Benchmark workload estimation, parameter presets, and synthetic ground-truth generators.
 
-This module resolves the real Zeiss CZI microscopy corpus in ``legacy/`` and provides
-deterministic in-memory T0 synthetic 3D/4D generators (anisotropic blobs with touching
-pairs, illumination gradients, Poisson/Gaussian noise, and crossing/gapped trajectories)
-for reproducible benchmarking and CI parity tests.
+This module provides:
+1. Header-only workload profiling and complexity classification (:class:`WorkloadProfile`,
+   :func:`estimate_czi_workload`, :func:`estimate_blobs_workload`,
+   :func:`estimate_synthetic_workload`) for arbitrary custom ``.czi`` / ``.parquet`` / ``.csv``
+   inputs without hardcoding experiment filenames.
+2. Canonical preprocessing, detection, and tracking parameter presets.
+3. Deterministic in-memory synthetic 3D/4D generators (anisotropic blobs with touching
+   pairs, illumination gradients, Poisson/Gaussian noise, and crossing/gapped trajectories)
+   for reproducible benchmarking and CI parity tests.
 """
 
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import Final
+from typing import Any, Final, Literal
 
 import numpy as np
 import pandas as pd
@@ -26,61 +31,105 @@ from apkit4d.core.models import (
     TrackingConfig,
 )
 from apkit4d.detection.blob_detection import DETECTION_COLUMNS
+from apkit4d.io.czi import CziSource
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_VOXEL_UM: Final[tuple[float, float, float]] = (18.138, 2.812, 2.812)
 DEFAULT_DT_S: Final[float] = 0.0505
 _SQRT_3: Final[float] = float(np.sqrt(3.0))
-_DEFAULT_REPO_ROOT: Final[Path] = Path(__file__).resolve().parent.parent
+_ESTIMATED_WORKING_BUFFERS: Final[float] = 6.0  # raw + f32 + smoothed + response + labels + scratch
+_BYTES_PER_F32: Final[float] = 4.0
+_BYTES_PER_MB: Final[float] = 1024.0 * 1024.0
 
 
-class DatasetTier(StrEnum):
-    """Benchmark dataset tiers from synthetic CI suites (T0) to full 11 GB stress data (T4)."""
+class SyntheticPreset(StrEnum):
+    """Built-in synthetic workload sizes for zero-dependency benchmarking and CI."""
 
-    T0_SMALL = "T0_small"
-    T0_MEDIUM = "T0_medium"
-    T1 = "T1"
-    T2 = "T2"
-    T3 = "T3"
-    T4 = "T4"
+    SMALL = "small"
+    MEDIUM = "medium"
+    LARGE = "large"
+
+
+class ComplexityClass(StrEnum):
+    """Automatic workload complexity bucket derived from volume size or detection count."""
+
+    S = "S"
+    M = "M"
+    L = "L"
+    XL = "XL"
+
+
+_SYNTHETIC_PRESET_SPECS: Final[dict[SyntheticPreset, tuple[tuple[int, int, int, int], int, int]]] = {
+    # preset -> (shape_tzyx, n_isolated_blobs, n_touching_pairs)
+    SyntheticPreset.SMALL: ((10, 32, 128, 128), 20, 4),
+    SyntheticPreset.MEDIUM: ((50, 64, 256, 256), 60, 10),
+    SyntheticPreset.LARGE: ((10, 95, 512, 512), 200, 30),
+}
 
 
 @dataclass(frozen=True)
-class DatasetSpec:
-    """Metadata and file locations for a benchmark dataset tier.
+class WorkloadProfile:
+    """Measured dimensions, complexity bucket, and smart defaults for a benchmark input.
 
     Attributes:
-        tier: Dataset tier identifier.
-        name: Human-readable dataset label.
-        shape_tzyx: Expected 4D volume dimensions ``(T, Z, Y, X)``.
+        name: Human-readable dataset or synthetic preset label.
+        source_kind: Origin of the benchmark data (``"synthetic"``, ``"czi"``, or ``"blobs"``).
+        complexity_class: Auto-assigned size bucket (``S``, ``M``, ``L``, or ``XL``).
         voxel_um: Physical voxel spacing ``(z, y, x)`` in micrometers.
         dt_s: Acquisition frame interval in seconds.
-        czi_path: Resolved path to the ``.czi`` file, or ``None`` for synthetic datasets.
-        blobs_parquet_path: Optional pre-extracted detections Parquet path for tracking benchmarks.
-        description: Summary of the dataset's primary benchmarking role.
+        anisotropy_ratio: Axial-to-lateral spacing ratio ``vz / vy``.
+        recommended_max_frames: Safe default frame limit for multi-frame/tracking suites.
+        recommended_repeats: Safe default timed repeat count.
+        shape_tzyx: 4D volume shape ``(T, Z, Y, X)`` when a volumetric source is present.
+        voxels_per_frame: Total voxels ``Z * Y * X`` in a single 3D frame.
+        estimated_frame_ram_mb: Rough working RAM footprint per frame during detection (MB).
+        czi_path: Path to the custom ``.czi`` recording, if applicable.
+        blobs_path: Path to the detections ``.parquet`` or ``.csv`` table, if applicable.
+        synthetic_preset: Synthetic size preset when ``source_kind == "synthetic"``.
+        n_detections: Total detection rows when a blobs table was inspected.
+        n_blob_frames: Distinct frame count in the inspected blobs table.
+        blobs_per_frame: Mean detections per frame when a blobs table was inspected.
     """
 
-    tier: DatasetTier
     name: str
-    shape_tzyx: tuple[int, int, int, int]
-    voxel_um: tuple[float, float, float] = DEFAULT_VOXEL_UM
-    dt_s: float = DEFAULT_DT_S
+    source_kind: Literal["synthetic", "czi", "blobs"]
+    complexity_class: ComplexityClass
+    voxel_um: tuple[float, float, float]
+    dt_s: float
+    anisotropy_ratio: float
+    recommended_max_frames: int
+    recommended_repeats: int
+    shape_tzyx: tuple[int, int, int, int] | None = None
+    voxels_per_frame: int | None = None
+    estimated_frame_ram_mb: float | None = None
     czi_path: Path | None = None
-    blobs_parquet_path: Path | None = None
-    description: str = ""
+    blobs_path: Path | None = None
+    synthetic_preset: SyntheticPreset | None = None
+    n_detections: int | None = None
+    n_blob_frames: int | None = None
+    blobs_per_frame: float | None = None
 
     @property
     def is_synthetic(self) -> bool:
-        """Return True when this tier is generated in-memory rather than read from disk."""
-        return self.czi_path is None
+        """Return True when this workload is generated in-memory."""
+        return self.source_kind == "synthetic"
 
     @property
-    def is_available(self) -> bool:
-        """Return True when the dataset can be loaded in the current environment."""
-        if self.czi_path is None:
-            return True
-        return self.czi_path.is_file()
+    def label(self) -> str:
+        """Compact display label combining source name and complexity bucket."""
+        return f"{self.name} [{self.complexity_class.value}]"
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize workload profile and input fingerprint to a JSON-compatible dict."""
+        data = asdict(self)
+        data["complexity_class"] = self.complexity_class.value
+        data["czi_path"] = str(self.czi_path) if self.czi_path is not None else None
+        data["blobs_path"] = str(self.blobs_path) if self.blobs_path is not None else None
+        data["synthetic_preset"] = self.synthetic_preset.value if self.synthetic_preset is not None else None
+        data["shape_tzyx"] = list(self.shape_tzyx) if self.shape_tzyx is not None else None
+        data["voxel_um"] = list(self.voxel_um)
+        return data
 
 
 @dataclass(frozen=True)
@@ -100,90 +149,204 @@ class ParameterPreset:
     description: str = ""
 
 
-def get_dataset_registry(root: Path | None = None) -> dict[DatasetTier, DatasetSpec]:
-    """Return the full benchmark dataset registry resolved relative to ``root``.
+def classify_complexity(voxels_per_frame: int) -> tuple[ComplexityClass, int, int]:
+    """Classify a 3D volume by per-frame voxel count and return safe benchmark defaults.
 
     Args:
-        root: Repository root directory containing ``legacy/``. Defaults to the project root.
+        voxels_per_frame: Number of voxels in a single 3D frame (``Z * Y * X``).
 
     Returns:
-        Mapping from ``DatasetTier`` to ``DatasetSpec``.
+        Tuple of ``(complexity_class, recommended_max_frames, recommended_repeats)``.
     """
-    base = root if root is not None else _DEFAULT_REPO_ROOT
-    legacy_dir = base / "legacy"
-    return {
-        DatasetTier.T0_SMALL: DatasetSpec(
-            tier=DatasetTier.T0_SMALL,
-            name="Synthetic Ground-Truth (Small)",
-            shape_tzyx=(10, 32, 128, 128),
-            description=(
-                "Fast CI synthetic suite with known centroids, touching pairs, and crossing/gapped tracks."
-            ),
-        ),
-        DatasetTier.T0_MEDIUM: DatasetSpec(
-            tier=DatasetTier.T0_MEDIUM,
-            name="Synthetic Ground-Truth (Medium)",
-            shape_tzyx=(50, 64, 256, 256),
-            description="Larger synthetic volumetric and tracking suite without external CZI dependencies.",
-        ),
-        DatasetTier.T1: DatasetSpec(
-            tier=DatasetTier.T1,
-            name="Experiment-933-Crop-02",
-            shape_tzyx=(600, 11, 100, 100),
-            czi_path=legacy_dir / "Experiment-933-Crop-02.czi",
-            blobs_parquet_path=legacy_dir / "Experiment-933-Crop-02_blobs.parquet",
-            description="Fast multi-frame and end-to-end batch/tracking smoke benchmark.",
-        ),
-        DatasetTier.T2: DatasetSpec(
-            tier=DatasetTier.T2,
-            name="Experiment-933-Crop-01",
-            shape_tzyx=(600, 21, 150, 150),
-            czi_path=legacy_dir / "us_vs_us" / "Experiment-933-Crop-01.czi",
-            blobs_parquet_path=legacy_dir / "us_vs_us" / "Experiment-933-Crop-01_blobs.parquet",
-            description="Tracking parity and linker comparison corpus (35,754 blobs across 600 frames).",
-        ),
-        DatasetTier.T3: DatasetSpec(
-            tier=DatasetTier.T3,
-            name="Experiment-933-timeCrop-10frames",
-            shape_tzyx=(10, 95, 512, 512),
-            czi_path=legacy_dir / "Experiment-933-timeCrop-10frames.czi",
-            blobs_parquet_path=legacy_dir / "Experiment-933-timeCrop-10frames_blobs.parquet",
-            description="Primary full-resolution volumetric micro- and macro-benchmark (24.9M voxels/frame).",
-        ),
-        DatasetTier.T4: DatasetSpec(
-            tier=DatasetTier.T4,
-            name="Experiment-933-Lightfield 4D Processing-03",
-            shape_tzyx=(2378, 95, 512, 512),
-            czi_path=legacy_dir / "Experiment-933-Lightfield 4D Processing-03.czi",
-            description="11 GB stress and soaking benchmark for I/O, RAM, and GPU VRAM stability.",
-        ),
-    }
+    if voxels_per_frame < 1_000_000:
+        return ComplexityClass.S, 20, 3
+    if voxels_per_frame < 10_000_000:
+        return ComplexityClass.M, 10, 3
+    if voxels_per_frame < 50_000_000:
+        return ComplexityClass.L, 5, 2
+    return ComplexityClass.XL, 3, 1
 
 
-def resolve_dataset(tier: DatasetTier, root: Path | None = None) -> DatasetSpec:
-    """Resolve a single dataset tier specification.
+def _classify_detection_complexity(n_detections: int) -> tuple[ComplexityClass, int, int]:
+    """Classify a blobs-only tracking workload by total detection row count."""
+    if n_detections < 5_000:
+        return ComplexityClass.S, 100, 3
+    if n_detections < 30_000:
+        return ComplexityClass.M, 100, 2
+    if n_detections < 150_000:
+        return ComplexityClass.L, 50, 2
+    return ComplexityClass.XL, 25, 1
+
+
+def _estimate_frame_ram_mb(voxels_per_frame: int) -> float:
+    """Estimate peak working memory (MB) for single-frame detection buffers."""
+    return round(
+        (float(voxels_per_frame) * _BYTES_PER_F32 * _ESTIMATED_WORKING_BUFFERS) / _BYTES_PER_MB,
+        2,
+    )
+
+
+def _read_blobs_summary(blobs_path: Path) -> tuple[int, int, float]:
+    """Inspect a Parquet or CSV blobs file and return ``(n_rows, n_frames, blobs_per_frame)``."""
+    suffix = blobs_path.suffix.lower()
+    if suffix == ".parquet":
+        df = pd.read_parquet(blobs_path, columns=["frame"])
+    elif suffix == ".csv":
+        df = pd.read_csv(blobs_path, usecols=["frame"])
+    else:
+        raise ValueError(f"Unsupported blobs table format '{blobs_path.suffix}'. Expected .parquet or .csv.")
+
+    n_rows = int(len(df))
+    n_frames = int(df["frame"].nunique()) if n_rows > 0 else 0
+    bpf = round(n_rows / float(n_frames), 2) if n_frames > 0 else 0.0
+    return n_rows, n_frames, bpf
+
+
+def _discover_sibling_blobs(czi_path: Path) -> Path | None:
+    """Look for ``<stem>_blobs.parquet`` or ``<stem>_blobs.csv`` next to ``czi_path``."""
+    stem = czi_path.stem
+    for suffix in (".parquet", ".csv"):
+        candidate = czi_path.with_name(f"{stem}_blobs{suffix}")
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def estimate_synthetic_workload(preset: SyntheticPreset | str = SyntheticPreset.SMALL) -> WorkloadProfile:
+    """Build a ``WorkloadProfile`` for one of the built-in synthetic presets."""
+    preset_enum = SyntheticPreset(preset)
+    shape_tzyx, _n_iso, _n_pairs = _SYNTHETIC_PRESET_SPECS[preset_enum]
+    _, nz, ny, nx = shape_tzyx
+    vox_per_frame = nz * ny * nx
+    complexity, rec_frames, rec_repeats = classify_complexity(vox_per_frame)
+    vz, vy, _vx = DEFAULT_VOXEL_UM
+    return WorkloadProfile(
+        name=f"synthetic:{preset_enum.value}",
+        source_kind="synthetic",
+        complexity_class=complexity,
+        voxel_um=DEFAULT_VOXEL_UM,
+        dt_s=DEFAULT_DT_S,
+        anisotropy_ratio=round(vz / max(vy, 1e-9), 3),
+        recommended_max_frames=min(shape_tzyx[0], rec_frames),
+        recommended_repeats=rec_repeats,
+        shape_tzyx=shape_tzyx,
+        voxels_per_frame=vox_per_frame,
+        estimated_frame_ram_mb=_estimate_frame_ram_mb(vox_per_frame),
+        synthetic_preset=preset_enum,
+    )
+
+
+def estimate_czi_workload(
+    czi_path: Path | str,
+    *,
+    blobs_path: Path | str | None = None,
+) -> WorkloadProfile:
+    """Inspect a custom ``.czi`` file header (without decoding frames) and estimate complexity.
 
     Args:
-        tier: Dataset tier to resolve.
-        root: Optional repository root directory.
+        czi_path: Path to any Zeiss ``.czi`` 3D/4D recording.
+        blobs_path: Optional path to a pre-extracted ``.parquet`` or ``.csv`` blobs table.
+            If omitted, looks for ``<stem>_blobs.parquet`` or ``<stem>_blobs.csv`` alongside
+            ``czi_path``.
 
     Returns:
-        Resolved ``DatasetSpec``.
+        ``WorkloadProfile`` with measured shape, voxel spacing, complexity class, and defaults.
+
+    Raises:
+        FileNotFoundError: If ``czi_path`` (or an explicit ``blobs_path``) does not exist.
     """
-    return get_dataset_registry(root=root)[tier]
+    czi = Path(czi_path)
+    if not czi.is_file():
+        raise FileNotFoundError(f"CZI file not found: {czi}")
+
+    resolved_blobs: Path | None
+    if blobs_path is not None:
+        resolved_blobs = Path(blobs_path)
+        if not resolved_blobs.is_file():
+            raise FileNotFoundError(f"Blobs table not found: {resolved_blobs}")
+    else:
+        resolved_blobs = _discover_sibling_blobs(czi)
+
+    src = CziSource(czi)
+    try:
+        info = src.info
+        shape_tzyx = (int(info.n_t), int(info.n_z), int(info.n_y), int(info.n_x))
+        voxel_um = info.voxel
+        dt_s = float(info.dt_s) if info.dt_s is not None else DEFAULT_DT_S
+    finally:
+        src.close()
+
+    vox_per_frame = shape_tzyx[1] * shape_tzyx[2] * shape_tzyx[3]
+    complexity, rec_frames, rec_repeats = classify_complexity(vox_per_frame)
+    vz, vy, _vx = voxel_um
+
+    n_det: int | None = None
+    n_blob_frames: int | None = None
+    bpf: float | None = None
+    if resolved_blobs is not None:
+        n_det, n_blob_frames, bpf = _read_blobs_summary(resolved_blobs)
+
+    return WorkloadProfile(
+        name=czi.stem,
+        source_kind="czi",
+        complexity_class=complexity,
+        voxel_um=voxel_um,
+        dt_s=dt_s,
+        anisotropy_ratio=round(vz / max(vy, 1e-9), 3),
+        recommended_max_frames=min(shape_tzyx[0], rec_frames),
+        recommended_repeats=rec_repeats,
+        shape_tzyx=shape_tzyx,
+        voxels_per_frame=vox_per_frame,
+        estimated_frame_ram_mb=_estimate_frame_ram_mb(vox_per_frame),
+        czi_path=czi,
+        blobs_path=resolved_blobs,
+        n_detections=n_det,
+        n_blob_frames=n_blob_frames,
+        blobs_per_frame=bpf,
+    )
 
 
-def is_dataset_available(tier: DatasetTier, root: Path | None = None) -> bool:
-    """Check whether a dataset tier is available on disk (or synthetic in-memory).
+def estimate_blobs_workload(
+    blobs_path: Path | str,
+    *,
+    dt_s: float = DEFAULT_DT_S,
+    voxel_um: tuple[float, float, float] = DEFAULT_VOXEL_UM,
+) -> WorkloadProfile:
+    """Inspect a standalone ``.parquet`` or ``.csv`` detections table for tracking benchmarks.
 
     Args:
-        tier: Dataset tier to check.
-        root: Optional repository root directory.
+        blobs_path: Path to a detections table containing a ``frame`` column.
+        dt_s: Frame interval in seconds used when resolving linker search gates.
+        voxel_um: Nominal physical voxel spacing ``(z, y, x)`` in micrometers.
 
     Returns:
-        True if the dataset can be loaded.
+        ``WorkloadProfile`` with detection counts, density, complexity class, and defaults.
+
+    Raises:
+        FileNotFoundError: If ``blobs_path`` does not exist.
     """
-    return resolve_dataset(tier, root=root).is_available
+    blobs = Path(blobs_path)
+    if not blobs.is_file():
+        raise FileNotFoundError(f"Blobs table not found: {blobs}")
+
+    n_det, n_blob_frames, bpf = _read_blobs_summary(blobs)
+    complexity, rec_frames, rec_repeats = _classify_detection_complexity(n_det)
+    vz, vy, _vx = voxel_um
+
+    return WorkloadProfile(
+        name=blobs.stem,
+        source_kind="blobs",
+        complexity_class=complexity,
+        voxel_um=voxel_um,
+        dt_s=dt_s,
+        anisotropy_ratio=round(vz / max(vy, 1e-9), 3),
+        recommended_max_frames=min(max(1, n_blob_frames), rec_frames),
+        recommended_repeats=rec_repeats,
+        blobs_path=blobs,
+        n_detections=n_det,
+        n_blob_frames=n_blob_frames,
+        blobs_per_frame=bpf,
+    )
 
 
 def get_parameter_presets() -> dict[str, ParameterPreset]:

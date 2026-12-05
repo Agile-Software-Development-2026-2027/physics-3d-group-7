@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pytest
@@ -10,41 +12,99 @@ import pytest
 from apkit4d.core.models import BgMode, DetectionConfig, LinkerType, PreprocessingConfig, TrackingConfig
 from apkit4d.detection.blob_detection import DETECTION_COLUMNS, find_blobs
 from apkit4d.detection.preprocessing import preprocess
+from apkit4d.io.czi import CziInfo
 from apkit4d.tracking.linker import ParticleLinker
 from benchmarks.datasets import (
-    DatasetTier,
+    ComplexityClass,
+    SyntheticPreset,
     SyntheticTrackingConfig,
     SyntheticVolumeConfig,
+    classify_complexity,
+    estimate_blobs_workload,
+    estimate_czi_workload,
+    estimate_synthetic_workload,
     generate_synthetic_stack,
     generate_synthetic_tracks,
     generate_synthetic_volume,
-    get_dataset_registry,
     get_parameter_presets,
     get_tracking_presets,
-    is_dataset_available,
-    resolve_dataset,
 )
 from benchmarks.metrics import compare_blobs, compare_tracks
 
 
-class TestDatasetRegistryAndPresets:
-    """Tests for dataset corpus resolution and canonical parameter presets."""
+class TestWorkloadEstimationAndPresets:
+    """Tests for WorkloadProfile complexity estimation and canonical parameter presets."""
 
-    def test_registry_contains_all_tiers(self, tmp_path: Path) -> None:
-        registry = get_dataset_registry(root=tmp_path)
-        assert set(registry.keys()) == set(DatasetTier)
+    def test_classify_complexity_buckets(self) -> None:
+        assert classify_complexity(100_000)[0] == ComplexityClass.S
+        assert classify_complexity(4_000_000)[0] == ComplexityClass.M
+        assert classify_complexity(24_900_000)[0] == ComplexityClass.L
+        assert classify_complexity(80_000_000)[0] == ComplexityClass.XL
 
-        t0_small = resolve_dataset(DatasetTier.T0_SMALL, root=tmp_path)
-        assert t0_small.is_synthetic
-        assert t0_small.is_available
-        assert t0_small.shape_tzyx == (10, 32, 128, 128)
-        assert is_dataset_available(DatasetTier.T0_SMALL, root=tmp_path)
+    def test_estimate_synthetic_workloads(self) -> None:
+        wl_s = estimate_synthetic_workload(SyntheticPreset.SMALL)
+        assert wl_s.is_synthetic
+        assert wl_s.complexity_class == ComplexityClass.S
+        assert wl_s.shape_tzyx == (10, 32, 128, 128)
+        assert wl_s.voxels_per_frame == 32 * 128 * 128
+        assert wl_s.estimated_frame_ram_mb is not None and wl_s.estimated_frame_ram_mb > 0.0
+        assert json.dumps(wl_s.to_dict())
 
-        # Real CZI tiers report unavailable when legacy/ is absent under tmp_path
-        t3 = resolve_dataset(DatasetTier.T3, root=tmp_path)
-        assert not t3.is_synthetic
-        assert not t3.is_available
-        assert not is_dataset_available(DatasetTier.T3, root=tmp_path)
+        wl_l = estimate_synthetic_workload("large")
+        assert wl_l.complexity_class == ComplexityClass.L
+        assert wl_l.shape_tzyx == (10, 95, 512, 512)
+
+    def test_estimate_czi_workload_with_auto_sibling_blobs(self, tmp_path: Path) -> None:
+        czi_file = tmp_path / "custom_recording.czi"
+        czi_file.write_bytes(b"")
+        blobs_file = tmp_path / "custom_recording_blobs.csv"
+        synth_tracks = generate_synthetic_tracks(SyntheticTrackingConfig(n_frames=8, seed=7))
+        synth_tracks.detections.to_csv(blobs_file, index=False)
+
+        fake_src = MagicMock()
+        fake_src.info = CziInfo(
+            path=str(czi_file),
+            n_t=10,
+            n_z=95,
+            n_y=512,
+            n_x=512,
+            n_c=1,
+            dtype="uint16",
+            px_size_x=2.812,
+            px_size_y=2.812,
+            px_size_z=18.138,
+            dt_s=0.0505,
+            dt_source="test",
+        )
+        with patch("benchmarks.datasets.CziSource", return_value=fake_src):
+            wl = estimate_czi_workload(czi_file)
+
+        fake_src.close.assert_called_once()
+        assert not wl.is_synthetic
+        assert wl.source_kind == "czi"
+        assert wl.complexity_class == ComplexityClass.L
+        assert wl.blobs_path == blobs_file
+        assert wl.n_detections == len(synth_tracks.detections)
+        assert wl.n_blob_frames == 8
+        assert wl.blobs_per_frame is not None and wl.blobs_per_frame > 0.0
+        assert json.dumps(wl.to_dict())
+
+    def test_estimate_blobs_workload_parquet_and_errors(self, tmp_path: Path) -> None:
+        synth = generate_synthetic_tracks(SyntheticTrackingConfig(n_frames=10, seed=11))
+        pq_path = tmp_path / "sample_blobs.parquet"
+        synth.detections.to_parquet(pq_path, index=False)
+
+        wl = estimate_blobs_workload(pq_path)
+        assert wl.source_kind == "blobs"
+        assert wl.complexity_class == ComplexityClass.S
+        assert wl.n_detections == len(synth.detections)
+        assert wl.n_blob_frames == 10
+        assert wl.shape_tzyx is None
+
+        with pytest.raises(FileNotFoundError):
+            estimate_blobs_workload(tmp_path / "missing.parquet")
+        with pytest.raises(FileNotFoundError):
+            estimate_czi_workload(tmp_path / "missing.czi")
 
     def test_parameter_presets(self) -> None:
         presets = get_parameter_presets()
