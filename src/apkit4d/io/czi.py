@@ -368,3 +368,8 @@ def suggest_z_range(vol: np.ndarray) -> tuple[int, int, np.ndarray]:
         z_min, z_max = 0, n_z - 1
 
     return z_min, z_max, profile
+
+
+def save_cropped_czi() -> Path:
+    # TODO: implement
+    return Path("fakePath")
