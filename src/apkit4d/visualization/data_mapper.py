@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import colorsys
 from dataclasses import dataclass
-from enum import StrEnum
 from functools import lru_cache
 
 import matplotlib
@@ -12,6 +11,7 @@ import pyvista as pv
 from numpy.typing import NDArray
 
 from apkit4d.core.image import Image
+from apkit4d.visualization.color_mode import TrajectoryColorMode
 
 TRAJECTORY_REQUIRED_COLUMNS: tuple[str, ...] = ("track_id", "frame", "x_um", "y_um", "z_um")
 _CATEGORICAL_SATURATION = 0.85
@@ -19,14 +19,6 @@ _CATEGORICAL_VALUES = (0.96, 0.84)
 _GOLDEN_RATIO = 0.6180339887498949
 _SPEED_COLOR_PERCENTILE = 98.0
 _LUT_SIZE = 256
-
-
-class TrajectoryColorMode(StrEnum):
-    """Coloring mode for 3D trajectory rendering."""
-
-    SPEED = "speed"
-    TRACK_ID = "track_id"
-    FLAT = "flat"
 
 
 @dataclass(frozen=True)

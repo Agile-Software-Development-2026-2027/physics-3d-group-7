@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-import pandas as pd
-import pyvista as pv
 from PySide6.QtCore import QObject
+
+if TYPE_CHECKING:
+    import pandas as pd
+    import pyvista as pv
 
 from apkit4d.gui.constants import texts
 from apkit4d.gui.views.main_window import MainWindow

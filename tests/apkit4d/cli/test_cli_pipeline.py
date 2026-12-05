@@ -100,7 +100,7 @@ def test_workers_option_is_capped_at_physical_cores(runner: CliRunner, tmp_path:
         params_path=tmp_path / "params_output.json",
     )
 
-    with patch("apkit4d.cli.commands.pipeline.run_batch", return_value=mock_result) as mock_run:
+    with patch("apkit4d.batching.processor.run_batch", return_value=mock_result) as mock_run:
         result = runner.invoke(
             cli,
             ["pipeline", str(czi), "--only", "detection", "--params", str(params), "--workers", "99"],
@@ -153,7 +153,7 @@ def test_detection_runs_with_valid_params(
     )
 
     with patch(
-        "apkit4d.cli.commands.pipeline.run_batch",
+        "apkit4d.batching.processor.run_batch",
         return_value=mock_result,
     ) as mock_run:
         result = runner.invoke(
@@ -282,7 +282,7 @@ def test_pipeline_loads_saved_params(runner, tmp_path, monkeypatch):
     )
 
     with patch(
-        "apkit4d.cli.commands.pipeline.run_batch",
+        "apkit4d.batching.processor.run_batch",
         return_value=mock_result,
     ) as mock_run:
         result = runner.invoke(cli, ["pipeline", str(czi), "--only", "detection"])
@@ -333,7 +333,7 @@ def test_detection_is_followed_by_linking_next_to_the_results(runner, tmp_path):
     detected = save_results(tmp_path, czi)
     params = write_params(tmp_path, {"tracking": {"min_len": 2}})
 
-    with patch("apkit4d.cli.commands.pipeline.run_batch", return_value=detected) as mock_run:
+    with patch("apkit4d.batching.processor.run_batch", return_value=detected) as mock_run:
         result = runner.invoke(cli, ["pipeline", str(czi), "--params", str(params)])
 
     assert result.exit_code == 0, result.output
@@ -368,7 +368,7 @@ def test_the_roi_of_the_parameters_goes_to_the_detection(runner, tmp_path):
     params = write_params(tmp_path, {"roi": roi.to_dict()})
     detected = SimpleNamespace(num_blobs=0, num_frames=1, table_path=None, params_path=None)
 
-    with patch("apkit4d.cli.commands.pipeline.run_batch", return_value=detected) as mock_run:
+    with patch("apkit4d.batching.processor.run_batch", return_value=detected) as mock_run:
         result = runner.invoke(cli, ["pipeline", str(czi), "--params", str(params), "--only", "detection"])
 
     assert result.exit_code == 0, result.output
@@ -397,7 +397,7 @@ def test_invalid_parameters_are_reported(runner, tmp_path, params, message):
     czi.touch()
     detected = save_results(tmp_path, czi)
 
-    with patch("apkit4d.cli.commands.pipeline.run_batch", return_value=detected):
+    with patch("apkit4d.batching.processor.run_batch", return_value=detected):
         result = runner.invoke(cli, ["pipeline", str(czi), "--params", str(write_params(tmp_path, params))])
 
     assert result.exit_code == 1
@@ -426,7 +426,7 @@ def test_multiple_recordings_use_shared_parameters_and_write_separate_results(ru
     def detect(**kwargs):
         return save_results(kwargs["out_dir"], kwargs["czi"])
 
-    with patch("apkit4d.cli.commands.pipeline.run_batch", side_effect=detect) as mock_run:
+    with patch("apkit4d.batching.processor.run_batch", side_effect=detect) as mock_run:
         result = runner.invoke(
             cli, ["pipeline", str(first), str(second), "--params", str(params), "--out", str(output)]
         )
@@ -453,7 +453,7 @@ def test_multiple_recordings_continue_after_a_failure(runner, tmp_path):
     second.touch()
     detected = save_results(tmp_path, second)
 
-    with patch("apkit4d.cli.commands.pipeline.run_batch", side_effect=[ValueError("Invalid CZI"), detected]):
+    with patch("apkit4d.batching.processor.run_batch", side_effect=[ValueError("Invalid CZI"), detected]):
         result = runner.invoke(cli, ["pipeline", str(first), str(second), "--only", "detection"])
 
     assert result.exit_code == 1
@@ -473,7 +473,7 @@ def test_input_directory_processes_czi_files_in_filename_order(runner, tmp_path,
     output = tmp_path / "exports"
     detected = SimpleNamespace(num_blobs=0, num_frames=1, table_path=None, params_path=None)
 
-    with patch("apkit4d.cli.commands.pipeline.run_batch", return_value=detected) as mock_run:
+    with patch("apkit4d.batching.processor.run_batch", return_value=detected) as mock_run:
         result = runner.invoke(
             cli, ["pipeline", "--input-dir", str(tmp_path), "--only", "detection", "--out", str(output)]
         )

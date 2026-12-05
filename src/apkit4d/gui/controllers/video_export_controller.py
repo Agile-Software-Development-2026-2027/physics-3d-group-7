@@ -9,11 +9,13 @@ from __future__ import annotations
 
 from contextlib import suppress
 from pathlib import Path
-from typing import Final, Protocol
+from typing import TYPE_CHECKING, Final, Protocol
 
-import imageio
 from numpy.typing import NDArray
 from PySide6.QtCore import QObject, QTimer, Signal
+
+if TYPE_CHECKING:
+    import imageio
 
 from apkit4d.core.frame_range import FrameRange
 from apkit4d.gui.controllers.file_controller import FileController, FrameSource
@@ -392,6 +394,8 @@ class VideoExportController(QObject):
         if self._encoder != "AV1":  # doesn't support "-preset"
             ffmpeg_params += ["-preset", self._preset]
         try:
+            import imageio
+
             self._writer = imageio.get_writer(
                 self._output_path,
                 fps=self._fps,

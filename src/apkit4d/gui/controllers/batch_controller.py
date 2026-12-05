@@ -1,14 +1,14 @@
 """Export completed pipeline data using the existing table writer."""
 
+from __future__ import annotations
+
 import time
 from functools import partial
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import pandas as pd
 from PySide6.QtCore import QObject, Signal
 
-from apkit4d.batching.export import save_batch_results
-from apkit4d.batching.processor import BatchResult
 from apkit4d.core.frame_range import FrameRange
 from apkit4d.core.models import TrackingConfig
 from apkit4d.gui.constants import texts
@@ -18,6 +18,9 @@ from apkit4d.gui.controllers.task_runner import TaskRunner
 from apkit4d.gui.controllers.trajectory_linking_controller import TrajectoryLinkingController
 from apkit4d.gui.models.pipeline_model import PipelineStep, StepStatus
 from apkit4d.gui.views.main_window import MainWindow
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 
 class BatchController(QObject):
@@ -148,6 +151,8 @@ class BatchController(QObject):
             if frames is None:
                 raise ValueError("Select the frames to export.")
 
+            from apkit4d.batching.export import save_batch_results
+
             tracks, tracking_config = self._tracks_to_save()
             job = partial(
                 save_batch_results,
@@ -195,6 +200,8 @@ class BatchController(QObject):
         self._set_enabled()
         if self._pipeline.model.get_status(PipelineStep.BATCH) != StepStatus.RUNNING:
             return
+        from apkit4d.batching.processor import BatchResult
+
         if not isinstance(result, BatchResult):
             self._show_error(ValueError("Batch processing returned no result."))
             return

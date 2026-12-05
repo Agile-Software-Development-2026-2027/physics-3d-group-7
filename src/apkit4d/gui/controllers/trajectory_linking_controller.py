@@ -1,13 +1,14 @@
 """Controller for asynchronous trajectory linking and Stage 4 pipeline orchestration."""
 
+from __future__ import annotations
+
 import logging
 import math
 import time
 from functools import partial
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
-import pandas as pd
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from apkit4d.core.models import TrackingConfig
@@ -17,8 +18,11 @@ from apkit4d.gui.controllers.playback_controller import PlaybackController
 from apkit4d.gui.controllers.task_runner import TaskRunner
 from apkit4d.gui.controllers.trajectory_controller import TrajectoryController
 from apkit4d.gui.models.pipeline_model import PipelineModel, PipelineStep, StepStatus
-from apkit4d.tracking.linker import ParticleLinker, TrackingResult
-from apkit4d.tracking.motion import compute_xy_side_um
+
+if TYPE_CHECKING:
+    import pandas as pd
+
+    from apkit4d.tracking.linker import TrackingResult
 
 logger = logging.getLogger(__name__)
 
@@ -116,6 +120,8 @@ class TrajectoryLinkingController(QObject):
 
         self.result = None
 
+        from apkit4d.tracking.linker import ParticleLinker
+
         self._task_id = self._runner.run(
             partial(
                 ParticleLinker(config).link,
@@ -202,6 +208,8 @@ class TrajectoryLinkingController(QObject):
             )
             return
 
+        from apkit4d.tracking.motion import compute_xy_side_um
+
         detections, metadata = batch_results
         dt_s = metadata.get("info", {}).get("dt_s")
         xy_side_um = compute_xy_side_um(metadata)
@@ -249,7 +257,7 @@ class TrajectoryLinkingController(QObject):
             self._start_tracking_if_needed()
             return
 
-        tracking_result = cast(TrackingResult, result)
+        tracking_result = cast("TrackingResult", result)
         self.result = tracking_result
         self.result_ready.emit(self.result)
 

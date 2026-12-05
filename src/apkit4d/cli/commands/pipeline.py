@@ -5,20 +5,19 @@ The results are written like the Batch export of the app (``<stem>_blobs``, ``<s
 ``<stem>_blobs_params.json``), so they open in the app with ``apkit4d gui <json>`` or File > Open.
 """
 
+from __future__ import annotations
+
 import json
 import pathlib
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import click
 
-from apkit4d.batching.export import save_tracks
-from apkit4d.batching.processor import BatchResult, run_batch, stem_of
-from apkit4d.core.models import BatchConfig, DetectionConfig, PreprocessingConfig, TrackingConfig
-from apkit4d.core.roi import RegionOfInterest
 from apkit4d.core.system import clamp_worker_count, default_worker_count
-from apkit4d.io.saved_results import read_saved_results
-from apkit4d.tracking.linker import ParticleLinker
-from apkit4d.tracking.motion import compute_xy_side_um
+
+if TYPE_CHECKING:
+    from apkit4d.batching.processor import BatchResult
+    from apkit4d.core.models import BatchConfig
 
 __all__ = ["load_saved_params", "pipeline"]
 
@@ -154,6 +153,8 @@ def pipeline(
         raise click.UsageError("Specify at least one FILE or use --input-dir.")
 
     if input_dir is not None or len(file) > 1:
+        from apkit4d.core.models import BatchConfig
+
         if only == "linking" or any(path.suffix.lower() != ".czi" for path in file):
             raise click.UsageError("Multiple inputs must be CZI recordings for detection or full analysis.")
         entry = _read_params(params) if params is not None else {}
@@ -180,6 +181,8 @@ def pipeline(
     if is_saved_results:
         _link(recording, entry, format)
         return
+    from apkit4d.core.models import BatchConfig
+
     config = BatchConfig(workers=workers, chunk_size=chunk, output_format=format)
     result = _detect(recording, entry, first_frame, last_frame, config, out)
     if only != "detection":
@@ -236,6 +239,8 @@ def _create_output_folder(parent: pathlib.Path, recording: pathlib.Path) -> path
     Returns:
         The newly created directory.
     """
+    from apkit4d.batching.processor import stem_of
+
     name = f"{stem_of(recording)}-results"
     folder = parent / name
     suffix = 1
@@ -266,6 +271,10 @@ def _detect(
     out: pathlib.Path | None,
 ) -> BatchResult:
     """Detect the blobs of ``czi`` and save them like the Batch export of the app."""
+    from apkit4d.batching.processor import run_batch
+    from apkit4d.core.models import DetectionConfig, PreprocessingConfig
+    from apkit4d.core.roi import RegionOfInterest
+
     # Use frame values from CLI if provided otherwise use JSON values
     # Support legacy t0/t1 keys if first_frame/last_frame are missing
     start = first_frame if first_frame is not None else entry.get("first_frame", entry.get("t0", 0))
@@ -312,6 +321,12 @@ def _detect(
 
 def _link(params_path: pathlib.Path, entry: dict[str, Any], fmt: str) -> None:
     """Link the saved blobs of ``params_path`` into tracks, saved next to them."""
+    from apkit4d.batching.export import save_tracks
+    from apkit4d.core.models import TrackingConfig
+    from apkit4d.io.saved_results import read_saved_results
+    from apkit4d.tracking.linker import ParticleLinker
+    from apkit4d.tracking.motion import compute_xy_side_um
+
     try:
         session = read_saved_results(params_path).load_session()
     except (OSError, ValueError) as exc:

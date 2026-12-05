@@ -7,11 +7,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
-from typing import Any, Protocol, cast
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 import numpy as np
-import pandas as pd
-import pyvista as pv
 from numpy.typing import NDArray
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
 
@@ -25,10 +23,13 @@ from apkit4d.gui.controllers.trajectory_detection import DetectionData, detect_s
 from apkit4d.gui.controllers.volume_controller import PreparedVolume, VolumeController
 from apkit4d.gui.models.pipeline_model import PipelineModel, PipelineStep, StepStatus
 from apkit4d.gui.views.stages.blob_detection_inspector import BlobDetectionInspector
-from apkit4d.io.czi import CziSource
-from apkit4d.pipeline.contracts import CroppedFrame, PreprocessedFrame
-from apkit4d.pipeline.frame_stages import detect_blobs_in_frame
 from apkit4d.visualization.data_mapper import create_blob_mesh
+
+if TYPE_CHECKING:
+    import pandas as pd
+    import pyvista as pv
+
+    from apkit4d.io.czi import CziSource
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +49,9 @@ class BlobDetection:
 
 def detect_blobs(prepared: PreparedVolume, params: DetectionConfig) -> BlobDetection:
     """Runs in the worker thread: only the detection, the volume is already prepared."""
+    from apkit4d.pipeline.contracts import CroppedFrame, PreprocessedFrame
+    from apkit4d.pipeline.frame_stages import detect_blobs_in_frame
+
     cropped = CroppedFrame(
         frame=prepared.frame,
         raw_roi_volume=prepared.roi_volume,
@@ -246,6 +250,8 @@ class BlobDetectionController(QObject):
     def _show_precomputed_frame(self, frame: int) -> None:
         if self._precomputed_by_frame is None:
             return
+        import pandas as pd
+
         frame_df = self._precomputed_by_frame.get(frame, pd.DataFrame())
         if "response" in frame_df.columns and not frame_df.empty:
             seeds = frame_df["response"].dropna().to_numpy(dtype=np.float32)
@@ -372,7 +378,7 @@ class BlobDetectionController(QObject):
                 detect_kwargs["workers"] = clamp_worker_count(self._worker_count())
             detect_call = partial(
                 detect_sequence,
-                cast(CziSource, source),
+                cast("CziSource", source),
                 preproc,
                 blob,
                 roi,
@@ -530,6 +536,8 @@ class BlobDetectionController(QObject):
 
     def _clear_blobs(self, status: str):
         if self._view is not None:
+            import pyvista as pv
+
             self._view.show_blobs(pv.PolyData())  # an empty mesh removes the blobs
         self._inspector.set_detection_status(status)
 

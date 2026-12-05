@@ -6,10 +6,12 @@ from __future__ import annotations
 
 import copy
 from enum import StrEnum
-from typing import Any, assert_never
+from typing import TYPE_CHECKING, Any, assert_never
 
-import pandas as pd
 from PySide6.QtCore import QObject, Signal
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 from apkit4d.core.models import (
     DetectionConfig,

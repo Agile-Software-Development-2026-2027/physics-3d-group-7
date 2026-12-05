@@ -16,7 +16,7 @@ from apkit4d.gui.theme.themes import DEFAULT_THEME, THEME_COLORS
 from apkit4d.gui.views.widgets.accordion import AccordionSection
 from apkit4d.gui.views.widgets.color_button import ColorButton
 from apkit4d.gui.views.widgets.frame_slider import FrameSlider
-from apkit4d.visualization.data_mapper import TrajectoryColorMode
+from apkit4d.visualization.color_mode import TrajectoryColorMode
 
 __all__ = ["AppearanceSection"]
 

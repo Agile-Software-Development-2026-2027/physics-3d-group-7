@@ -20,11 +20,10 @@ from collections import deque
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
-from typing import Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 import numpy as np
 import psutil
-import pyvista as pv
 from attr import dataclass
 from numpy.typing import NDArray
 from PySide6.QtCore import QObject, QTimer, Signal
@@ -32,7 +31,6 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from apkit4d.core.image import Image
 from apkit4d.core.models import PreprocessingConfig
 from apkit4d.core.roi import RegionOfInterest, voxel_center_bounds
-from apkit4d.detection.preprocessing import suggest_window
 from apkit4d.gui.constants import texts
 from apkit4d.gui.controllers.file_controller import FrameSource
 from apkit4d.gui.controllers.task_runner import TaskRunner
@@ -43,9 +41,12 @@ from apkit4d.gui.models.frame_loading_config import (
     FrameLoadingMode,
 )
 from apkit4d.gui.views.main_window import MainWindow
-from apkit4d.pipeline.contracts import CroppedFrame, PreprocessedFrame
-from apkit4d.pipeline.frame_stages import crop_frame, prepare_frame, preprocess_frame
 from apkit4d.visualization.data_mapper import create_volume_grid
+
+if TYPE_CHECKING:
+    import pyvista as pv
+
+    from apkit4d.pipeline.contracts import PreprocessedFrame
 
 
 class VolumeView(Protocol):
@@ -138,7 +139,7 @@ class VolumeController(QObject):
         self._loading_is_preload = False
         self._preload_queue: deque[int] = deque()
         self._frame_loading_config = FrameLoadingConfig()
-        self._frame_cache = FrameCache[PreprocessedFrame](max_bytes=0)
+        self._frame_cache: FrameCache[PreprocessedFrame] = FrameCache(max_bytes=0)
         self._current_prepared_bytes = 0
         self._initial_available_bytes = 0
         self._preproc_generation = 0
@@ -235,6 +236,9 @@ class VolumeController(QObject):
     def _start_preprocessing(self, roi_volume: NDArray, params: PreprocessingConfig) -> None:
         self._preproc_busy = True
         self._preproc_generation = self._generation
+
+        from apkit4d.pipeline.contracts import CroppedFrame
+        from apkit4d.pipeline.frame_stages import preprocess_frame
 
         cropped = CroppedFrame(
             frame=self._current_frame,
@@ -482,6 +486,8 @@ class VolumeController(QObject):
         params: PreprocessingConfig,
     ) -> tuple[NDArray, PreprocessedFrame]:
         """Read and prepare a frame for visualization."""
+        from apkit4d.pipeline.frame_stages import prepare_frame
+
         volume = source.read(frame)
         prepared = prepare_frame(volume, frame, voxel, roi, params)
 
@@ -568,6 +574,8 @@ class VolumeController(QObject):
 
     def _apply_roi_and_show(self, full_volume: Image[np.float32]) -> None:
         """Extract the ROI slice from ``full_volume``, then preprocess or display it."""
+        from apkit4d.pipeline.frame_stages import crop_frame
+
         cropped = crop_frame(full_volume, self._current_frame, self._voxel, self._roi)
         self._current_roi_volume = cropped.raw_roi_volume
         self._current_roi_origin = cropped.origin_xyz_um if self._roi is not None else None
@@ -670,6 +678,8 @@ class VolumeController(QObject):
 
         self._suggest_busy = True
         self._suggest_generation = self._generation
+        from apkit4d.detection.preprocessing import suggest_window
+
         self._suggest_runner.run(partial(suggest_window, self._current_roi_volume))
 
     def _on_suggest_window_done(self, _task_id: int, window: tuple[float, float]) -> None:

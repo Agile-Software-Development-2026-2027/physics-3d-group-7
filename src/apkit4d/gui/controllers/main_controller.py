@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
-from typing import Any, Protocol, cast
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QApplication, QDialog
@@ -22,7 +22,12 @@ from apkit4d.core.system import clamp_worker_count, default_worker_count
 from apkit4d.gui.controllers.appearance_controller import AppearanceController, AppearanceView
 from apkit4d.gui.controllers.batch_controller import BatchController
 from apkit4d.gui.controllers.blob_detection_controller import BlobDetectionController, BlobView
-from apkit4d.gui.controllers.file_controller import FileController, FrameSource, SourceOpener
+from apkit4d.gui.controllers.file_controller import (
+    FileController,
+    FrameSource,
+    SourceOpener,
+    _default_open_source,
+)
 from apkit4d.gui.controllers.histogram_controller import HistogramController
 from apkit4d.gui.controllers.multi_file_controller import MultiFileController
 from apkit4d.gui.controllers.pipeline_controller import PipelineController
@@ -60,9 +65,10 @@ from apkit4d.gui.views.widgets.dialogs.pipeline_settings_dialog import (
     PipelineSettingsDialog,
 )
 from apkit4d.gui.views.widgets.dialogs.video_export_dialog import VideoExportDialog
-from apkit4d.io.czi import CziSource
-from apkit4d.io.session import PrecomputedSession, PrecomputedSource, infer_completed_steps
-from apkit4d.tracking.linker import TrackingResult
+
+if TYPE_CHECKING:
+    from apkit4d.io.session import PrecomputedSession
+    from apkit4d.tracking.linker import TrackingResult
 
 
 class SceneView(VolumeView, AppearanceView, BlobView, TrajectoryView, VideoExportView, Protocol):
@@ -88,7 +94,7 @@ class MainController(QObject):
         app: QApplication,
         parent: QObject | None = None,
         *,
-        open_source: SourceOpener = CziSource,
+        open_source: SourceOpener = _default_open_source,
         view: SceneView | None = None,
     ) -> None:
         super().__init__(parent)
@@ -443,6 +449,8 @@ class MainController(QObject):
         tracking = self.tracking_result
         steps = tuple(step.value for step in completed)
         source = self._file_controller.source
+        from apkit4d.io.session import PrecomputedSession, PrecomputedSource, infer_completed_steps
+
         if isinstance(source, PrecomputedSource):
             saved = source.session
             if blobs is saved.blobs and tracking is saved.tracking and steps == infer_completed_steps(saved):
@@ -462,6 +470,8 @@ class MainController(QObject):
         *,
         completed_params: dict[PipelineStep, dict[str, Any]] | None = None,
     ) -> None:
+        from apkit4d.io.session import infer_completed_steps
+
         completed = set(infer_completed_steps(session))
         for step in PIPELINE_STEP_ORDER:
             if step.value not in completed:
@@ -526,6 +536,8 @@ class MainController(QObject):
         self._pipeline_controller.refresh_stage_gates()
 
         self._window.set_volume_visible(True)
+        from apkit4d.io.session import PrecomputedSource
+
         if isinstance(source, PrecomputedSource):
             self.apply_precomputed_session(source.session, dt_s=source.info.dt_s)
         elif self._has_precomputed_session:
