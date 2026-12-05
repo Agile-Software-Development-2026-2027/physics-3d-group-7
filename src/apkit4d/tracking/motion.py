@@ -5,6 +5,7 @@ moving average (EMA) position and velocity updates, and adaptive uncertainty
 variance estimation based on empirical prediction residuals.
 """
 
+from contextlib import suppress
 from typing import Any
 
 import numpy as np
@@ -43,27 +44,24 @@ def compute_xy_side_um(metadata: dict[str, Any] | None) -> float | None:
 
     roi = metadata.get("roi")
     if isinstance(roi, dict):
-        try:
+        with suppress(KeyError, TypeError, ValueError):
             dx = float(roi["x_max"]) - float(roi["x_min"])
             dy = float(roi["y_max"]) - float(roi["y_min"])
             side = max(dx, dy)
             if side > 0.0:
                 return float(side)
-        except KeyError, TypeError, ValueError:
-            pass
 
     info = metadata.get("info")
     if not isinstance(info, dict):
         return None
 
-    try:
+    with suppress(KeyError, TypeError, ValueError):
         side = max(
             float(info["n_x"]) * float(info["px_size_x"]),
             float(info["n_y"]) * float(info["px_size_y"]),
         )
         return float(side) if side > 0.0 else None
-    except KeyError, TypeError, ValueError:
-        return None
+    return None
 
 
 def compute_search_gate(dt_s: float, max_speed_um_s: float = 250.0) -> float:

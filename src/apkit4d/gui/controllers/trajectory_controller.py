@@ -1,5 +1,7 @@
 """Controller synchronizing 3D trajectory rendering with playback frames and layer settings."""
 
+from __future__ import annotations
+
 from dataclasses import replace
 from typing import Protocol, runtime_checkable
 

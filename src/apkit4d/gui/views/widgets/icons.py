@@ -3,6 +3,8 @@ Icons of the playback bar, drawn with vector shapes so that they are sharp at an
 color that they are given, which makes them follow the theme.
 """
 
+from __future__ import annotations
+
 from enum import Enum
 
 from PySide6.QtCore import QPointF, QRectF, Qt

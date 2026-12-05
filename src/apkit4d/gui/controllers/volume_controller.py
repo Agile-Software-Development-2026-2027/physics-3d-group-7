@@ -13,6 +13,8 @@ How a frame is handled:
 4. create_volume_grid to display
 """
 
+from __future__ import annotations
+
 import math
 from collections import deque
 from collections.abc import Callable

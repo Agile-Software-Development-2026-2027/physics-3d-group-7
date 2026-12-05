@@ -6,6 +6,8 @@ stability scoring, and gap closing) or the local greedy linkers (Brownian / Cona
 and shares track length filtering, chronological ID renumbering, metrics, and diagnostics.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 from typing import Any
 

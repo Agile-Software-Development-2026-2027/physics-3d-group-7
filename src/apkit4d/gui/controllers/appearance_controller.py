@@ -6,6 +6,8 @@ user chooses one, and the outline follows the background until the user chooses 
 visible. The text of the scalar bar and of the axes always follows the background, to stay readable.
 """
 
+from __future__ import annotations
+
 from typing import Protocol
 
 from PySide6.QtCore import QObject, Signal

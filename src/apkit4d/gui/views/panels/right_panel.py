@@ -7,6 +7,8 @@ plan up to this, complete this), and a collapsible bottom statistics
 and diagnostics section.
 """
 
+from __future__ import annotations
+
 from typing import Any, assert_never, cast
 
 from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, Signal

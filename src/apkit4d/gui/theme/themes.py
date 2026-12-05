@@ -2,6 +2,8 @@
 The themes of the application and their colors.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from enum import Enum
 

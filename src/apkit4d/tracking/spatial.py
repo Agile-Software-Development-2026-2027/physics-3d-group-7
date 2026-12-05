@@ -12,6 +12,8 @@ RefactorNote:
     I will avoid addinmore comments
 """
 
+from __future__ import annotations
+
 from typing import Protocol
 
 import numpy as np

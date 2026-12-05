@@ -8,6 +8,8 @@ frames, the ``VolumeController`` shows them in the 3D view, the ``AppearanceCont
 orchestrates the analysis pipeline.
 """
 
+from __future__ import annotations
+
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path

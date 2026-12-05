@@ -5,6 +5,8 @@ We extract frames from the 3D viewport by updating the playback position, then
 we encode the frames into a video, while emitting progress signals for the UI.
 """
 
+from __future__ import annotations
+
 from contextlib import suppress
 from pathlib import Path
 from typing import Final, Protocol

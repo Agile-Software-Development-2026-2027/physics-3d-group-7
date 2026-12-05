@@ -7,6 +7,8 @@ for the tracks). Exports made before these keys existed, also by the old ApKit4D
 their tables are looked for next to the json with the usual ``<stem>_blobs`` and ``<stem>_tracks`` names.
 """
 
+from __future__ import annotations
+
 import json
 import logging
 from collections.abc import Callable
