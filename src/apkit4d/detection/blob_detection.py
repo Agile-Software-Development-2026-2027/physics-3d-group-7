@@ -5,12 +5,12 @@ Summary
 1. Anisotropic Gaussian smoothing at the scale of the single blob
 2. Scale-normalized -LoG response along each axis: maximum closer to the center
    of an object, almost 0 in the flat background
-3. The seeds are the local maxima above the `threshold`. They have a
-   reciprocal separation of `split * diameter`. This is determined by building
+3. The seeds are the local maxima above the ``threshold``. They have a
+   reciprocal separation of ``split * diameter``. This is determined by building
    an ellipsoidal footprint centered in the seed. The ellipsoid is anisotropic too.
 4. Flood the smoothed image starting from the seeds. Watershedding segments the
    image in labeled regions (the blobs). Each region keeps only the voxels above
-   `grow_frac * its_peak`. In this way we have a relative rather than absolute
+   ``grow_frac * its_peak``. In this way we have a relative rather than absolute
    boundary: weak and strong cells will have the same shape.
 5. For each region, place a centroid weighted by the intensity of the raw image,
    not the preprocessed one, and compute by-region statistics.
@@ -151,9 +151,9 @@ def find_seeds(
 
     Args:
         response: the -LoG response computed over the 3D image volume
-        p: the blob finding configuration, `split` and `threshold` are considered
+        p: the blob finding configuration, ``split`` and ``threshold`` are considered
         voxel_dim: dimension of the voxel for each axis (z, y, x)
-        threshold: minimum value of the peaks to consider, overrides the one in `p`
+        threshold: minimum value of the peaks to consider, overrides the one in ``p``
 
     Returns:
         An array containing triples representing the coordinates of the seeds
@@ -186,7 +186,7 @@ def watershed_from_seeds(
     Args:
         smoothed: the image to watershed
         seeds: points at which to start the flood
-        p: the blob finding configuration, `grow_frac` determines the distance
+        p: the blob finding configuration, ``grow_frac`` determines the distance
            from a seed after which to stop the flood, expressed as a fraction
            of the peak.
 
@@ -219,8 +219,8 @@ def max_by_label(
 
 
     Returns:
-        1D array of size `n_lab` where the `i`th element contains the peak
-        intensity in the region labeled with `i`.
+        1D array of size ``n_lab`` where the ``i``th element contains the peak
+        intensity in the region labeled with ``i``.
     """
 
     out = np.zeros(n_lab, dtype=np.float32)
@@ -299,7 +299,7 @@ def find_blobs(
         p: the parameters for the blob finding algorithm
         voxel_dim: size of a voxel in micrometers
         intensity: 3D image volume defined by the region of interest, if
-                   different than `image`
+                   different than ``image``
         offset: origin of the region of interest in voxel
         frame: the id (number) of the frame we are working on
         return_labels: whether to return the labels assigned via watershedding or not
@@ -375,7 +375,7 @@ def voxel_offset(
     origin_um: tuple[float, float, float], voxel: tuple[float, float, float]
 ) -> tuple[int, int, int]:
     """
-    Origin of a sub-volume in voxels, as `find_blobs` wants it.
+    Origin of a sub-volume in voxels, as ``find_blobs`` wants it.
 
     Args:
         origin_um: Origin in micrometers, in the order of the 3D view: (x, y, z).

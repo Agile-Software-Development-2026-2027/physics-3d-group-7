@@ -82,7 +82,7 @@ class LeftPanel(SidePanel):
 
     def set_background_color(self, color: str) -> None:
         """
-        Show `color` as the background color of the 3D view.
+        Show ``color`` as the background color of the 3D view.
 
         Args:
             color: A color name or a hex code.
@@ -91,7 +91,7 @@ class LeftPanel(SidePanel):
 
     def set_outline_color(self, color: str) -> None:
         """
-        Show `color` as the color of the outline of the volume.
+        Show ``color`` as the color of the outline of the volume.
 
         Args:
             color: A color name or a hex code.
@@ -100,7 +100,7 @@ class LeftPanel(SidePanel):
 
     def set_flat_color(self, color: str) -> None:
         """
-        Show `color` as the flat trajectory color.
+        Show ``color`` as the flat trajectory color.
 
         Args:
             color: A color name or a hex code.
@@ -109,7 +109,7 @@ class LeftPanel(SidePanel):
 
     def set_theme(self, theme: Theme) -> None:
         """
-        Paint the plots of the sections with `theme`, because the stylesheet of the application does not
+        Paint the plots of the sections with ``theme``, because the stylesheet of the application does not
         reach them.
 
         Args:

@@ -2,7 +2,7 @@
 Sizes of the window and of its parts, in pixels, and opacity of the splitter handles.
 
 Only sizes that belong to one component are here. The sizes shared by every component are in
-`theme.tokens`.
+``theme.tokens``.
 """
 
 # window

@@ -42,7 +42,7 @@ def compute_track_statistics(tracks: pd.DataFrame) -> pd.DataFrame:
         DataFrame with one row per trajectory containing summary metrics.
 
     RefactorNote:
-        Equivalent of `track_stats` from legacy
+        Equivalent of ``track_stats`` from legacy
     """
     if tracks.empty or "track_id" not in tracks.columns:
         return pd.DataFrame(columns=STATS_COLUMNS)

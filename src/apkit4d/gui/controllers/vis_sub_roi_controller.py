@@ -24,7 +24,7 @@ class _SignalLike(Protocol):
 
 @runtime_checkable
 class VisSubRoiView(Protocol):
-    """Rendering and interactive 3D box contract provided by `Viewport`.
+    """Rendering and interactive 3D box contract provided by ``Viewport``.
     we define all we need from the viewport
     """
 
@@ -68,7 +68,7 @@ class VisSubRoiView(Protocol):
 
 @runtime_checkable
 class VisSubRoiSectionView(Protocol):
-    """UI section contract provided by `VisSubRoiSection` in the left panel.
+    """UI section contract provided by ``VisSubRoiSection`` in the left panel.
     we define all we need from the sub_roi section
     """
 
@@ -118,12 +118,12 @@ class VisSubRoiSectionView(Protocol):
 class VisSubRoiController(QObject):
     """Coordinates Visualization Sub-ROI availability, UI controls, and 3D Viewport state.
 
-    Strictly display-only: never modifies scientific data, `VolumeController` DATA_ROI state,
-    or `PipelineModel` step statuses/parameters.
+    Strictly display-only: never modifies scientific data, ``VolumeController`` DATA_ROI state,
+    or ``PipelineModel`` step statuses/parameters.
 
     Signals:
         interaction_starting: Emitted right before starting 3D Sub-ROI selection so
-            `MainController` can cancel any active DATA_ROI edit cleanly.
+            ``MainController`` can cancel any active DATA_ROI edit cleanly.
     """
 
     interaction_starting = Signal()
@@ -196,7 +196,7 @@ class VisSubRoiController(QObject):
             self._section.handles_visibility_toggled.connect(self._on_handles_visibility_toggled)
 
     def _sync_ui_from_state(self, state: VisSubRoiState) -> None:
-        """Push volume bounds and `VisSubRoiState` to the UI section without emitting signals."""
+        """Push volume bounds and ``VisSubRoiState`` to the UI section without emitting signals."""
         if self._section is None:
             return
         if self._displayed_volume_bounds is not None:

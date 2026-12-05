@@ -45,7 +45,7 @@ class FrameCounter(QWidget):
 
     def set_frame(self, frame: int) -> None:
         """
-        Show `frame` as the current frame.
+        Show ``frame`` as the current frame.
 
         Args:
             frame: Index of the frame, starting from 0.
@@ -55,7 +55,7 @@ class FrameCounter(QWidget):
 
     def set_frame_count(self, count: int) -> None:
         """
-        Show `count` as the total. With 0 the counter shows dashes, because there is nothing to count.
+        Show ``count`` as the total. With 0 the counter shows dashes, because there is nothing to count.
 
         Args:
             count: Number of frames of the recording.

@@ -44,7 +44,7 @@ def cap_workers(
         Tuple of (capped_worker_count, reason_explanation).
 
     RefactorNote:
-        Refactored from `batch.py`, function `cap_workers`.
+        Refactored from ``batch.py``, function ``cap_workers``.
     """
     try:
         avail_gb = psutil.virtual_memory().available / 1e9
@@ -87,7 +87,7 @@ def detect_frame(
         DataFrame containing blob detections with DETECTION_COLUMNS.
 
     RefactorNote:
-        Refactored from `batch.py`, function `detect_frame`.
+        Refactored from ``batch.py``, function ``detect_frame``.
     """
     volume = src.read(t)
     roi_obj = coerce_roi(roi)
@@ -139,7 +139,7 @@ def _detect_frames_worker(
         List of detection DataFrames, one per frame.
 
     RefactorNote:
-        Refactored from `batch.py`, function `_work`.
+        Refactored from ``batch.py``, function ``_work``.
         Accepts direct dataclasses natively pickled by ProcessPoolExecutor while
         retaining dict/duck-typing compatibility.
     """

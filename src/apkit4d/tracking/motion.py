@@ -19,7 +19,7 @@ def compute_radius_from_side(xy_side_um: float, side_fraction: float = 0.10) -> 
 
     Args:
         xy_side_um: Largest XY extent of the analyzed volume or ROI in micrometers.
-        side_fraction: Fraction of `xy_side_um` to use as the search radius in (0, 1].
+        side_fraction: Fraction of ``xy_side_um`` to use as the search radius in (0, 1].
 
     Returns:
         Search radius in micrometers.
@@ -34,8 +34,8 @@ def compute_radius_from_side(xy_side_um: float, side_fraction: float = 0.10) -> 
 def compute_xy_side_um(metadata: dict[str, Any] | None) -> float | None:
     """Extract the largest XY side length (µm) of the analyzed volume from pipeline metadata.
 
-    Checks `metadata["roi"]` (physical micrometer bounds) first, then falls back to
-    `metadata["info"]` (`n_x`, `n_y`, `px_size_x`, `px_size_y`).
+    Checks ``metadata["roi"]`` (physical micrometer bounds) first, then falls back to
+    ``metadata["info"]`` (``n_x``, ``n_y``, ``px_size_x``, ``px_size_y``).
     Returns None if the spatial extent cannot be determined.
     """
     if not isinstance(metadata, dict):
@@ -77,7 +77,7 @@ def compute_search_gate(dt_s: float, max_speed_um_s: float = 250.0) -> float:
         Search gate radius in micrometers (µm).
 
     RefactorNote:
-        This is teh same as `gate_from_dt` but with some Error checking.
+        This is teh same as ``gate_from_dt`` but with some Error checking.
     """
     if dt_s <= 0.0:
         raise ValueError(f"Time interval dt_s must be positive, got {dt_s}")

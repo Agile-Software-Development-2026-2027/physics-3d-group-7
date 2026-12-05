@@ -15,7 +15,7 @@ class ColorButton(QPushButton):
     Button with a square of its color and the hex code of the color, for example "#1f2023".
 
     Pressing it opens the color dialog. The button does not change its color by itself: it announces the
-    choice with `color_chosen`, and whoever decides calls `set_color`.
+    choice with ``color_chosen``, and whoever decides calls ``set_color``.
 
     Args:
         dialog_title: Title of the color dialog.
@@ -36,12 +36,12 @@ class ColorButton(QPushButton):
 
     @property
     def color(self) -> str:
-        """Hex code of the color that the button shows, empty until `set_color` is called."""
+        """Hex code of the color that the button shows, empty until ``set_color`` is called."""
         return self._color.name() if self._color.isValid() else ""
 
     def set_color(self, color: str) -> None:
         """
-        Show `color` on the button.
+        Show ``color`` on the button.
 
         Args:
             color: A color name or a hex code, for example "white" or "#1f2023".

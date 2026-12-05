@@ -82,7 +82,7 @@ class RoiStageController(QObject):
 
     def show_roi(self, roi: RegionOfInterest | None) -> None:
         """
-        Show `roi` as the accepted ROI: the volume is cropped to it and the inspector shows its bounds.
+        Show ``roi`` as the accepted ROI: the volume is cropped to it and the inspector shows its bounds.
 
         Used for the ROI of saved results, whose parameters and stage status are restored by the caller.
         """

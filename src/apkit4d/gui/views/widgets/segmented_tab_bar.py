@@ -16,7 +16,7 @@ class SegmentedTabBar(QFrame):
     """Horizontal pill-shaped segmented control for switching between mutually exclusive tabs.
 
     Each tab is identified by a string key and rendered as an equally sized checkable button
-    inside a rounded track container. Styled globally via `apkit4d.gui.theme.stylesheet`.
+    inside a rounded track container. Styled globally via ``apkit4d.gui.theme.stylesheet``.
 
     Signals:
         current_changed: Emitted with the newly selected tab key whenever the active tab changes.
@@ -50,7 +50,7 @@ class SegmentedTabBar(QFrame):
     ) -> QPushButton:
         """Append a new tab segment and return its button.
 
-        The first tab added is selected automatically without emitting `current_changed`.
+        The first tab added is selected automatically without emitting ``current_changed``.
 
         Args:
             key: Unique identifier for the tab.
@@ -59,7 +59,7 @@ class SegmentedTabBar(QFrame):
             object_name: Optional Qt object name for the tab button.
 
         Raises:
-            ValueError: If `key` has already been added.
+            ValueError: If ``key`` has already been added.
         """
         if key in self._buttons:
             raise ValueError(f"Duplicate tab key: {key!r}")
@@ -92,14 +92,14 @@ class SegmentedTabBar(QFrame):
         return self._current_key
 
     def set_current_key(self, key: str, *, emit_signal: bool = True) -> None:
-        """Select the tab matching `key`.
+        """Select the tab matching ``key``.
 
         Args:
             key: Identifier of the tab to activate.
-            emit_signal: When False, suppresses `current_changed` emission.
+            emit_signal: When False, suppresses ``current_changed`` emission.
 
         Raises:
-            KeyError: If `key` does not match any registered tab.
+            KeyError: If ``key`` does not match any registered tab.
         """
         if key not in self._buttons:
             raise KeyError(f"Unknown tab key: {key!r}")
@@ -114,7 +114,7 @@ class SegmentedTabBar(QFrame):
             self.current_changed.emit(key)
 
     def tab_button(self, key: str) -> QPushButton:
-        """Return the `QPushButton` for `key`."""
+        """Return the ``QPushButton`` for ``key``."""
         return self._buttons[key]
 
     def tab_keys(self) -> tuple[str, ...]:

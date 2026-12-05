@@ -10,22 +10,22 @@ from apkit4d.gui.constants import texts
 class FramesSelector(QWidget):
     """Pair of spinboxes to choose a range of frames inside some bounds.
 
-    Frames are zero-based and inclusive in `FrameRange` and in the signals, while the spinboxes
-    show them one-based (`start_display` / `end_display`). Methods that
-    take plain integers (`set_selected_frames`) expect the one-based values.
+    Frames are zero-based and inclusive in ``FrameRange`` and in the signals, while the spinboxes
+    show them one-based (``start_display`` / ``end_display``). Methods that
+    take plain integers (``set_selected_frames``) expect the one-based values.
 
-    Without bounds (`None`) the spinboxes are disabled, show the special value "—" and there is
+    Without bounds (``None``) the spinboxes are disabled, show the special value "—" and there is
     no selection.
 
     Args:
-        frame_range: Initial bounds, or `None` when there are no frames. The whole range is
+        frame_range: Initial bounds, or ``None`` when there are no frames. The whole range is
             selected.
         parent: Optional Qt parent widget.
 
     Signals:
-        selected_frames_confirmed: Emitted with the new zero-based `FrameRange` when the
+        selected_frames_confirmed: Emitted with the new zero-based ``FrameRange`` when the
             selection is confirmed by the user (editing finished) or changed programmatically,
-            and with `None` when the bounds are removed. It is not emitted while the user is
+            and with ``None`` when the bounds are removed. It is not emitted while the user is
             still typing.
     """
 
@@ -135,10 +135,10 @@ class FramesSelector(QWidget):
         """Update the widget's frame bounds and the selection within them.
 
         Args:
-            frame_range: The new bounds (zero-based, inclusive), or `None` when no frames
-                are available. When `None`, both spinboxes are locked to `0` with their
+            frame_range: The new bounds (zero-based, inclusive), or ``None`` when no frames
+                are available. When ``None``, both spinboxes are locked to ``0`` with their
                 special value placeholder active and there is no selection.
-            adjust_frames: If `True`, select the whole range. If `False`, keep the current
+            adjust_frames: If ``True``, select the whole range. If ``False``, keep the current
                 selection, clamped within the new bounds.
 
         Emits:
