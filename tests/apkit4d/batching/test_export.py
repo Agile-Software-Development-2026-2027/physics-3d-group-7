@@ -56,14 +56,16 @@ def test_a_failed_tracks_table_is_not_left_behind(tmp_path, monkeypatch):
     assert not (tmp_path / "sample_tracks.parquet").exists()
 
 
-def test_tracks_linked_later_are_saved_next_to_the_blobs_and_named_in_the_json(tmp_path):
-    result, _ = export(tmp_path)
+@pytest.mark.parametrize("output_name", ["", "experiment"])
+def test_tracks_linked_later_are_saved_next_to_the_blobs_and_named_in_the_json(tmp_path, output_name):
+    result, _ = export(tmp_path, output_name=output_name)
+    tracks_name = f"{output_name or 'sample'}_tracks.csv"
 
     tracks_path = save_tracks(result.params_path, TRACKS, TrackingConfig(min_len=3), "csv")
 
-    assert tracks_path == tmp_path / "sample_tracks.csv"
+    assert tracks_path == tmp_path / tracks_name
     saved = json.loads(result.params_path.read_text())
-    assert saved["tracks_table"] == "sample_tracks.csv"
+    assert saved["tracks_table"] == tracks_name
     assert saved["tracking"]["min_len"] == 3
     assert read_table(tracks_path)["track_id"].tolist() == [0, 0, 1, 1]
     with pytest.raises(ValueError, match="xlsx"):

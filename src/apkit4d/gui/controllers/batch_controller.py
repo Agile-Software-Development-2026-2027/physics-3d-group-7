@@ -8,7 +8,7 @@ import pandas as pd
 from PySide6.QtCore import QObject, Signal
 
 from apkit4d.batching.export import save_batch_results
-from apkit4d.batching.processor import BatchResult
+from apkit4d.batching.processor import BatchResult, stem_of
 from apkit4d.core.frame_range import FrameRange
 from apkit4d.core.models import TrackingConfig
 from apkit4d.gui.constants import texts
@@ -66,6 +66,8 @@ class BatchController(QObject):
         self._source = (path, getattr(source, "channel", 0)) if source.info.n_t > 0 else None
         self._view.set_default_output_dir(str(path.parent))
         self._view.output_dir.setText(str(path.parent))
+        self._view.output_name.setPlaceholderText(stem_of(path))
+        self._view.output_name.clear()
         self._n_frames = max(0, source.info.n_t)
         self._sync_frame_bounds(force=True)  # a new recording starts with all the frames selected
 
@@ -160,6 +162,7 @@ class BatchController(QObject):
                 progress=self.progress_changed.emit,
                 tracks=tracks,
                 tracking_config=tracking_config,
+                output_name=self._view.output_name.text(),
             )
             self._batch_started_at = time.monotonic()
             self._progress(0, len(detections))
