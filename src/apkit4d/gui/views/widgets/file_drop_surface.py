@@ -5,13 +5,13 @@ from PySide6.QtCore import QMimeData, Qt, Signal
 from PySide6.QtGui import QDragEnterEvent, QDragLeaveEvent, QDragMoveEvent, QDropEvent
 from PySide6.QtWidgets import QLabel
 
-from apkit4d.gui.constants import names, texts
+from apkit4d.gui.constants import application, names, texts
 
 
 class FileDropSurface(QLabel):
-    """A drag-and-drop surface used to load a file into the app."""
+    """A drag-and-drop surface used to load files into the app."""
 
-    file_dropped = Signal(Path)
+    files_dropped = Signal(list)
 
     def __init__(self) -> None:
         super().__init__(texts.PLACEHOLDER)
@@ -36,23 +36,30 @@ class FileDropSurface(QLabel):
 
     @override
     def dropEvent(self, event: QDropEvent) -> None:
-        path = self._first_local_path(event.mimeData())
+        paths = self._local_paths(event.mimeData())
         self._set_drag_active(False)
-        if path is None:
+        if not paths:
             event.ignore()
             return
-        self.file_dropped.emit(path)
+        self.files_dropped.emit(paths)
         event.acceptProposedAction()
 
     @staticmethod
-    def _first_local_path(mime_data: QMimeData) -> Path | None:
+    def _local_paths(mime_data: QMimeData) -> list[Path]:
+        paths = []
         for url in mime_data.urls():
             if url.isLocalFile():
-                return Path(url.toLocalFile())
-        return None
+                path = Path(url.toLocalFile())
+                if (
+                    path.suffix.lower() in (application.CZI_SUFFIX, application.JSON_SUFFIX)
+                    and path.is_file()
+                ):
+                    paths.append(path)
+        return paths
 
     def _handle_drag_event(self, event: QDragEnterEvent | QDragMoveEvent) -> None:
-        drag_active = self._first_local_path(event.mimeData()) is not None
+        paths = self._local_paths(event.mimeData())
+        drag_active = len(paths) > 0
         self._set_drag_active(drag_active)
         if drag_active:
             event.acceptProposedAction()

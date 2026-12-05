@@ -2,8 +2,6 @@
 Center column of the main window: the 3D view on top, the playback bar at the bottom.
 """
 
-from pathlib import Path
-
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QStackedWidget, QVBoxLayout, QWidget
 
@@ -19,7 +17,7 @@ class CenterPanel(QWidget):
     The drop surface is shown until a file is loaded and a 3D view is plugged in with `set_view`.
     """
 
-    file_dropped = Signal(Path)
+    files_dropped = Signal(list)
 
     def __init__(self) -> None:
         super().__init__()
@@ -28,7 +26,7 @@ class CenterPanel(QWidget):
         self._file_loaded = False
         self._view: QWidget | None = None
         self._drop_surface = FileDropSurface()
-        self._drop_surface.file_dropped.connect(self.file_dropped)
+        self._drop_surface.files_dropped.connect(self.files_dropped)
         self._view_stack = QStackedWidget()  # stack: drag-and-grop surface below, viewport above
         self._view_stack.addWidget(self._drop_surface)
         self._playback_bar = PlaybackBar()

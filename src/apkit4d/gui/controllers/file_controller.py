@@ -48,11 +48,13 @@ class FileController(QObject):
         parent: Qt parent, so the controller lives as long as its owner.
 
     Signals:
+        standalone_opening: Emitted before starting a standalone recording or results load.
         loaded: Emitted with the path and the recording once a file has been opened.
         closed: Emitted when a file is closed
         open_failed: Emitted with the path when the latest background open fails.
     """
 
+    standalone_opening = Signal()
     loaded = Signal(Path, object)
     closed = Signal()
     open_failed = Signal(Path)
@@ -70,13 +72,17 @@ class FileController(QObject):
         self._runner = TaskRunner(self)
         self._runner.succeeded.connect(self._on_opened)
         self._runner.failed.connect(self._on_failed)
-        window.file_opened.connect(self.open_file)
+        window.file_opened.connect(self._open_standalone_file)
         window.results_opened.connect(self.open_results)
 
     @property
     def source(self) -> FrameSource | None:
         """The recording that is open, None if no file has been opened yet."""
         return self._source
+
+    def _open_standalone_file(self, path: Path) -> None:
+        self.standalone_opening.emit()
+        self.open_file(path)
 
     def open_file(self, path: Path) -> None:
         """
@@ -114,6 +120,7 @@ class FileController(QObject):
         resolved = self.resolve_results(params_path)
         if resolved is not None:
             recording, results = resolved
+            self.standalone_opening.emit()
             self.open_resolved_results(recording, results)
 
     def resolve_results(self, params_path: Path) -> tuple[Path, SavedResults] | None:

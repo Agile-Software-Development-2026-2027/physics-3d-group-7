@@ -20,7 +20,6 @@ from apkit4d.batching.processor import (
 from apkit4d.core.models import BatchConfig, DetectionConfig, PreprocessingConfig
 from apkit4d.core.roi import RegionOfInterest
 from apkit4d.io.czi import CziInfo, CziSource
-from apkit4d.io.mock import MockConfig, MockFrameSource
 
 
 class TestBatchProcessor:
@@ -276,7 +275,28 @@ class TestBatchProcessor:
 
     def test_batch_processor_runs_sequentially_for_non_file_source(self, tmp_path: Path) -> None:
         """Non-CziSource or non-file sources must not spawn ProcessPoolExecutor workers."""
-        source = MockFrameSource(MockConfig(n_t=4, n_z=8, n_y=16, n_x=16))
+
+        class _InMemorySource:
+            def __init__(self) -> None:
+                self.info = CziInfo(
+                    path="in-memory",
+                    n_t=4,
+                    n_z=8,
+                    n_y=16,
+                    n_x=16,
+                    n_c=1,
+                    dtype="float32",
+                    px_size_x=2.8,
+                    px_size_y=2.8,
+                    px_size_z=18.0,
+                    dt_s=0.05,
+                    dt_source="synthetic",
+                )
+
+            def read(self, _t: int) -> np.ndarray:
+                return np.zeros((8, 16, 16), dtype=np.float32)
+
+        source = _InMemorySource()
         processor = BatchProcessor(config=BatchConfig(workers=4, chunk_size=1, output_format="csv"))
 
         with patch("apkit4d.batching.processor.ProcessPoolExecutor") as mock_executor_cls:

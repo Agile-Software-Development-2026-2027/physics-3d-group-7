@@ -10,7 +10,6 @@ import pytest
 from apkit4d.core.models import DetectionConfig, PreprocessingConfig, TrackingConfig
 from apkit4d.core.roi import RegionOfInterest
 from apkit4d.io.czi import CziInfo
-from apkit4d.io.mock import MockConfig, create_mock_source
 from apkit4d.io.session import (
     PrecomputedFrameSource,
     PrecomputedSession,
@@ -112,14 +111,3 @@ def test_precomputed_frame_source_delegates_the_other_attributes_of_the_source()
     assert copy.copy(wrapped).channel == 1
     with pytest.raises(AttributeError):
         _ = wrapped.missing
-
-
-def test_mock_frame_source_satisfies_precomputed_source_protocol() -> None:
-    mock = create_mock_source(MockConfig(n_t=5, n_z=8, n_y=24, n_x=24))
-    assert isinstance(mock, PrecomputedSource)
-    session = mock.session
-    assert session.tracking is not None
-    assert not session.tracking.stats.empty
-    assert len(session.tracking.tracks) == len(mock.tracks)
-    assert session.effective_blobs is not None
-    mock.close()
