@@ -3,13 +3,13 @@
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QComboBox,
+    QDoubleSpinBox,
     QFormLayout,
     QHBoxLayout,
     QLabel,
     QPushButton,
     QSpinBox,
     QWidget,
-    QDoubleSpinBox,
 )
 
 from apkit4d.gui.constants import names, texts, view_style
@@ -95,6 +95,10 @@ class AppearanceSection(AccordionSection):
         self._trajectory_tail_spinbox.setSpecialValueText(texts.TRAJECTORY_TAIL_ALL)
         self._trajectory_tail_spinbox.setValue(view_style.TRAJECTORY_TAIL_DEFAULT)
         self._trajectory_tail_spinbox.valueChanged.connect(self.trajectory_tail_changed)
+        self._enable_reset_on_empty(
+            self._trajectory_tail_spinbox,
+            view_style.TRAJECTORY_TAIL_DEFAULT,
+        )
 
         self._trajectory_color_mode_combo = QComboBox()
         self._trajectory_color_mode_combo.setObjectName(names.TRAJECTORY_COLOR_MODE_COMBO)
@@ -151,6 +155,10 @@ class AppearanceSection(AccordionSection):
         self._blob_size_spinbox.setDecimals(1)
         self._blob_size_spinbox.setValue(view_style.BLOB_SIZE_DEFAULT)
         self._blob_size_spinbox.valueChanged.connect(self.blob_size_changed)
+        self._enable_reset_on_empty(
+            self._blob_size_spinbox,
+            view_style.BLOB_SIZE_DEFAULT,
+        )
 
         self._blob_color_button = ColorButton(texts.DIALOG_BLOB_COLOR)
         self._blob_color_button.setObjectName(names.BLOB_COLOR_BUTTON)
@@ -224,7 +232,7 @@ class AppearanceSection(AccordionSection):
     def set_flat_color(self, color: str) -> None:
         """Show a flat color on the color button."""
         self._flat_color_button.set_color(color)
-        
+
     def set_blob_color(self, color: str) -> None:
         """Show a blob color on the color button."""
         self._blob_color_button.set_color(color)
@@ -245,6 +253,30 @@ class AppearanceSection(AccordionSection):
         self._form.setRowVisible(self._trajectory_colormap_combo, is_speed)
         self._flat_color_button.setEnabled(is_flat)
         self._form.setRowVisible(self._flat_color_button, is_flat)
+
+    @staticmethod
+    def _enable_reset_on_empty(
+        spinbox: QSpinBox | QDoubleSpinBox,
+        default: int | float,
+    ) -> None:
+        """Restore the default value when the input is cleared."""
+        cleared = False
+
+        def on_text_edited(text: str) -> None:
+            nonlocal cleared
+            cleared = not text.strip()
+
+        def reset_if_empty() -> None:
+            nonlocal cleared
+            if cleared:
+                cleared = False
+                if isinstance(spinbox, QSpinBox):
+                    spinbox.setValue(int(default))
+                else:
+                    spinbox.setValue(float(default))
+
+        spinbox.lineEdit().textEdited.connect(on_text_edited)
+        spinbox.editingFinished.connect(reset_if_empty)
 
     @staticmethod
     def _add_field(form: QFormLayout, label_text: str, widget: QWidget, object_name: str) -> None:

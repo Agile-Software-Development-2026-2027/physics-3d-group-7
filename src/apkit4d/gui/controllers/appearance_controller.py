@@ -142,13 +142,6 @@ class AppearanceController(QObject):
     def set_blob_color(self, color: str) -> None:
         """Apply the selected blob color to the 3D view."""
         rgb = QColor(color)
-        self._view.set_blob_color(
-            (rgb.red(), rgb.green(), rgb.blue())
-        )
-
-    def set_blob_color(self, color: str) -> None:
-        """Apply the selected blob color to the 3D view."""
-        rgb = QColor(color)
         self._view.set_blob_color((rgb.red(), rgb.green(), rgb.blue()))
         self._panel.appearance_section.set_blob_color(color)
 
