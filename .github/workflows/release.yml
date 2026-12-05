@@ -63,14 +63,12 @@ jobs:
         - name: Package Windows MSI
           shell: bash
           run: |
-            cp LICENSE LICENSE.bak
-            iconv -f utf-8 -t windows-1252//TRANSLIT LICENSE.bak > LICENSE
             touch CHANGELOG
             uv run briefcase create windows app --no-input
+            sed -i 's/<Package /<Package Codepage="65001" /' build/apkit4d/windows/app/apkit4d.wxs
             uv run briefcase build windows app --no-input
             uv run briefcase package windows app --no-input --adhoc-sign
             rm -f CHANGELOG
-            mv LICENSE.bak LICENSE
         - uses: actions/upload-artifact@v4
           with:
             name: package-windows
