@@ -2,15 +2,25 @@
 
 ## Installation instructions
 
-Install a pre-built package
+Download the latest pre-built package for your platform from the [releases page](https://github.com/Agile-Software-Development-2026-2027/physics-3d-group-7/releases/tag/latest), then install it as follows, depending on your platform:
 
-```bash
-sudo apt install ./name.deb
-```
+- Ubuntu & Debian
 
-```bash
-sudo pacman -U name.tar.gz
-```
+    ```bash
+    sudo apt install ./apkit4d_*.deb
+    ```
+
+    Note, the `./` is very important here.
+
+- Arch Linux
+
+    ```bash
+    sudo pacman -U apkit4d-*.pkg.tar.zst
+    ```
+
+- Windows: double-click on the `.msi` and follow the setup wizard.
+
+Once installed, you will be able to run `apkit4d` from the terminal and the app will be also available as a desktop application.
 
 ## Run from source
 
