@@ -7,6 +7,7 @@ The results are written like the Batch export of the app (`<stem>_blobs`, `<stem
 
 import json
 import pathlib
+from dataclasses import dataclass
 from typing import Any
 
 import click
@@ -21,6 +22,12 @@ from apkit4d.tracking.linker import ParticleLinker
 from apkit4d.tracking.motion import compute_xy_side_um
 
 __all__ = ["load_saved_params", "pipeline"]
+
+
+@dataclass
+class RecordingWithParams:
+    path: pathlib.Path
+    params: dict[str, Any]
 
 
 def load_saved_params(czi: pathlib.Path) -> dict[str, Any]:
@@ -39,17 +46,61 @@ def load_saved_params(czi: pathlib.Path) -> dict[str, Any]:
     return saved_params.get(stem, {})
 
 
+class _PipelineCommand(click.Command):
+    def parse_args(self, ctx: click.Context, args: list[str]) -> list[str]:
+        # Keep the original order of --czi and --json.
+        original_args = args.copy()
+        # Click returns the arguments left over after parsing the declared options and arguments
+        remaining = super().parse_args(ctx, args)
+        # Collect option names that take a value, including aliases like --fs.
+        options_with_values: set[str] = set()
+        for param in self.params:
+            if isinstance(param, click.Option) and not param.is_flag:
+                options_with_values.update(param.opts)
+        order = []
+        index = 0
+        while index < len(original_args):
+            token = original_args[index]
+            if token == "--":
+                break
+            name, equals, _ = token.partition("=")
+            if name in {"--czi", "--json"}:
+                order.append(name)
+            if name in options_with_values and not equals:
+                # Skip both the option and its separate value, e.g. --workers 4
+                index += 2
+            else:
+                index += 1
+        ctx.params["input_order"] = order
+        return remaining
+
+
 @click.command(
+    cls=_PipelineCommand,
     help="Analyse one or more CZI recordings without the GUI. Multiple recordings use shared "
-    + "parameters (or defaults) and each gets its own output folder. A single FILE may also be "
-    + "the JSON of saved results (<stem>_blobs_params.json) to link its blobs again. "
+    + "parameters (or defaults) and each gets its own output folder. Use --czi FILE followed "
+    + "by an optional --json SETTINGS to assign parameters to individual recordings. "
+    + "A single positional FILE may also be a saved-results JSON to link its blobs again. "
     + "The results are written like the Batch export of the app, "
-    + "so they open with `apkit4d gui <json>`."
+    + "so they open with `apkit4d gui <json>`.",
 )
 @click.argument(
     "file",
     nargs=-1,
     type=click.Path(exists=True, dir_okay=False, path_type=pathlib.Path),
+)
+@click.option(
+    "--czi",
+    multiple=True,
+    type=click.Path(exists=True, dir_okay=False, path_type=pathlib.Path),
+    help="Recording to process. Repeat for more recordings. Use instead of FILE or --input-dir.",
+)
+@click.option(
+    "--json",
+    "recording_json",
+    multiple=True,
+    type=click.Path(exists=True, dir_okay=False),
+    help="Parameters for the preceding --czi. A recording without --json uses defaults.",
 )
 @click.option(
     "--input-dir",
@@ -117,6 +168,9 @@ def load_saved_params(czi: pathlib.Path) -> dict[str, Any]:
 )
 def pipeline(
     file: tuple[pathlib.Path, ...],
+    czi: tuple[pathlib.Path, ...],
+    recording_json: tuple[str, ...],
+    input_order: list[str],
     input_dir: pathlib.Path | None,
     params: str | None,
     first_frame: int | None,
@@ -137,6 +191,15 @@ def pipeline(
         raise click.BadParameter("Must be non-negative.", param_hint="--first-frame")
     if last_frame is not None and last_frame < 0:
         raise click.BadParameter("Must be non-negative.", param_hint="--last-frame")
+    if czi or recording_json:
+        if file or input_dir is not None or params is not None:
+            raise click.UsageError("Use --czi and --json separately from FILE, --input-dir and --params.")
+        if only == "linking" or any(path.suffix.lower() != ".czi" for path in czi):
+            raise click.UsageError("--czi requires CZI recordings for detection or full analysis.")
+        recordings = _pair_recording_parameters(czi, recording_json, input_order)
+        config = BatchConfig(workers=workers, chunk_size=chunk, output_format=format)
+        _process_recordings(recordings, first_frame, last_frame, config, out, only == "detection")
+        return
     if input_dir is not None:
         if file:
             raise click.UsageError("Specify FILE arguments or --input-dir, not both.")
@@ -160,7 +223,8 @@ def pipeline(
         if not isinstance(entry, dict):
             raise click.ClickException("Parameters must be a JSON object.")
         config = BatchConfig(workers=workers, chunk_size=chunk, output_format=format)
-        _process_recordings(file, entry, first_frame, last_frame, config, out, only == "detection")
+        recordings = [RecordingWithParams(path=path, params=entry) for path in file]
+        _process_recordings(recordings, first_frame, last_frame, config, out, only == "detection")
         return
 
     recording = file[0]
@@ -186,9 +250,34 @@ def pipeline(
         _link(result.params_path, entry, format)
 
 
+def _pair_recording_parameters(
+    recordings: tuple[pathlib.Path, ...], params_paths: tuple[str, ...], input_order: list[str]
+) -> list[RecordingWithParams]:
+    pairs: list[RecordingWithParams] = []
+    recording_index = 0
+    params_index = 0
+    can_assign = False
+    for option in input_order:
+        if option == "--czi":
+            pairs.append(RecordingWithParams(path=recordings[recording_index], params={}))
+            recording_index += 1
+            can_assign = True
+        else:
+            if not can_assign:
+                raise click.UsageError("Each --json must follow its own --czi.")
+            params_path = params_paths[params_index]
+            params_index += 1
+            entry = _read_params(params_path)
+            if not isinstance(entry, dict):
+                raise click.ClickException(f"Parameters in {params_path} must be a JSON object.")
+            # --json applies to the most recent --czi, which is the last entry in pairs.
+            pairs[-1].params = entry
+            can_assign = False
+    return pairs
+
+
 def _process_recordings(
-    recordings: tuple[pathlib.Path, ...],
-    entry: dict[str, Any],
+    recordings: list[RecordingWithParams],
     first_frame: int | None,
     last_frame: int | None,
     config: BatchConfig,
@@ -198,8 +287,7 @@ def _process_recordings(
     """Process each input independently and report failures after the batch.
 
     Args:
-        recordings: Input CZI paths in command-line order.
-        entry: Shared parameters for all recordings.
+        recordings: Input CZI paths and their parameters in command-line order.
         first_frame: Optional first frame override, zero-based and inclusive.
         last_frame: Optional last frame override, zero-based and inclusive.
         config: Processing and output format settings.
@@ -210,14 +298,14 @@ def _process_recordings(
         click.ClickException: At least one recording failed.
     """
     failed = 0
-    for path in recordings:
-        recording = path.absolute()
+    for item in recordings:
+        recording = item.path.absolute()
         click.echo(f"Processing: {recording}")
         try:
             folder = _create_output_folder(out if out is not None else recording.parent, recording)
-            result = _detect(recording, entry, first_frame, last_frame, config, folder)
+            result = _detect(recording, item.params, first_frame, last_frame, config, folder)
             if not detection_only:
-                _link(result.params_path, entry, config.output_format)
+                _link(result.params_path, item.params, config.output_format)
         except (click.ClickException, OSError, RuntimeError, ValueError) as exc:
             failed += 1
             click.echo(f"Failed to process {recording}: {exc}", err=True)

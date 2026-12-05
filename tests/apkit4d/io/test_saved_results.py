@@ -203,7 +203,7 @@ def test_relative_recording_is_resolved_from_the_results_folder(tmp_path, record
     folder = tmp_path / "out"
     params = export(folder, recording, tracks=TRACKS)
     metadata = json.loads(params.read_text())
-    params.write_text(json.dumps({**metadata, "czi": "../sample.czi"}))
+    assert metadata["czi"] == "../sample.czi"
     params = params.rename(folder / "experiment.json")
 
     unrelated = tmp_path / "unrelated"

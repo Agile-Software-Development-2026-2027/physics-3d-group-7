@@ -11,7 +11,7 @@ from apkit4d.batching.processor import BatchResult, stem_of
 from apkit4d.core.models import TrackingConfig
 from apkit4d.io.saved_results import PARAMS_SUFFIX
 from apkit4d.io.table import FORMATS, TableWriter, table_path, write_table
-from apkit4d.pipeline.sinks import json_serializable
+from apkit4d.pipeline.sinks import json_serializable, write_results_metadata
 
 
 def save_batch_results(
@@ -68,7 +68,7 @@ def save_batch_results(
         saved["tracking"] = tracking_config.model_dump()
     params_name = f"{output_name}.json" if output_name else f"{stem}{PARAMS_SUFFIX}"
     params = out_dir / params_name
-    params.write_text(json.dumps(saved, indent=2, default=json_serializable), encoding="utf-8")
+    write_results_metadata(params, saved)
     return BatchResult(path, params, count, last - first + 1, saved)
 
 
