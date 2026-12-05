@@ -58,7 +58,7 @@ class PreprocessingInspector(AccordionSection):
         return self.get_preproc_params()
 
     def set_params(self, params: PreprocessingConfig) -> None:
-        """Populate preprocessing widgets from `params` with signals blocked."""
+        """Populate preprocessing widgets from ``params`` with signals blocked."""
         self.set_preproc_params(params)
 
     def set_enabled_state(self, enabled: bool) -> None:
@@ -114,7 +114,7 @@ class PreprocessingInspector(AccordionSection):
         )
 
     def set_preproc_params(self, params: PreprocessingConfig) -> None:
-        """Update preprocessing widget values from `params` without triggering change signals."""
+        """Update preprocessing widget values from ``params`` without triggering change signals."""
 
         with QSignalBlocker(self.denoise_xy_box):
             self.denoise_xy_box.setValue(params.denoise_xy_scale_um)

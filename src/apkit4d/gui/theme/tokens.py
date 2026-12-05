@@ -4,11 +4,11 @@ Design tokens: the sizes, fonts and color mixes that every component of the GUI 
 The values come from the playback bar, the reference look of the application. A component that
 follows these tokens looks like it belongs to the same family, in every theme.
 
-Colors are not here: they come from the palette of the active theme, and `theme.colors` derives
+Colors are not here: they come from the palette of the active theme, and ``theme.colors`` derives
 the shades of the components (borders, hover, disabled) with the mixes defined below.
 
 Sizes are in pixels, fonts in points. Sizes that belong to one component only (the width of the
-speed field, the geometry of the slider bubble, ...) stay in `constants.appearance`.
+speed field, the geometry of the slider bubble, ...) stay in ``constants.appearance``.
 """
 
 # corners

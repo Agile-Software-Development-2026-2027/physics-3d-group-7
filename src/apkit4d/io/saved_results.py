@@ -1,10 +1,10 @@
 """
 Read back the results saved by the app, so they can be shown again on their recording.
 
-An export writes `<stem>_blobs_params.json` next to its tables: the json says which recording was
-analysed, with which parameters, and which tables were saved (`table` for the blobs, `tracks_table`
+An export writes ``<stem>_blobs_params.json`` next to its tables: the json says which recording was
+analysed, with which parameters, and which tables were saved (``table`` for the blobs, ``tracks_table``
 for the tracks). Exports made before these keys existed, also by the old ApKit4D, can still be read:
-their tables are looked for next to the json with the usual `<stem>_blobs` and `<stem>_tracks` names.
+their tables are looked for next to the json with the usual ``<stem>_blobs`` and ``<stem>_tracks`` names.
 """
 
 from __future__ import annotations
@@ -34,10 +34,10 @@ PARAMS_SUFFIX: Final[str] = "_blobs_params.json"
 @dataclass(frozen=True)
 class SavedResults:
     """
-    The json of saved results and the recording they belong to. The tables are read by `load_session`.
+    The json of saved results and the recording they belong to. The tables are read by ``load_session``.
 
     Attributes:
-        params_path: The `<stem>_blobs_params.json` file.
+        params_path: The ``<stem>_blobs_params.json`` file.
         metadata: What the json contains.
         recording: The recording the results were computed on, None if it is neither where the json
             says nor next to the results.
@@ -66,7 +66,7 @@ class SavedResults:
         names, are left out: the blobs and the tracks are shown anyway.
 
         Args:
-            recording: The recording the results are shown on, when it is not `self.recording`
+            recording: The recording the results are shown on, when it is not ``self.recording``
                 (e.g. the user said where it is). The metadata of the session points to it.
 
         Raises:
@@ -110,7 +110,7 @@ class SavedResults:
         )
 
     def _table_path(self, key: str, suffix: str) -> Path | None:
-        """Where the table saved under `key` is, None if no such table was saved."""
+        """Where the table saved under ``key`` is, None if no such table was saved."""
         folder = self.params_path.parent
         if key in self.metadata:
             name = self.metadata[key]
@@ -126,7 +126,7 @@ class SavedResults:
         return find_table(folder, self.params_path.name.removesuffix(PARAMS_SUFFIX), suffix)
 
     def _params[T](self, key: str, build: Callable[[dict[str, Any]], T]) -> T | None:
-        """The parameters saved under `key`, None if they are missing or cannot be read."""
+        """The parameters saved under ``key``, None if they are missing or cannot be read."""
         saved = self.metadata.get(key)
         if not isinstance(saved, dict):
             return None
@@ -142,10 +142,10 @@ def read_saved_results(params_path: Path) -> SavedResults:
     Read the json of saved results and look for their recording.
 
     The recording is looked for where the json says, then next to the json and in the folder above it,
-    since results are often saved in a subfolder (like `out`) of the recordings.
+    since results are often saved in a subfolder (like ``out``) of the recordings.
 
     Args:
-        params_path: The `<stem>_blobs_params.json` written by an export.
+        params_path: The ``<stem>_blobs_params.json`` written by an export.
 
     Raises:
         OSError: If the file cannot be read.

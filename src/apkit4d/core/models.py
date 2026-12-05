@@ -122,7 +122,7 @@ class TrackingConfig(BaseModel):
 
     @classmethod
     def default_for(cls, linker_type: LinkerType) -> Self:
-        """Return default configuration parameters tailored for `linker_type`."""
+        """Return default configuration parameters tailored for ``linker_type``."""
         if linker_type == LinkerType.LAP:
             return cls(linker_type=LinkerType.LAP)
         return cls(linker_type=linker_type, min_len=2, max_gap=0)
@@ -137,9 +137,9 @@ class TrackingConfig(BaseModel):
     ) -> Self:
         """Resolve effective search radii for the configured linker and recording context.
 
-        - For LAP: delegates to `resolve_for_dt`.
-        - For Brownian/Conal: uses `explicit_max_dist` if provided, else `side_fraction * xy_side_um`
-          when `use_auto_radius` is True, else `max_dist_um`. Forces `max_gap=0`.
+        - For LAP: delegates to ``resolve_for_dt``.
+        - For Brownian/Conal: uses ``explicit_max_dist`` if provided, else ``side_fraction * xy_side_um``
+          when ``use_auto_radius`` is True, else ``max_dist_um``. Forces ``max_gap=0``.
         """
         if self.linker_type == LinkerType.LAP:
             return self.resolve_for_dt(
@@ -176,11 +176,11 @@ class TrackingConfig(BaseModel):
         explicit_max_dist: float | None = None,
         explicit_gap_dist: float | None = None,
     ) -> Self:
-        """Resolve search gate radii from frame interval `dt_s` and `max_speed_um_s`.
+        """Resolve search gate radii from frame interval ``dt_s`` and ``max_speed_um_s``.
 
-        `explicit_max_dist` takes precedence over `max_speed_um_s * dt_s`. When
-        `explicit_gap_dist` is omitted and either `explicit_max_dist` or `dt_s` is
-        provided, `gap_dist_um` defaults to `1.25 * resolved_max_dist`.
+        ``explicit_max_dist`` takes precedence over ``max_speed_um_s * dt_s``. When
+        ``explicit_gap_dist`` is omitted and either ``explicit_max_dist`` or ``dt_s`` is
+        provided, ``gap_dist_um`` defaults to ``1.25 * resolved_max_dist``.
         """
         if explicit_max_dist is not None:
             resolved_max_dist = float(explicit_max_dist)
@@ -220,7 +220,7 @@ class BatchConfig(BaseModel):
 
     RefactorNote:
         Pydantic BaseModel configuration following the TrackingConfig architecture.
-        Replaces hardcoded worker counts and chunk sizes from legacy `batch.py`.
+        Replaces hardcoded worker counts and chunk sizes from legacy ``batch.py``.
         Frozen model ensures immutable settings during batch execution.
     """
 

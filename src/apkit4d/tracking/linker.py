@@ -29,7 +29,7 @@ REQUIRED_COLUMNS: list[str] = ["frame", "z_um", "y_um", "x_um"]
 
 @dataclass(frozen=True)
 class TrackingResult:
-    """Result returned by `ParticleLinker.link()`, check the `ParticleLinker` class for more details."""
+    """Result returned by ``ParticleLinker.link()``, check the ``ParticleLinker`` class for more details."""
 
     tracks: pd.DataFrame
     metadata: dict[str, Any]
@@ -38,7 +38,7 @@ class TrackingResult:
 
 
 def _build_empty_result(detections: pd.DataFrame, linker_type: LinkerType) -> TrackingResult:
-    """Build a canonical empty `TrackingResult` for zero-detection input."""
+    """Build a canonical empty ``TrackingResult`` for zero-detection input."""
     extra_cols = (
         ["track_id", "reliability", "margin_sigma", "candidate_count"]
         if linker_type == LinkerType.LAP
@@ -75,7 +75,7 @@ def _finalize_tracks(
     labels: NDArray[np.int32],
     min_len: int,
 ) -> tuple[pd.DataFrame, int]:
-    """Filter tracks by `min_len`, renumber chronologically as `track_id`, and sort.
+    """Filter tracks by ``min_len``, renumber chronologically as ``track_id``, and sort.
 
     Shared post-processing step used by both LAP and greedy linkers.
     """
@@ -108,7 +108,7 @@ class ParticleLinker:
 
         Args:
             config: Tracking configuration parameters. If None, default config is used.
-            lap_solver: Bipartite matching solver callable (used when `linker_type == LinkerType.LAP`).
+            lap_solver: Bipartite matching solver callable (used when ``linker_type == LinkerType.LAP``).
         """
         self.config = config or TrackingConfig()
         self.lap_solver = lap_solver

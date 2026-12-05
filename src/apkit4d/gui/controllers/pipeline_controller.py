@@ -143,10 +143,10 @@ class PipelineController(QObject):
 
     def plan_up_to(self, target_step: PipelineStep | str) -> list[PipelineStep]:
         """
-        Plan execution from the earliest unexecuted or modified step up to `target_step` (inclusive).
+        Plan execution from the earliest unexecuted or modified step up to ``target_step`` (inclusive).
 
-        Sets steps up to `target_step` as PENDING (blue). If any completed step
-        up to `target_step` had its parameters modified, it is assumed it will be reworked,
+        Sets steps up to ``target_step`` as PENDING (blue). If any completed step
+        up to ``target_step`` had its parameters modified, it is assumed it will be reworked,
         so that step and all downstream steps are invalidated to IDLE before planning.
 
         Args:
@@ -194,7 +194,7 @@ class PipelineController(QObject):
 
     def complete_stage(self, step: PipelineStep | str) -> None:
         """
-        Mark `step` as COMPLETED, verifying that all prior stages are completed.
+        Mark ``step`` as COMPLETED, verifying that all prior stages are completed.
 
         If the next step was planned (PENDING), it automatically transitions to RUNNING.
 
@@ -234,7 +234,7 @@ class PipelineController(QObject):
 
     def run_up_to(self, target_step: PipelineStep | str) -> None:
         """
-        Execute the pipeline from the first incomplete step up to `target_step` (inclusive).
+        Execute the pipeline from the first incomplete step up to ``target_step`` (inclusive).
 
         Args:
             target_step: The target PipelineStep or step string.
@@ -414,7 +414,7 @@ class PipelineController(QObject):
         self._update_pipeline_stats()
 
     def set_stage_runner(self, step: PipelineStep, runner: Callable[[], None]) -> None:
-        """Register the runner invoked whenever `step` transitions to RUNNING."""
+        """Register the runner invoked whenever ``step`` transitions to RUNNING."""
         self._stage_runners[step] = runner
 
     def set_batch_runner(self, runner: Callable[[], None]) -> None:

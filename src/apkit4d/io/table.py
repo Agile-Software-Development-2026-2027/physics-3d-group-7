@@ -5,7 +5,7 @@ Parquet is the preferred format for large datasets due to columnar storage and c
 CSV remains supported for compatibility and external viewing.
 
 RefactorNote:
-    Refactored from `io_table.py`.
+    Refactored from ``io_table.py``.
     Most italian comments where trsnslated to English.
     We stuck with pyarrow for Parquet support since it seems teh best option, an optioanl alternative
     may be Polars that has the "backend" writte in Rust.
@@ -44,7 +44,7 @@ def downcast_floats(df: pd.DataFrame) -> pd.DataFrame:
         DataFrame with float64 columns converted to float32.
 
     RefactorNote:
-        Refactored from `_downcast` from legacy `io_table.py`.
+        Refactored from ``_downcast`` from legacy ``io_table.py``.
     """
     cols = {col: "float32" for col in df.columns if df[col].dtype == np.float64}
     return df.astype(cols) if cols else df
@@ -156,7 +156,7 @@ class TableWriter:
     For CSV, chunks are appended to the stream with a single initial header.
 
     RefactorNote:
-        Refactored from `TableWriter` from legacy `io_table.py`.
+        Refactored from ``TableWriter`` from legacy ``io_table.py``.
         Added context manager support and explicit resource tracking.
     """
 

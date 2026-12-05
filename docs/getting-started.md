@@ -1,4 +1,4 @@
-# Getting started
+# Getting Started
 
 ## Installation instructions
 
@@ -28,7 +28,7 @@ Once installed, you will be able to run `apkit4d` from the terminal and the app 
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/):
 
-- Unix like systems (Linux, macOS):
+- Unix-like systems (Linux, macOS):
 
     ```bash
     curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -100,7 +100,7 @@ uv run apkit4d pipeline --help
 To get the latest changes run
 
 ```bash
-git pull
+git pull origin main
 ```
 
 and restart the app with the updated sources.

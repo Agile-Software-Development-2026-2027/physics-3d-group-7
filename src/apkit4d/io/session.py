@@ -33,7 +33,7 @@ class PrecomputedSession:
         tracking_config: Optional tracking configuration associated with the session.
         completed_steps: Explicit pipeline step identifiers already completed. When ``None``,
             completed stages are inferred automatically from present artifacts.
-        metadata: Optional metadata of the detection that produced `blobs` (recording, channel,
+        metadata: Optional metadata of the detection that produced ``blobs`` (recording, channel,
             frames, acquisition info), as saved results carry it. With it the blobs can be linked or
             exported again, like the ones of a detection that has just run.
     """
@@ -62,9 +62,9 @@ def _has_blob_columns(df: pd.DataFrame) -> bool:
 
 
 def infer_completed_steps(session: PrecomputedSession) -> tuple[str, ...]:
-    """Return ordered pipeline stage identifiers satisfied by `session`.
+    """Return ordered pipeline stage identifiers satisfied by ``session``.
 
-    When `session.completed_steps` is omitted, stages are inferred as a continuous prefix so
+    When ``session.completed_steps`` is omitted, stages are inferred as a continuous prefix so
     downstream pipeline invariants always hold.
     """
     if session.completed_steps is not None:
@@ -96,7 +96,7 @@ class PrecomputedSource(Protocol):
 
 
 class PrecomputedFrameSource:
-    """Adapter pairing any base frame source with a `PrecomputedSession`."""
+    """Adapter pairing any base frame source with a ``PrecomputedSession``."""
 
     def __init__(self, base: Any, session: PrecomputedSession, *, params_path: Path | None = None) -> None:
         self._base = base
@@ -114,7 +114,7 @@ class PrecomputedFrameSource:
         return self._session
 
     def read(self, t: int) -> NDArray[Any]:
-        """Read frame `t` from the underlying frame source."""
+        """Read frame ``t`` from the underlying frame source."""
         return self._base.read(t)
 
     def close(self) -> None:
@@ -122,7 +122,7 @@ class PrecomputedFrameSource:
         self._base.close()
 
     def __getattr__(self, name: str) -> Any:
-        """Delegate everything else, like `path` and `channel` of a CziSource, to the underlying source.
+        """Delegate everything else, like ``path`` and ``channel`` of a CziSource, to the underlying source.
 
         Detection reads them when it runs again on a recording opened with saved results.
         """

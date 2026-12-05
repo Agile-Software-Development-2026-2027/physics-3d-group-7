@@ -32,7 +32,7 @@ class RoiInspector(QWidget):
         accept_roi_clicked: Emitted when the user confirms the ROI preview.
         cancel_roi_clicked: Emitted when the user cancels the ROI selection/preview.
         reset_roi_clicked: Emitted when the user resets the ROI to the full volume.
-        bounds_edited: Emitted with a `RegionOfInterest` when spinboxes are edited manually.
+        bounds_edited: Emitted with a ``RegionOfInterest`` when spinboxes are edited manually.
         undo_roi_clicked: Emitted when the user reverts to the previous ROI.
         save_cropped_czi_clicked: Emitted when the user clicks 'Save Cropped CZI'.
         selected_frames_confirmed: Emitted when the frame range is changed.
@@ -197,7 +197,7 @@ class RoiInspector(QWidget):
 
     def set_roi_bounds(self, bounds: Bounds6D) -> None:
         """
-        Update the 6 spinboxes to show `bounds` without triggering `bounds_edited`.
+        Update the 6 spinboxes to show ``bounds`` without triggering ``bounds_edited``.
         Called when the user drags the mouse or handles in the 3D Viewport.
 
         Parameters:
@@ -221,7 +221,7 @@ class RoiInspector(QWidget):
                 spin.setValue(val)
 
     def get_roi(self) -> RegionOfInterest:
-        """Return `RegionOfInterest` built from the current spinbox values"""
+        """Return ``RegionOfInterest`` built from the current spinbox values"""
         raw: Bounds6D = (
             self._x_min.value(),
             self._x_max.value(),
@@ -248,7 +248,7 @@ class RoiInspector(QWidget):
     def _on_spinbox_value_changed(self) -> None:
         """
         Called when the user manually edits any of the 6 coordinate spinboxes.
-        Keeps min <= max, switches to editing mode, and emits `bounds_edited`
+        Keeps min <= max, switches to editing mode, and emits ``bounds_edited``
         so the 3D Viewport preview box updates immediately.
         """
         roi = self.get_roi()

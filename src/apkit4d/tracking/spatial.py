@@ -1,7 +1,7 @@
 """Spatial neighborhood search indexing abstractions.
 
 This module provides a unified interface for querying spatial neighbors within a specified radius.
-The CPU implementation is backed by `scipy.spatial.cKDTree`, while the protocol design enables
+The CPU implementation is backed by ``scipy.spatial.cKDTree``, while the protocol design enables
 plans for future GPU-accelerated spatial structures.
 Some example of possibel algorythms are (e.g., uniform grid hashing or batched pairwise distance kernels).
 The actual implementation, the legacy one too, focus solely on CPU bu that feels like a dumb choice for
@@ -46,7 +46,7 @@ class SpatialIndex(Protocol):
 
 class KDTreeSpatialIndex:
     """
-    CPU-backed spatial search index using `scipy.spatial.cKDTree`.
+    CPU-backed spatial search index using ``scipy.spatial.cKDTree``.
     """
 
     def __init__(self, points: NDArray[np.float32]) -> None:

@@ -30,7 +30,7 @@ class MainWindow(QMainWindow):
     Application window with a File menu, three columns and a status bar.
 
     The center panel holds a drag-and-drop surface until a file is loaded. Every component has an
-    object name, so tests can find it with `findChild` and simulate the user.
+    object name, so tests can find it with ``findChild`` and simulate the user.
 
     Signals:
         files_selected: Emitted with the paths selected for a new batch.
@@ -103,7 +103,7 @@ class MainWindow(QMainWindow):
 
     def set_view(self, view: QWidget) -> None:
         """
-        Put `view` in the center of the window, in place of the placeholder.
+        Put ``view`` in the center of the window, in place of the placeholder.
 
         Args:
             view: Widget that fills the center panel (the 3D view).
@@ -114,7 +114,7 @@ class MainWindow(QMainWindow):
 
     def set_status(self, message: str) -> None:
         """
-        Show `message` in the status bar.
+        Show ``message`` in the status bar.
 
         Args:
             message: Text to show.
@@ -159,16 +159,16 @@ class MainWindow(QMainWindow):
 
     def open_file(self, path: Path) -> bool:
         """
-        Accept `path` if it is an existing .czi file and announce it.
+        Accept ``path`` if it is an existing .czi file and announce it.
 
-        The window does not read the file: whoever receives `file_opened` does, and tells the window
-        the outcome with `set_current_file` and `set_status`.
+        The window does not read the file: whoever receives ``file_opened`` does, and tells the window
+        the outcome with ``set_current_file`` and ``set_status``.
 
         Args:
             path: File chosen by the user.
 
         Returns:
-            True if the file was accepted and `file_opened` was emitted, False otherwise.
+            True if the file was accepted and ``file_opened`` was emitted, False otherwise.
         """
         if path.suffix.lower() != application.CZI_SUFFIX:
             self.set_status(texts.STATUS_NOT_CZI.format(name=path.name))
@@ -187,7 +187,7 @@ class MainWindow(QMainWindow):
 
     def choose_recording(self, name: str) -> Path | None:
         """
-        Ask the user where the recording `name` is, when saved results cannot find it.
+        Ask the user where the recording ``name`` is, when saved results cannot find it.
 
         Args:
             name: File name of the recording.

@@ -4,8 +4,8 @@ Coordinates parallel multi-frame volume reading, preprocessing, blob detection,
 streaming table persistence, and metadata recording.
 
 RefactorNote:
-    Modernized replacement for `run` and `main` entry points from legacy `batch.py` (lines 76-143).
-    Follows the design established by `ParticleLinker` in `tracking/linker.py`,
+    Modernized replacement for ``run`` and ``main`` entry points from legacy ``batch.py`` (lines 76-143).
+    Follows the design established by ``ParticleLinker`` in ``tracking/linker.py``,
     including frozen result dataclasses, configurable execution parameters, and English metadata.
 """
 
@@ -60,7 +60,7 @@ def stem_of(czi_path: str | Path) -> str:
         Sanitized stem string.
 
     RefactorNote:
-        Modernized equivalent of `stem_of` from legacy `params.py` (line 20).
+        Modernized equivalent of ``stem_of`` from legacy ``params.py`` (line 20).
     """
     return Path(czi_path).stem.replace(" ", "_")
 
@@ -88,7 +88,7 @@ class BatchProcessor:
     """Coordinator for parallel batch blob detection across CZI acquisition frames.
 
     RefactorNote:
-        Modernized equivalent of `run` from legacy `batch.py` (lines 76-143).
+        Modernized equivalent of ``run`` from legacy ``batch.py`` (lines 76-143).
         Designed to match the architectural patterns of ParticleLinker in tracking.
     """
 
@@ -307,7 +307,7 @@ class BatchProcessor:
             BatchResult containing paths, counts, and metadata.
 
         RefactorNote:
-            Equivalent of `run` from legacy `batch.py` (lines 76-143).
+            Equivalent of ``run`` from legacy ``batch.py`` (lines 76-143).
         """
         seq_result = self.process_sequence(
             czi=czi,
@@ -407,7 +407,7 @@ def run(
     """Legacy-compatible entry point returning the destination table Path.
 
     RefactorNote:
-        Matches signature of `run` from legacy `batch.py` (lines 76-143).
+        Matches signature of ``run`` from legacy ``batch.py`` (lines 76-143).
     """
     resolved_workers = default_worker_count() if workers is None else clamp_worker_count(workers)
     config = BatchConfig(workers=resolved_workers, chunk_size=chunk, output_format=fmt)

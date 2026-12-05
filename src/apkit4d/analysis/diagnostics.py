@@ -35,7 +35,7 @@ def render_diagnostics_figure(
 
     Args:
         tracks: Reconstructed trajectories DataFrame containing 'track_id' and 'frame'.
-        stats: Trajectory summary statistics DataFrame from `compute_track_statistics`.
+        stats: Trajectory summary statistics DataFrame from ``compute_track_statistics``.
         info: Summary dictionary from tracking (contains 'num_tracks_retained').
         config: Tracking configuration parameters.
         name: Name or dataset identifier displayed in the figure title.
@@ -45,7 +45,7 @@ def render_diagnostics_figure(
         matplotlib.figure.Figure instance containing the 6 diagnostic panels.
 
     RefactorNote:
-        Equivalent of `make_diagnostics` from legacy.
+        Equivalent of ``make_diagnostics`` from legacy.
     """
     num_retained = info.get("num_tracks_retained", 0)
 

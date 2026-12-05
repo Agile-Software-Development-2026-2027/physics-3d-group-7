@@ -28,7 +28,7 @@ class Icon(Enum):
 
 def paint_icon(painter: QPainter, icon: Icon, area: QRectF, color: QColor) -> None:
     """
-    Draw `icon` filling `area`.
+    Draw ``icon`` filling ``area``.
 
     Args:
         painter: Painter of the widget that shows the icon.

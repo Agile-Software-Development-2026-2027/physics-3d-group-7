@@ -21,7 +21,7 @@ GUARDED_INPUT_TYPES = (QAbstractSpinBox, QSlider, QDial, QComboBox)
 class WheelGuard(QObject):
     """Block unmodified wheel events on input controls while preserving scroll-area scrolling.
 
-    Guards spinboxes, sliders, dials, and dropdowns (`QComboBox`). Wheel adjustment remains
+    Guards spinboxes, sliders, dials, and dropdowns (``QComboBox``). Wheel adjustment remains
     available when holding ``Ctrl`` or ``Shift``.
     """
 

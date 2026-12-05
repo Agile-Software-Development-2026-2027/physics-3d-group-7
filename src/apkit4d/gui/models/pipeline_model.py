@@ -150,7 +150,7 @@ class PipelineModel(QObject):
         self, step: PipelineStep, status: StepStatus, *, completed_params: dict[str, Any] | None = None
     ) -> None:
         """
-        Set status for `step`, enforcing sequential dependency and cascading invalidation rules.
+        Set status for ``step``, enforcing sequential dependency and cascading invalidation rules.
 
         Args:
             step: The step to update.
@@ -212,7 +212,7 @@ class PipelineModel(QObject):
 
     def update_step_params(self, step: PipelineStep, **params: Any) -> None:
         """
-        Update configuration parameters for `step`.
+        Update configuration parameters for ``step``.
 
         Updating parameters does not immediately invalidate completed stages,
         preventing accidental parameter adjustments from discarding hours of processing.
@@ -226,7 +226,7 @@ class PipelineModel(QObject):
         self.step_params_changed.emit(step)
 
     def reset_step_params(self, step: PipelineStep) -> None:
-        """Reset all parameters for `step` to defaults and notify listeners once."""
+        """Reset all parameters for ``step`` to defaults and notify listeners once."""
         if step == PipelineStep.TRACKING:
             raw_linker = self._params[step].get("linker_type", LinkerType.LAP)
             active_linker = LinkerType(raw_linker)
@@ -237,9 +237,9 @@ class PipelineModel(QObject):
 
     def invalidate_subsequent(self, step: PipelineStep) -> None:
         """
-        Invalidate all steps following `step`, resetting their status to IDLE.
+        Invalidate all steps following ``step``, resetting their status to IDLE.
 
-        Called when `step` is re-executed, ensuring stale downstream results
+        Called when ``step`` is re-executed, ensuring stale downstream results
         are cleared.
 
         Args:
@@ -252,7 +252,7 @@ class PipelineModel(QObject):
 
     def invalidate_from(self, step: PipelineStep) -> None:
         """
-        Invalidate `step` and all steps following it, resetting their status to IDLE.
+        Invalidate ``step`` and all steps following it, resetting their status to IDLE.
 
         Called when a completed step with modified parameters is planned for rework.
 
@@ -269,7 +269,7 @@ class PipelineModel(QObject):
                 self.step_status_changed.emit(s, StepStatus.IDLE)
 
     def get_step_params(self, step: PipelineStep) -> dict[str, Any]:
-        """Return a copy of the configuration dictionary for `step`."""
+        """Return a copy of the configuration dictionary for ``step``."""
         return dict(self._params[step])
 
     def get_roi_params(self) -> RoiConfig:
@@ -310,7 +310,7 @@ class PipelineModel(QObject):
         to_step: PipelineStep | None = None,
     ) -> list[PipelineStep]:
         """
-        Plan pipeline execution starting from `from_step` up to `to_step` (inclusive).
+        Plan pipeline execution starting from ``from_step`` up to ``to_step`` (inclusive).
 
         Sets incomplete steps to PENDING.
 
@@ -319,7 +319,7 @@ class PipelineModel(QObject):
             to_step: Ending step (inclusive). If None, plans through the last step.
 
         Returns:
-            List of steps included in the execution plan from `from_step` to `to_step`.
+            List of steps included in the execution plan from ``from_step`` to ``to_step``.
         """
         start_step = from_step
         if start_step is None:
@@ -352,7 +352,7 @@ class PipelineModel(QObject):
         self.pipeline_reset.emit()
 
     def _invalidate_subsequent(self, step_idx: int) -> None:
-        """Helper to reset all steps following `step_idx` to IDLE."""
+        """Helper to reset all steps following ``step_idx`` to IDLE."""
         for later_step in PIPELINE_STEP_ORDER[step_idx + 1 :]:
             if self._statuses[later_step] != StepStatus.IDLE:
                 self._statuses[later_step] = StepStatus.IDLE

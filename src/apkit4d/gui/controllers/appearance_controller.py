@@ -25,7 +25,7 @@ LUMA_WEIGHTS: tuple[float, float, float] = (0.299, 0.587, 0.114)
 
 
 class AppearanceView(Protocol):
-    """What the controller needs from the 3D view. `Viewport` provides it."""
+    """What the controller needs from the 3D view. ``Viewport`` provides it."""
 
     def set_colormap(self, name: str) -> None: ...
 
@@ -40,7 +40,7 @@ class AppearanceView(Protocol):
 
 def readable_color(background: str) -> str:
     """
-    Return a color for lines and text that can be read on `background`.
+    Return a color for lines and text that can be read on ``background``.
 
     It is the text color of the dark theme on dark backgrounds, and the one of the light theme on light
     backgrounds.
@@ -59,7 +59,7 @@ class AppearanceController(QObject):
     Applies the choices of the left panel to the 3D view, and keeps the colors of the view readable.
 
     When it is created, it gives the 3D view the choices that the panel starts with and the colors of
-    `theme`.
+    ``theme``.
 
     Args:
         panel: The left panel, with the controls.
@@ -95,7 +95,7 @@ class AppearanceController(QObject):
 
     def set_theme(self, theme: Theme) -> None:
         """
-        Follow `theme`: the background changes with it, unless the user chose one.
+        Follow ``theme``: the background changes with it, unless the user chose one.
 
         Args:
             theme: The new active theme.
@@ -105,7 +105,7 @@ class AppearanceController(QObject):
 
     def set_background(self, color: str) -> None:
         """
-        Use `color` as background from now on, whatever the theme.
+        Use ``color`` as background from now on, whatever the theme.
 
         Args:
             color: A color name or a hex code.
@@ -115,7 +115,7 @@ class AppearanceController(QObject):
 
     def set_outline_color(self, color: str) -> None:
         """
-        Use `color` for the outline from now on, whatever the background.
+        Use ``color`` for the outline from now on, whatever the background.
 
         Args:
             color: A color name or a hex code.
@@ -125,7 +125,7 @@ class AppearanceController(QObject):
 
     def set_trajectory_flat_color(self, color: str) -> None:
         """
-        Use `color` for the flat color of the trajectories from now on, whatever the theme or outline.
+        Use ``color`` for the flat color of the trajectories from now on, whatever the theme or outline.
 
         Args:
             color: A color name or a hex code.

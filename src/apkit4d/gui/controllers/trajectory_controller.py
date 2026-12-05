@@ -20,7 +20,7 @@ from apkit4d.visualization.data_mapper import (
 
 
 class TrajectoryView(Protocol):
-    """What `TrajectoryController` needs from the 3D view. `Viewport` provides it."""
+    """What ``TrajectoryController`` needs from the 3D view. ``Viewport`` provides it."""
 
     def show_trajectories(
         self,
@@ -36,7 +36,7 @@ class TrajectoryView(Protocol):
 
 @runtime_checkable
 class VelocityScalarBarView(Protocol):
-    """Optional scalar bar switching contract provided by `Viewport`."""
+    """Optional scalar bar switching contract provided by ``Viewport``."""
 
     @property
     def scalar_bar_visible(self) -> bool: ...
@@ -109,7 +109,7 @@ class TrajectoryController(QObject):
         dt_s: float | None = None,
         current_frame: int | None = None,
     ) -> None:
-        """Prepare `tracks` once and immediately render trajectories up to the active frame."""
+        """Prepare ``tracks`` once and immediately render trajectories up to the active frame."""
         if current_frame is not None:
             self._current_frame = int(current_frame)
 
@@ -138,7 +138,7 @@ class TrajectoryController(QObject):
         self._sync_velocity_scalar_bar()
 
     def on_set_frame(self, frame: int) -> None:
-        """Re-slice and update visible trajectory segments for `frame`."""
+        """Re-slice and update visible trajectory segments for ``frame``."""
         self._current_frame = int(frame)
         self._render()
 
@@ -163,7 +163,7 @@ class TrajectoryController(QObject):
         self.set_flat_color(color)
 
     def set_flat_color(self, color: str) -> None:
-        """Apply `color` as the trajectory flat color and re-render if `FLAT` mode is active."""
+        """Apply ``color`` as the trajectory flat color and re-render if ``FLAT`` mode is active."""
         if self._config.flat_color == color:
             return
         self._config = replace(self._config, flat_color=color)

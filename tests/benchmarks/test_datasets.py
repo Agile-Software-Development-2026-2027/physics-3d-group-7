@@ -12,6 +12,7 @@ from apkit4d.detection.blob_detection import DETECTION_COLUMNS, find_blobs
 from apkit4d.detection.preprocessing import preprocess
 from apkit4d.tracking.linker import ParticleLinker
 from benchmarks.datasets import (
+    BENCHMARK_DATA_DIR_ENV,
     DatasetTier,
     SyntheticTrackingConfig,
     SyntheticVolumeConfig,
@@ -30,21 +31,38 @@ from benchmarks.metrics import compare_blobs, compare_tracks
 class TestDatasetRegistryAndPresets:
     """Tests for dataset corpus resolution and canonical parameter presets."""
 
-    def test_registry_contains_all_tiers(self, tmp_path: Path) -> None:
-        registry = get_dataset_registry(root=tmp_path)
-        assert set(registry.keys()) == set(DatasetTier)
+    def test_registry_contains_all_tiers(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.delenv(BENCHMARK_DATA_DIR_ENV, raising=False)
 
-        t0_small = resolve_dataset(DatasetTier.T0_SMALL, root=tmp_path)
+        # Without data_dir or env var, only synthetic T0 tiers are available
+        registry_default = get_dataset_registry()
+        assert set(registry_default.keys()) == set(DatasetTier)
+        assert registry_default[DatasetTier.T0_SMALL].is_synthetic
+        assert registry_default[DatasetTier.T0_SMALL].is_available
+        assert not registry_default[DatasetTier.T3].is_synthetic
+        assert registry_default[DatasetTier.T3].czi_path is None
+        assert not registry_default[DatasetTier.T3].is_available
+
+        # With explicit data_dir, real tiers resolve against that directory
+        t0_small = resolve_dataset(DatasetTier.T0_SMALL, data_dir=tmp_path)
         assert t0_small.is_synthetic
         assert t0_small.is_available
         assert t0_small.shape_tzyx == (10, 32, 128, 128)
-        assert is_dataset_available(DatasetTier.T0_SMALL, root=tmp_path)
+        assert is_dataset_available(DatasetTier.T0_SMALL, data_dir=tmp_path)
 
-        # Real CZI tiers report unavailable when legacy/ is absent under tmp_path
-        t3 = resolve_dataset(DatasetTier.T3, root=tmp_path)
-        assert not t3.is_synthetic
-        assert not t3.is_available
-        assert not is_dataset_available(DatasetTier.T3, root=tmp_path)
+        t3_missing = resolve_dataset(DatasetTier.T3, data_dir=tmp_path)
+        assert not t3_missing.is_synthetic
+        assert t3_missing.czi_path == tmp_path / "Experiment-933-timeCrop-10frames.czi"
+        assert not t3_missing.is_available
+        assert not is_dataset_available(DatasetTier.T3, data_dir=tmp_path)
+
+        # Creating the file inside data_dir makes the tier available
+        (tmp_path / "Experiment-933-timeCrop-10frames.czi").write_bytes(b"")
+        assert is_dataset_available(DatasetTier.T3, data_dir=tmp_path)
+
+        # Environment variable fallback works when data_dir is omitted
+        monkeypatch.setenv(BENCHMARK_DATA_DIR_ENV, str(tmp_path))
+        assert is_dataset_available(DatasetTier.T3)
 
     def test_parameter_presets(self) -> None:
         presets = get_parameter_presets()
