@@ -7,6 +7,8 @@ that cannot be opened is reported in the status bar without losing the one that 
 Saved results are opened together with their recording, so they are shown without running the analysis.
 """
 
+from __future__ import annotations
+
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path

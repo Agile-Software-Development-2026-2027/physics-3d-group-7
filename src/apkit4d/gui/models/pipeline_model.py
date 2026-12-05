@@ -2,6 +2,8 @@
 Model representing the analysis pipeline state, stage dependencies, and execution status.
 """
 
+from __future__ import annotations
+
 import copy
 from enum import StrEnum
 from typing import Any, assert_never

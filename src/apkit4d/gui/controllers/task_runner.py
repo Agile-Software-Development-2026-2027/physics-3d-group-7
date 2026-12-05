@@ -16,6 +16,8 @@ Two precautions keep PySide from crashing the application, and both are needed:
   freeing them from a background thread destroys Qt widgets from the wrong thread.
 """
 
+from __future__ import annotations
+
 import gc
 import os
 import threading

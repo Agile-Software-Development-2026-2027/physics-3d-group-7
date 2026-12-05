@@ -5,6 +5,8 @@ using minimum-cost bipartite matching, Monte Carlo prediction perturbation stabi
 scoring, and second-choice ambiguity margin estimation.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 import numpy as np

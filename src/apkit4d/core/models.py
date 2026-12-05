@@ -2,6 +2,8 @@
 Data models and configurations for apkit4d tracking and batching pipeline.
 """
 
+from __future__ import annotations
+
 from enum import StrEnum
 from typing import ClassVar, Self
 

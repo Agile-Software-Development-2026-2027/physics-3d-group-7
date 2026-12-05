@@ -11,6 +11,8 @@ RefactorNote:
     because a week after I wrote this code he will be the only one who knows anything about it.
 """
 
+from __future__ import annotations
+
 from collections.abc import Hashable
 
 import numpy as np
