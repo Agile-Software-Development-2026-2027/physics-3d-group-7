@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 
 def _source_info(file_controller: FileController | None) -> object | None:
-    """Return the active source's `info` object when both are available."""
+    """Return the active source's ``info`` object when both are available."""
     source = file_controller.source if file_controller is not None else None
     return getattr(source, "info", None) if source is not None else None
 

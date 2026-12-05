@@ -53,7 +53,7 @@ class IntensityHistogram(pg.PlotWidget):
         return self._current_title
 
     def set_async_mode(self, enabled: bool) -> None:
-        """When True, delegates recomputation to an external controller via `recompute_requested`."""
+        """When True, delegates recomputation to an external controller via ``recompute_requested``."""
         self._async_mode = enabled
 
     def set_volume(self, volume: NDArray | None) -> None:

@@ -81,7 +81,7 @@ class NumberStepper(QWidget):
 
     def set_value(self, value: float) -> None:
         """
-        Show `value` without emitting `value_changed`.
+        Show ``value`` without emitting ``value_changed``.
 
         Args:
             value: The number to show. A value outside the range is brought back inside it.
@@ -92,7 +92,7 @@ class NumberStepper(QWidget):
 
     def set_range(self, minimum: float, maximum: float) -> None:
         """
-        Set the smallest and the largest value, without emitting `value_changed`.
+        Set the smallest and the largest value, without emitting ``value_changed``.
 
         Args:
             minimum: Smallest value.

@@ -14,6 +14,7 @@ for the full project overview.
 :caption: User documentation
 
 getting-started
+user-guide
 cli-batching
 ```
 
@@ -27,4 +28,5 @@ cli-benchmarking
 gui-style
 gui-library-choice
 cli-library-evaluation
+coverage
 ```

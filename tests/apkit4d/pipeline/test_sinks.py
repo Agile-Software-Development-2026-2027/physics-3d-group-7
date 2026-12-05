@@ -79,7 +79,10 @@ def test_streaming_disk_sink_writes_table_and_params(tmp_path: Path) -> None:
 
     sink.on_frame_detections(0, _frame_df(0, [(1.0, 2.0, 3.0)]))
     sink.on_frame_detections(1, _frame_df(1, [(4.0, 5.0, 6.0), (7.0, 8.0, 9.0)]))
-    result = sink.finalize({"t0": 0, "t1": 1, "marker": _SampleEnum.ALPHA})
+    recording = str(tmp_path / "sample.czi")
+    result = sink.finalize(
+        {"t0": 0, "t1": 1, "marker": _SampleEnum.ALPHA, "czi": recording, "info": {"path": recording}}
+    )
 
     assert result.detections is None
     assert result.table_path == table_file
@@ -92,6 +95,10 @@ def test_streaming_disk_sink_writes_table_and_params(tmp_path: Path) -> None:
     assert loaded["frame"].tolist() == [0, 1, 1]
 
     meta = json.loads(params_file.read_text())
+    assert meta["czi"] == "../sample.czi"
+    assert meta["info"]["path"] == "../sample.czi"
+    assert result.metadata["czi"] == recording
+    assert result.metadata["info"]["path"] == recording
     assert meta["n_blobs"] == 3
     assert meta["marker"] == "alpha"
     assert meta["blobs_per_frame_mean"] == pytest.approx(1.5)

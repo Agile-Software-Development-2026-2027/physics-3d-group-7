@@ -34,11 +34,11 @@ class TrajectoryRenderConfig:
     Attributes:
         visible: Whether trajectory polylines should be rendered.
         show_blobs: Whether current-frame blob points should be visible.
-        tail_length: Maximum trailing step count up to `current_frame`. ``-1`` renders all steps
+        tail_length: Maximum trailing step count up to ``current_frame``. ``-1`` renders all steps
             from the start of each track; ``0`` renders no polyline trail.
         color_mode: Color encoding scheme (instantaneous speed, categorical track ID, or flat color).
-        colormap: Matplotlib colormap name used when `color_mode` is ``SPEED``.
-        flat_color: Hex/color string used when `color_mode` is ``FLAT``.
+        colormap: Matplotlib colormap name used when ``color_mode`` is ``SPEED``.
+        flat_color: Hex/color string used when ``color_mode`` is ``FLAT``.
         line_width: Screen-space line thickness in pixels.
     """
 
@@ -53,7 +53,7 @@ class TrajectoryRenderConfig:
 
 @lru_cache(maxsize=16)
 def _colormap_lut(name: str) -> NDArray[np.uint8]:
-    """Return a cached `(256, 3)` uint8 RGB lookup table for matplotlib colormap `name`."""
+    """Return a cached ``(256, 3)`` uint8 RGB lookup table for matplotlib colormap ``name``."""
     try:
         cmap = matplotlib.colormaps[name]
     except KeyError:
@@ -63,7 +63,7 @@ def _colormap_lut(name: str) -> NDArray[np.uint8]:
 
 
 def _track_id_to_rgb(track_id: int) -> tuple[int, int, int]:
-    """Return a deterministic high-contrast RGB color for `track_id`."""
+    """Return a deterministic high-contrast RGB color for ``track_id``."""
     hue = (int(track_id) * _GOLDEN_RATIO) % 1.0
     value = _CATEGORICAL_VALUES[int(track_id) % len(_CATEGORICAL_VALUES)]
     r, g, b = colorsys.hsv_to_rgb(hue, _CATEGORICAL_SATURATION, value)
@@ -74,7 +74,7 @@ def _track_id_to_rgb(track_id: int) -> tuple[int, int, int]:
 class PreparedTrajectories:
     """Pre-packed contiguous NumPy buffers for fast per-frame trajectory slicing.
 
-    All arrays share vertex index `0..n_points-1` ordered monotonically by `(track_id, frame)`.
+    All arrays share vertex index ``0..n_points-1`` ordered monotonically by ``(track_id, frame)``.
     """
 
     points_um: NDArray[np.float32]
@@ -91,7 +91,7 @@ class PreparedTrajectories:
 
     @classmethod
     def empty(cls) -> PreparedTrajectories:
-        """Return an empty `PreparedTrajectories` container."""
+        """Return an empty ``PreparedTrajectories`` container."""
         return cls(
             points_um=np.empty((0, 3), dtype=np.float32),
             frames=np.empty(0, dtype=np.int64),
@@ -107,7 +107,7 @@ class PreparedTrajectories:
         df: pd.DataFrame | None,
         dt_s: float | None = None,
     ) -> PreparedTrajectories:
-        """Validate, sort, and precompute speeds and palette colors for `df` once."""
+        """Validate, sort, and precompute speeds and palette colors for ``df`` once."""
         if df is None or df.empty:
             return cls.empty()
 
@@ -212,7 +212,7 @@ def build_trajectory_polydata(
     current_frame: int,
     config: TrajectoryRenderConfig,
 ) -> pv.PolyData:
-    """Slice `prepared` up to `current_frame` with `config.tail_length` and build grouped polylines."""
+    """Slice ``prepared`` up to ``current_frame`` with ``config.tail_length`` and build grouped polylines."""
     if not config.visible or prepared.n_points == 0 or config.tail_length == 0:
         return pv.PolyData()
 
@@ -273,7 +273,7 @@ def _resolve_trajectory_rgb(
     indices: NDArray[np.int64],
     config: TrajectoryRenderConfig,
 ) -> NDArray[np.uint8]:
-    """Compute per-vertex `uint8` RGB colors for the selected trajectory indices."""
+    """Compute per-vertex ``uint8`` RGB colors for the selected trajectory indices."""
     if config.color_mode == TrajectoryColorMode.TRACK_ID:
         return np.ascontiguousarray(prepared.categorical_rgb[indices])
 

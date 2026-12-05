@@ -2,9 +2,9 @@
 Controller of the main window.
 
 It is the only place where the view meets the rest of the application. It creates the other controllers
-and connects them: the `FileController` opens the files, the `PlaybackController` moves through the
-frames, the `VolumeController` shows them in the 3D view, the `AppearanceController` changes how the
-3D view looks, the `ThemeController` changes the look of the application, and the `PipelineController`
+and connects them: the ``FileController`` opens the files, the ``PlaybackController`` moves through the
+frames, the ``VolumeController`` shows them in the 3D view, the ``AppearanceController`` changes how the
+3D view looks, the ``ThemeController`` changes the look of the application, and the ``PipelineController``
 orchestrates the analysis pipeline.
 """
 
@@ -75,7 +75,7 @@ class MainController(QObject):
         window: The view to control.
         app: The application, whose look is controlled by the theme.
         parent: Qt parent, so the controller lives as long as the window.
-        open_source: Function that opens a file and returns its recording, `CziSource` unless a test
+        open_source: Function that opens a file and returns its recording, ``CziSource`` unless a test
             needs a fake one.
         view: The 3D view that shows the frames. Without it the recording is opened but not shown.
     """
@@ -409,7 +409,7 @@ class MainController(QObject):
         return self._trajectory_controller
 
     def apply_precomputed_session(self, session: PrecomputedSession, dt_s: float | None = None) -> None:
-        """Hydrate pipeline stages, precomputed blobs, and trajectories from `session`."""
+        """Hydrate pipeline stages, precomputed blobs, and trajectories from ``session``."""
         self._has_precomputed_session = True
         self._window.right_panel.set_stages_enabled(True)
         self._pipeline_model.reset_all()

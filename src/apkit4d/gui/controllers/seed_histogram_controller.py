@@ -11,7 +11,7 @@ class SeedHistogramController(QObject):
     Keeps the line of the histogram and the LoG threshold of the inspector on the same value.
     It also gives the response of the candidates of every detection to the histogram.
 
-    Create it after the `BlobDetectionController`, because that is what sets the starting
+    Create it after the ``BlobDetectionController``, because that is what sets the starting
     threshold of the inspector.
 
     Args:

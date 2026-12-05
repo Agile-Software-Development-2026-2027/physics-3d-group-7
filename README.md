@@ -2,6 +2,8 @@
 
 An application for visualizing and analyzing 4D (3D space + time) microscopy recordings of swimming algae taken in the Zeiss [`.czi`](https://www.zeiss.com/microscopy/en/products/software/zeiss-zen/czi-image-file-format.html) format. The microorganisms are detected in 3D, their trajectories tracked across frames in order to perform a motility analysis and to extract metrics.
 
+For installation instructions, development documentation and user guide, see the [documentation](https://apkit4d.readthedocs.io/).
+
 <!-- TODO: update the screenshot as the appearance of the app changes -->
 
 ![Screenshot of the ApKit4D window](images/screenshot.png)

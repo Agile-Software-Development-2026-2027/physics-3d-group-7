@@ -303,7 +303,7 @@ class RightPanel(SidePanel):
 
     def get_section(self, step: str | PipelineStep) -> AccordionSection | None:
         """
-        Return the AccordionSection associated with `step`.
+        Return the AccordionSection associated with ``step``.
 
         Args:
             step: Step identifier or enum member.
@@ -312,21 +312,21 @@ class RightPanel(SidePanel):
         return self._stage_sections.get(key)
 
     def get_number_field(self, step: str | PipelineStep) -> QSpinBox | None:
-        """Return the parameter QSpinBox associated with `step`."""
+        """Return the parameter QSpinBox associated with ``step``."""
         enum_step = PipelineStep(step) if isinstance(step, str) else step
         return self._number_fields.get(enum_step)
 
     def get_play_button(self, step: str | PipelineStep) -> QPushButton | None:
-        """Return the play QPushButton on the header associated with `step`."""
+        """Return the play QPushButton on the header associated with ``step``."""
         enum_step = PipelineStep(step) if isinstance(step, str) else step
         return self._play_buttons.get(enum_step)
 
     def get_plan_button(self, step: str | PipelineStep) -> QPushButton | None:
-        """Return the play/plan QPushButton associated with `step`."""
+        """Return the play/plan QPushButton associated with ``step``."""
         return self.get_play_button(step)
 
     def get_complete_button(self, step: str | PipelineStep) -> QPushButton | None:
-        """Return the 'Complete this' QPushButton associated with `step`."""
+        """Return the 'Complete this' QPushButton associated with ``step``."""
         enum_step = PipelineStep(step) if isinstance(step, str) else step
         return self._complete_buttons.get(enum_step)
 
@@ -567,6 +567,9 @@ class RightPanel(SidePanel):
                     self.batch_inspector = BatchInspector()
                     self.batch_inspector.output_dir.textChanged.connect(
                         lambda value: self.notify_param_changed(PipelineStep.BATCH, "out_dir", value)
+                    )
+                    self.batch_inspector.output_name.textChanged.connect(
+                        lambda value: self.notify_param_changed(PipelineStep.BATCH, "output_name", value)
                     )
                     self.batch_inspector.format.currentTextChanged.connect(
                         lambda value: self.notify_param_changed(PipelineStep.BATCH, "format", value)

@@ -37,6 +37,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_VOXEL_UM: Final[tuple[float, float, float]] = (18.138, 2.812, 2.812)
 DEFAULT_DT_S: Final[float] = 0.0505
+BENCHMARK_DATA_DIR_ENV: Final[str] = "APKIT4D_BENCHMARK_DATA_DIR"
 _SQRT_3: Final[float] = float(np.sqrt(3.0))
 _ESTIMATED_WORKING_BUFFERS: Final[float] = 6.0  # raw + f32 + smoothed + response + labels + scratch
 _BYTES_PER_F32: Final[float] = 4.0

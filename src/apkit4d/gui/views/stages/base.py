@@ -12,7 +12,7 @@ class StageInspectorView[P](Protocol):
         ...
 
     def set_params(self, params: P) -> None:
-        """Programmatically populate widgets from `params` with signals blocked."""
+        """Programmatically populate widgets from ``params`` with signals blocked."""
         ...
 
     def set_enabled_state(self, enabled: bool) -> None:

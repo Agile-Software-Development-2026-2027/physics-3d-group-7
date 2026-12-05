@@ -1,11 +1,11 @@
 """
 Object names of the components, one module for each area of the window.
 
-The tests find the components with `findChild(type, name)`, so every component that a test needs
+The tests find the components with ``findChild(type, name)``, so every component that a test needs
 has a name here. Some names are also used as selectors in the stylesheets.
 
 Each module holds the names of one area of the window; this package re-exports all of them,
-so use them as `names.ROI_INSPECTOR_X_MIN`.
+so use them as ``names.ROI_INSPECTOR_X_MIN``.
 """
 
 from apkit4d.gui.constants.names.detection import *  # noqa: F403

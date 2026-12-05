@@ -24,7 +24,7 @@ from apkit4d.io.session import PrecomputedFrameSource
 
 
 class FrameSource(Protocol):
-    """What the GUI needs from an open recording. `CziSource` provides it."""
+    """What the GUI needs from an open recording. ``CziSource`` provides it."""
 
     @property
     def info(self) -> CziInfo: ...
@@ -44,7 +44,7 @@ class FileController(QObject):
     Args:
         window: The view where the progress and the result of the opening are shown.
         open_source: Function that opens a file and returns its recording. It runs in a background
-            thread, and it is `CziSource` unless a test needs a fake one.
+            thread, and it is ``CziSource`` unless a test needs a fake one.
         parent: Qt parent, so the controller lives as long as its owner.
 
     Signals:
@@ -86,7 +86,7 @@ class FileController(QObject):
 
     def open_file(self, path: Path) -> None:
         """
-        Start opening `path` in a background thread.
+        Start opening ``path`` in a background thread.
 
         Only the last file requested is shown: if another file is requested before this one is ready,
         this one is closed as soon as it is ready and nothing else happens.
@@ -102,7 +102,7 @@ class FileController(QObject):
 
         Args:
             path: Display path shown in the window title and status bar once opened.
-            opener: Callable executed in the worker thread returning a `FrameSource`.
+            opener: Callable executed in the worker thread returning a ``FrameSource``.
         """
         self._window.set_status(texts.STATUS_OPENING.format(name=path.name))
         self._latest_path = path
@@ -115,7 +115,7 @@ class FileController(QObject):
         If the recording is neither where the results say nor next to them, the user is asked where it is.
 
         Args:
-            params_path: The `<stem>_blobs_params.json` written when the results were saved.
+            params_path: The JSON file written when the results were saved.
         """
         resolved = self.resolve_results(params_path)
         if resolved is not None:

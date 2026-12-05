@@ -10,6 +10,10 @@ extensions = [
     "autoapi.extension",  # automatically generates documentation from docstrings
 ]
 
+myst_enable_extensions = [
+    "alert"  # enables GitHub styled admonitions
+]
+
 source_suffix = {
     ".md": "markdown",
     ".rst": "restructuredtext",
@@ -34,3 +38,5 @@ napoleon_use_ivar = True
 
 html_theme = "shibuya"  # others: https://sphinx-themes.org/
 html_title = "ApKit4D documentation"
+html_static_path = ["_static"]
+html_css_files = ["custom.css"]

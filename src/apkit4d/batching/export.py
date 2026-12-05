@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Callable
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 import pandas as pd
@@ -11,7 +11,7 @@ from apkit4d.batching.processor import BatchResult, stem_of
 from apkit4d.core.models import TrackingConfig
 from apkit4d.io.saved_results import PARAMS_SUFFIX
 from apkit4d.io.table import FORMATS, TableWriter, table_path, write_table
-from apkit4d.pipeline.sinks import json_serializable
+from apkit4d.pipeline.sinks import json_serializable, write_results_metadata
 
 
 def save_batch_results(
@@ -24,13 +24,15 @@ def save_batch_results(
     progress: Callable[[int, int], None],
     tracks: pd.DataFrame | None = None,
     tracking_config: TrackingConfig | None = None,
+    output_name: str = "",
 ) -> BatchResult:
     """Export a processed frame interval; input metadata uses zero-based inclusive t0/t1.
 
     The producer supplies czi, channel, t0/t1, acquisition info and actual analysis
     parameters. No source volumes, preprocessing or detection are run here.
     Linked tracks, when given, are saved for the same frames next to the blobs, with the
-    tracking configuration that produced them.
+    tracking configuration that produced them. An optional output name sets the base name
+    for the JSON and its tables.
     """
     if fmt not in FORMATS:
         raise ValueError(f"Unsupported table format: {fmt}")
@@ -39,7 +41,10 @@ def save_batch_results(
     if "frame" not in detections:
         raise ValueError("Processed detections must contain a frame column, even when empty.")
     count = int(detections["frame"].between(first, last).sum())
-    stem = stem_of(metadata["czi"])
+    output_name = output_name.strip()
+    if output_name and (output_name in {".", ".."} or PureWindowsPath(output_name).name != output_name):
+        raise ValueError("Enter an output name without a folder path.")
+    stem = output_name or stem_of(metadata["czi"])
     path = table_path(out_dir, stem, "blobs", fmt)
     writer = TableWriter(path)
     try:
@@ -61,8 +66,9 @@ def save_batch_results(
         saved["tracks_table"] = _write_tracks(in_frames, table_path(out_dir, stem, "tracks", fmt)).name
     if tracking_config is not None:
         saved["tracking"] = tracking_config.model_dump()
-    params = out_dir / f"{stem}{PARAMS_SUFFIX}"
-    params.write_text(json.dumps(saved, indent=2, default=json_serializable), encoding="utf-8")
+    params_name = f"{output_name}.json" if output_name else f"{stem}{PARAMS_SUFFIX}"
+    params = out_dir / params_name
+    write_results_metadata(params, saved)
     return BatchResult(path, params, count, last - first + 1, saved)
 
 
@@ -72,7 +78,7 @@ def save_tracks(
     """Save the tracks linked from saved blobs next to them, and name them in the json of the results.
 
     Args:
-        params_path: The `<stem>_blobs_params.json` of the saved blobs.
+        params_path: The JSON file describing the saved blobs.
         tracks: The linked tracks.
         tracking_config: The configuration that linked them.
         fmt: Format of the tracks table ('parquet' or 'csv').
@@ -82,7 +88,7 @@ def save_tracks(
     """
     if fmt not in FORMATS:
         raise ValueError(f"Unsupported table format: {fmt}")
-    stem = params_path.name.removesuffix(PARAMS_SUFFIX)
+    stem = params_path.stem.removesuffix(Path(PARAMS_SUFFIX).stem)
     tracks_path = _write_tracks(tracks, table_path(params_path.parent, stem, "tracks", fmt))
     saved = json.loads(params_path.read_text(encoding="utf-8"))
     saved["tracks_table"] = tracks_path.name
