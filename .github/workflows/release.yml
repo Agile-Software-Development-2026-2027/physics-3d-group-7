@@ -50,6 +50,32 @@ jobs:
         with:
           name: package-${{ strategy.job-index }}
           path: dist/*
+  
+  build-windows:
+      name: Build (Windows)
+      runs-on: windows-latest
+      steps:
+        - uses: actions/checkout@v4
+        - uses: astral-sh/setup-uv@v5
+          with:
+            enable-cache: true
+        - run: uv sync --frozen
+        - name: Package Windows MSI
+          shell: bash
+          run: |
+            cp LICENSE LICENSE.bak
+            iconv -f utf-8 -t windows-1252//TRANSLIT LICENSE.bak > LICENSE
+            touch CHANGELOG
+            uv run briefcase create windows app --no-input
+            uv run briefcase build windows app --no-input
+            uv run briefcase package windows app --no-input --adhoc-sign
+            rm -f CHANGELOG
+            mv LICENSE.bak LICENSE
+        - uses: actions/upload-artifact@v4
+          with:
+            name: package-windows
+            path: dist/*
+
 
   publish-release:
     name: Update GitHub Release
@@ -73,25 +99,3 @@ jobs:
             See the [Installation Instructions](https://apkit4d.readthedocs.io/en/latest/getting-started.html#installation-instructions) for setup steps.
           files: artifacts/*
           prerelease: true
-
-  build-windows:
-      name: Build (Windows)
-      runs-on: windows-latest
-      steps:
-        - uses: actions/checkout@v4
-        - uses: astral-sh/setup-uv@v5
-          with:
-            enable-cache: true
-        - run: uv sync --frozen
-        - name: Package Windows MSI
-          shell: bash
-          run: |
-            touch CHANGELOG
-            uv run briefcase create windows app --no-input
-            uv run briefcase build windows app --no-input
-            uv run briefcase package windows app --no-input --adhoc-sign
-            rm -f CHANGELOG
-        - uses: actions/upload-artifact@v4
-          with:
-            name: package-windows
-            path: dist/*
