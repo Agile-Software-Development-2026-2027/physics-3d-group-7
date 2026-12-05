@@ -6,17 +6,17 @@ The playback bar paints its own widgets. The rest of the interface uses the stan
 the same tokens and the same shades: rounded corners, height of the controls, border, hover and the
 ring of the keyboard focus.
 
-The shades are not written here: they come from the functions of `theme.colors`, applied to the
+The shades are not written here: they come from the functions of ``theme.colors``, applied to the
 palette of the theme, so a control painted by Qt and a control painted by hand have the same colors.
 
 What is left out, on purpose:
     - subclasses that paint themselves, such as the buttons of the playback bar: only the exact Qt
-      classes are styled (`.QPushButton`, not `QPushButton`);
+      classes are styled (``.QPushButton``, not ``QPushButton``);
     - flat buttons, such as the ones in the headers of the sections, which have their own stylesheet;
-    - number fields with arrows (`QSpinBox`, `QDoubleSpinBox`): they keep the look of Qt until they
-      become `NumberStepper`, which has the - and + buttons of the playback bar.
+    - number fields with arrows (``QSpinBox``, ``QDoubleSpinBox``): they keep the look of Qt until they
+      become ``NumberStepper``, which has the - and + buttons of the playback bar.
 
-The open list of a drop-down list is drawn below the field, as a list (`combobox-popup: 0`) and not
+The open list of a drop-down list is drawn below the field, as a list (``combobox-popup: 0``) and not
 as a menu over the field: only in this way Qt draws its items with the stylesheet, as rounded rows
 with the hover shade of the buttons.
 
@@ -26,8 +26,8 @@ file, written once for each color in the temporary folder of the system.
 The components of the application that have their own look (the sections of the side panels, the
 bars of the right panel, the scroll bars) are styled here too, by their object names, so that every
 color and size of the interface is in one place. A part that changes look with its state, such as the
-header of a section that is running, gets that state as a property (`set_style_property`), which the
-rules read as `[status="running"]`.
+header of a section that is running, gets that state as a property (``set_style_property``), which the
+rules read as ``[status="running"]``.
 """
 
 import math
@@ -82,7 +82,7 @@ def _css(color: QColor) -> str:
 
 def _arrow_image(color: QColor) -> str:
     """
-    Path of an image of a downward arrow of `color`, to use in the stylesheet.
+    Path of an image of a downward arrow of ``color``, to use in the stylesheet.
 
     Args:
         color: Color of the arrow.
@@ -99,10 +99,10 @@ def _arrow_image(color: QColor) -> str:
 
 def _veil(color: QColor, amount: float) -> QColor:
     """
-    `color` made transparent, so that over any background it gives `mix(background, color, amount)`.
+    ``color`` made transparent, so that over any background it gives ``mix(background, color, amount)``.
 
     The headers of the sections change background with their status: a veil shades all of them in the
-    same way, as the mixes of `theme.tokens` shade the controls.
+    same way, as the mixes of ``theme.tokens`` shade the controls.
     """
     veil = QColor(color)
     veil.setAlphaF(amount)
@@ -117,7 +117,7 @@ def set_style_property(widget: QWidget, name: str, value: object) -> None:
 
     Args:
         widget: Widget to restyle.
-        name: Name of the property, as the stylesheet reads it (`[name="value"]`).
+        name: Name of the property, as the stylesheet reads it (``[name="value"]``).
         value: New value of the property.
     """
     widget.setProperty(name, value)
@@ -126,7 +126,7 @@ def set_style_property(widget: QWidget, name: str, value: object) -> None:
 
 
 def _selectors(widgets: tuple[str, ...], state: str = "") -> str:
-    """`widgets` joined as one selector, each with the same pseudo-state, such as ":hover"."""
+    """``widgets`` joined as one selector, each with the same pseudo-state, such as ":hover"."""
     return ", ".join(f"{widget}{state}" for widget in widgets)
 
 
@@ -329,8 +329,8 @@ def _sections(palette: QPalette, theme: Theme) -> str:
     """
     Collapsible sections of the side panels: a header as high as a control, then the content.
 
-    The header takes the background of the status of its step (`[status="running"]`, ...), and loses
-    its lower corners while the section is open (`[expanded="true"]`), to join the content.
+    The header takes the background of the status of its step (``[status="running"]``, ...), and loses
+    its lower corners while the section is open (``[expanded="true"]``), to join the content.
     """
     window = palette.color(ColorRole.Window)
     ink = palette.color(ColorRole.WindowText)
@@ -499,7 +499,7 @@ def build_stylesheet(palette: QPalette, theme: Theme) -> str:
     Build the stylesheet of the whole application for a theme.
 
     Args:
-        palette: Palette of the theme, the one that `build_palette` returns.
+        palette: Palette of the theme, the one that ``build_palette`` returns.
         theme: The theme, for the colors that are not in the palette (status of the sections, ...).
 
     Returns:

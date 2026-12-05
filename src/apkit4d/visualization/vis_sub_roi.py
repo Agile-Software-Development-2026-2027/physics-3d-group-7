@@ -74,10 +74,12 @@ class VisSubRoiState:
         min_size: float = 1e-3,
     ) -> VisSubRoiState:
         """Return a copy with 'bounds' normalized and clamped to 'grid_bounds'.
+
         Parameters:
             grid_bounds: World-space "(x_min, x_max, y_min, y_max,
                 z_min, z_max)" in micrometers, or 'None' to skip clamping.
             min_size: Minimum allowed size of each axis in micrometers.
+
         Returns:
             A new 'VisSubRoiState' with normalized and clamped 'bounds'.
         """
@@ -109,6 +111,7 @@ def world_bounds_to_normalized_tex_coords(
         roi_bounds: World-space "(x_min, x_max, y_min, y_max, z_min, z_max)" in micrometers.
         grid_bounds: World-space "(x_min, x_max, y_min, y_max, z_min, z_max)" in micrometers
             defining the full volume extent.
+
     Returns:
         A tuple of two 3-tuples: '((u_min_x, u_min_y, u_min_z), (u_max_x, u_max_y, u_max_z))' in
         normalized texture coordinates '[0.0, 1.0]^3' relative to 'grid_bounds'.

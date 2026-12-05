@@ -72,7 +72,7 @@ def save_tracks(
     """Save the tracks linked from saved blobs next to them, and name them in the json of the results.
 
     Args:
-        params_path: The `<stem>_blobs_params.json` of the saved blobs.
+        params_path: The ``<stem>_blobs_params.json`` of the saved blobs.
         tracks: The linked tracks.
         tracking_config: The configuration that linked them.
         fmt: Format of the tracks table ('parquet' or 'csv').

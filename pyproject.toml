@@ -42,6 +42,13 @@ dev = [
     "ruff>=0.16.10",
     "ty>=0.0.86",
 ]
+docs = [
+    "myst-parser>=4.0.1",
+    "shibuya>=2026.7.12",
+    "sphinx>=8.2.3",
+    "sphinx-autoapi>=3.9.0",
+    "sphinx-autobuild>=2024.10.3",
+]
 
 [tool.ruff]
 line-length = 110
@@ -74,3 +81,6 @@ disable = ["redefined-outer-name"]
 pythonpath = ["."]
 testpaths = ["tests"]
 addopts = "-v --cov=src --cov-fail-under=80 --cov-report=term-missing --cov-report=html"
+markers = [
+    "gpu: marks tests requiring a CUDA GPU device (auto-skipped on CPU-only hosts)",
+]

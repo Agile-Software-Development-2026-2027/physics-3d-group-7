@@ -269,7 +269,7 @@ class TrajectoryLinkingInspector(QWidget):
         self._side_fraction.setEnabled(self._controls_enabled and auto)
 
     def get_params(self) -> TrackingConfig:
-        """Read current tracking widget values into a `TrackingConfig` instance."""
+        """Read current tracking widget values into a ``TrackingConfig`` instance."""
         linker_type = LinkerType(self.active_linker_tab)
         min_len = self._min_len.value() if linker_type == LinkerType.LAP else self._greedy_min_len.value()
         return TrackingConfig(

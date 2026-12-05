@@ -2,8 +2,8 @@
 Controller of the playback: moves through the frames of a recording.
 
 It connects the playback bar (view) to the position in the recording. It knows how many frames there are
-only because someone tells it with `set_frame_count`, and announces every change of the current frame
-with `frame_changed`: the 3D view connects to that signal to show the frame. It also keeps the settings
+only because someone tells it with ``set_frame_count``, and announces every change of the current frame
+with ``frame_changed``: the 3D view connects to that signal to show the frame. It also keeps the settings
 of the playback: the step, that is how many frames are skipped at every move, and the speed.
 """
 
@@ -168,7 +168,7 @@ class PlaybackController(QObject):
         """
         Set the speed of the playback. It takes effect at once, also while the recording is playing.
 
-        The speed is limited between `MIN_SPEED_FPS` and `MAX_SPEED_FPS`, and the bar shows the one that
+        The speed is limited between ``MIN_SPEED_FPS`` and ``MAX_SPEED_FPS``, and the bar shows the one that
         was really applied.
 
         Args:

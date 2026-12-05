@@ -1,10 +1,10 @@
 """
 Every text shown to the user, one module for each area of the window.
 
-Texts with `{...}` are templates: fill them with `str.format`.
+Texts with ``{...}`` are templates: fill them with ``str.format``.
 
 Each module holds the texts of one area of the window; this package re-exports all of them,
-so use them as `texts.BUTTON_PLAY`.
+so use them as ``texts.BUTTON_PLAY``.
 """
 
 from apkit4d.gui.constants.texts.batch import *  # noqa: F403

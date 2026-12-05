@@ -29,8 +29,8 @@ class VisSubRoiSection(AccordionSection):
     Signals:
         enabled_toggled: Emitted when the enable/disable checkbox changes.
         select_region_clicked: Emitted when 'Select Region in Viewport' is pressed.
-        bounds_edited: Emitted with a normalized `Bounds6D` tuple when spinboxes are edited.
-        outside_opacity_changed: Emitted with a float opacity multiplier in `[0.0, 1.0]`.
+        bounds_edited: Emitted with a normalized ``Bounds6D`` tuple when spinboxes are edited.
+        outside_opacity_changed: Emitted with a float opacity multiplier in ``[0.0, 1.0]``.
         reset_clicked: Emitted when 'Reset Sub-ROI' is pressed.
     """
 
@@ -191,12 +191,12 @@ class VisSubRoiSection(AccordionSection):
 
     @property
     def outside_opacity(self) -> float:
-        """Configured outside opacity multiplier in `[0.0, 1.0]`."""
+        """Configured outside opacity multiplier in ``[0.0, 1.0]``."""
         return self._outside_opacity_slider.value() / 100.0
 
     @property
     def bounds(self) -> Bounds6D:
-        """Current `(x_min, x_max, y_min, y_max, z_min, z_max)` shown in the spinboxes."""
+        """Current ``(x_min, x_max, y_min, y_max, z_min, z_max)`` shown in the spinboxes."""
         return (
             self._x_min.value(),
             self._x_max.value(),
@@ -236,7 +236,7 @@ class VisSubRoiSection(AccordionSection):
         self.set_sub_roi_bounds(bounds)
 
     def set_sub_roi_bounds(self, bounds: Bounds6D | None) -> None:
-        """Programmatically display `bounds` in the 6 spinboxes without emitting `bounds_edited`."""
+        """Programmatically display ``bounds`` in the 6 spinboxes without emitting ``bounds_edited``."""
         target = bounds if bounds is not None else self._volume_bounds
         if target is None:
             return
@@ -253,12 +253,12 @@ class VisSubRoiSection(AccordionSection):
                 spin.setValue(val)
 
     def set_sub_roi_enabled(self, enabled: bool) -> None:
-        """Programmatically update the enable checkbox without emitting `enabled_toggled`."""
+        """Programmatically update the enable checkbox without emitting ``enabled_toggled``."""
         with QSignalBlocker(self._enabled_checkbox):
             self._enabled_checkbox.setChecked(bool(enabled))
 
     def set_outside_opacity(self, opacity: float) -> None:
-        """Programmatically update outside opacity (`0.0..1.0`) without emitting a signal."""
+        """Programmatically update outside opacity (``0.0..1.0``) without emitting a signal."""
         clamped = clamp_outside_opacity(opacity)
         percent = int(round(clamped * 100.0))
         with QSignalBlocker(self._outside_opacity_slider):
@@ -266,7 +266,7 @@ class VisSubRoiSection(AccordionSection):
         self._outside_opacity_value.setText(texts.OPACITY_VALUE.format(percent=percent))
 
     def set_state(self, state: VisSubRoiState) -> None:
-        """Synchronize all controls from a `VisSubRoiState` without emitting signals."""
+        """Synchronize all controls from a ``VisSubRoiState`` without emitting signals."""
         self.set_sub_roi_enabled(state.enabled)
         self.set_sub_roi_bounds(state.bounds)
         self.set_outside_opacity(state.outside_opacity)

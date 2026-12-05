@@ -1,4 +1,4 @@
-## CLI
+# CLI
 
 Use [`click`](https://click.palletsprojects.com/en/stable/) to implement command-line interfaces.
 

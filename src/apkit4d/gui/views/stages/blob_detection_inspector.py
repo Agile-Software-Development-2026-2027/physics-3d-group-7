@@ -360,7 +360,7 @@ class BlobDetectionInspector(QWidget):
         self._update_on_change_info.setVisible(disabled)
 
     def get_params(self) -> DetectionConfig:
-        """Read current detection widget values into a `DetectionConfig` instance."""
+        """Read current detection widget values into a ``DetectionConfig`` instance."""
         return DetectionConfig(
             diameter_xy_um=self._diameter_xy.value(),
             diameter_z_um=self._diameter_z.value(),
@@ -372,7 +372,7 @@ class BlobDetectionInspector(QWidget):
         )
 
     def set_params(self, params: DetectionConfig) -> None:
-        """Populate detection parameter widgets from `params` with signals blocked."""
+        """Populate detection parameter widgets from ``params`` with signals blocked."""
         sync_z = self._diameter_z_equals_xy.isChecked() and params.diameter_z_um == params.diameter_xy_um
         with (
             QSignalBlocker(self._diameter_xy),

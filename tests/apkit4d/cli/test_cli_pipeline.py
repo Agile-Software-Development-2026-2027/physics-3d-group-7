@@ -129,7 +129,13 @@ def test_params_is_an_option_and_a_string():
     assert opt.default is UNSET
 
 
-def test_detection_runs_with_valid_params(runner: CliRunner, tmp_path: pathlib.Path):
+def test_detection_runs_with_valid_params(
+    runner: CliRunner,
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(system, "physical_core_count", lambda: 4)
+
     czi = tmp_path / "sample.czi"
     czi.touch()
 

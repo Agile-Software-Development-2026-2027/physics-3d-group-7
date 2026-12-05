@@ -32,10 +32,10 @@ def compute_direction_acf(
 
     Returns:
         Tuple of (lags, acf_values) as 1D numpy arrays. If no trajectories meet the
-        `min_points` threshold or tracks is empty, returns two empty arrays.
+        ``min_points`` threshold or tracks is empty, returns two empty arrays.
 
     RefactorNote:
-        Equivalent of `direction_acf` from legacy
+        Equivalent of ``direction_acf`` from legacy
     """
     if tracks.empty or "track_id" not in tracks.columns or max_lag < 1:
         return np.array([], dtype=np.int64), np.array([], dtype=np.float64)

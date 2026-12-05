@@ -1,25 +1,25 @@
 """
-this module defines the RegionOfInterest class, which represents a 3D Region of Interest
+This module defines the RegionOfInterest class, which represents a 3D Region of Interest (ROI).
 
-it is saved in world coordinates so that it can be created either by clicking with the mouse
-in the 3D Viewport or by entering the coordinates from the keyboard in a text field
+It is saved in world coordinates so that it can be created either by clicking
+with the mouse in the 3D Viewport or by entering the coordinates from the
+keyboard in a text field.
 
-when we need to crop the 3D NumPy matrix, micrometers are converted to voxel indices
+When we need to crop the 3D NumPy matrix, micrometers are converted to voxel indices
 
-IMPORTANT!!!!!!!!!!!!!! I NEED TO NOW IF IT IS GOOD FOR YOU THE WORKFLOW I AM THINKING
+The workflow is something like this:
 
-the workflow is something like this:
-in viewport the user clicks and drags so we have 2 points, viewport calculates view direction
-and then calls RegionOfInterest.from_points(), this func will expand the ROI to the full dept
-viewport now has the bounds to display the ROI box
-now the user wants to modify the ROI by dragging the bounds with some handles,
-viewport will call RegionOfInterest.from_bounds() to create a new ROI, clamped to the volume bounds
-then the user click some button to accept
-now the volume controller reads the final roi and extracts the subvolume with
-RegionOfInterest.extract_subvolume()
-and then passes the cropped volume to create_volume_grid()
-to create a new grid with the new origin and voxel size
-same thing for the blobs
+- in viewport the user clicks and drags so we have 2 points, viewport calculates view direction
+  and then calls ``RegionOfInterest.from_points()``, this func will expand the ROI to the full dept
+  viewport now has the bounds to display the ROI box
+- now the user wants to modify the ROI by dragging the bounds with some handles,
+  viewport will call ``RegionOfInterest.from_bounds()`` to create a new ROI, clamped to the volume bounds
+- then the user click some button to accept
+- now the volume controller reads the final roi and extracts the subvolume with
+  ``RegionOfInterest.extract_subvolume()``
+- and then passes the cropped volume to ``create_volume_grid()``
+  to create a new grid with the new origin and voxel size
+  same thing for the blobs.
 """
 
 import math
@@ -80,7 +80,7 @@ class RegionOfInterest:
         # check that the ROI is valid: min cannot exceed max for any axis
         if self.x_min > self.x_max or self.y_min > self.y_max or self.z_min > self.z_max:
             raise ValueError(
-                f"Coordinate ROI non valide: i minimi non possono superare i massimi "
+                f"Invalid ROI coordinates: the minima cannot exceed the maxima "
                 f"(X=[{self.x_min}, {self.x_max}], Y=[{self.y_min}, {self.y_max}], "
                 f"Z=[{self.z_min}, {self.z_max}])."
             )
@@ -119,8 +119,8 @@ class RegionOfInterest:
     ) -> Self:
         """
         creates a valid RegionOfInterest from 6 coordinates (from mouse or text fields).
-        automatically reorders min/max, clamps the ROI inside `volume_bounds` (if provided)
-        and ensures a minimum thickness `min_size` to avoid flat 2D boxes.
+        automatically reorders min/max, clamps the ROI inside ``volume_bounds`` (if provided)
+        and ensures a minimum thickness ``min_size`` to avoid flat 2D boxes.
 
         Parameters:
             - bounds: 6D tuple (x0, x1, y0, y1, z0, z1) in micrometers
@@ -146,28 +146,28 @@ class RegionOfInterest:
     ) -> Self:
         """
         Creates a RegionOfInterest from two 3D points (point_a and point_b).
-        it calls `from_bounds()` internally to ensure the ROI is valid, clamped,
+        It calls ``from_bounds()`` internally to ensure the ROI is valid, clamped,
         and has a minimum size.
 
-        if `volume_bounds` is provided:
-        - if `view_direction` (the camera's view direction) is provided, the axis
-            most aligned with the view is automatically extended to the full depth of the volume
-            when P1 and P2 lie on the same face (or have thickness < min_size on that axis).
-        - if `view_direction` is not provided but one of the axes has thickness < min_size
-            (e.g., the two points were clicked on the same Z face), that axis is extended to the
-            full thickness of `volume_bounds`.
+        If ``volume_bounds`` is provided:
 
+        - if ``view_direction`` (the camera's view direction) is provided, the axis
+          most aligned with the view is automatically extended to the full depth of the volume
+          when P1 and P2 lie on the same face (or have thickness < min_size on that axis).
+        - if ``view_direction`` is not provided but one of the axes has thickness < min_size
+          (e.g., the two points were clicked on the same Z face), that axis is extended to the
+          full thickness of ``volume_bounds``.
 
         Parameters:
-            - point_a: first 3D point (x, y, z)
-            - point_b: second 3D point (x, y, z)
-            - volume_bounds: optional 6D tuple (vx0, vx1, vy0, vy1, vz0, vz1)
-            in micrometers to clamp the ROI inside
-            - view_direction: optional 3D vector (vx, vy, vz) representing the camera's view direction
-            - min_size: minimum thickness in micrometers for each axis (default 1e-3)
+            point_a: First 3D point (x, y, z).
+            point_b: Second 3D point (x, y, z).
+            volume_bounds: Optional 6D tuple (vx0, vx1, vy0, vy1, vz0, vz1), in micrometers,
+                used to clamp the ROI.
+            view_direction: Optional 3D vector (vx, vy, vz) representing the camera's view direction.
+            min_size: Minimum thickness in micrometers for each axis (default 1e-3).
 
         Returns:
-            - RegionOfInterest instance with valid coordinates
+            A RegionOfInterest instance with valid coordinates.
         """
         x0, x1, y0, y1, z0, z1 = _normalize_bounds(
             (
@@ -221,14 +221,14 @@ class RegionOfInterest:
         to crop the NumPy array (which has order Z, Y, X).
 
         Parameters:
-            - volume_shape: shape of the 3D NumPy array (Z, Y, X)
-            - voxel_size: size of each voxel in micrometers (sz, sy, sx)
-            - origin_xyz: physical origin of the volume in micrometers (ox, oy, oz)
+            volume_shape: Shape of the 3D NumPy array (Z, Y, X).
+            voxel_size: Size of each voxel in micrometers (sz, sy, sx).
+            origin_xyz: Physical origin of the volume in micrometers (ox, oy, oz).
 
         Returns:
-            - (z_slice, y_slice, x_slice): the 3 slices to use on "volume[z_slice, y_slice, x_slice]"
-            - sub_origin_xyz: the new origin (ox, oy, oz) in micrometers of the cropped volume,
-              to be passed as the `offset` parameter to "create_volume_grid()".
+            The three slices for ``volume[z_slice, y_slice, x_slice]`` and the new
+            origin ``(ox, oy, oz)`` in micrometers. Pass the new origin as the
+            ``offset`` parameter to ``create_volume_grid()``.
         """
 
         nz, ny, nx = volume_shape
@@ -269,7 +269,7 @@ class RegionOfInterest:
         """
         this method extracts the subvolume of the 3D NumPy array that corresponds to the ROI.
         it returns the cropped volume and the new origin in micrometers of the subvolume by
-        calling `to_voxel_slices()` internally.
+        calling ``to_voxel_slices()`` internally.
 
         Parameters:
             - volume: 3D NumPy array (Z, Y, X)
@@ -279,7 +279,7 @@ class RegionOfInterest:
         Returns:
             - subvolume: the cropped 3D NumPy array corresponding to the ROI
             - sub_origin_xyz: the new origin (ox, oy, oz) in micrometers of the cropped volume,
-            to be passed as the `offset` parameter to "create_volume_grid
+            to be passed as the ``offset`` parameter to "create_volume_grid
         """
         if volume.ndim != 3:
             raise ValueError(f"volume must be 3D (Z, Y, X), received shape {volume.shape}.")
@@ -325,7 +325,7 @@ def _clamp_and_ensure_span(
     min_size: float,
 ) -> tuple[float, float]:
     """
-    function helper: clamps [val_min, val_max] within the limits of the volume [bound_min, bound_max]
+    function helper: clamps ``[val_min, val_max]`` within the limits of the volume ``[bound_min, bound_max]``
     and ensures that the thickness is never zero.
 
     Parameters:

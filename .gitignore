@@ -13,8 +13,11 @@ wheels/
 .pytest_cache/
 .coverage
 htmlcov/
+docs/_build/
+docs/api/
+docs/_static
 
-# Private materrials
+# Private materials
 *.czi
 
 legacy/
@@ -24,4 +27,5 @@ uv.toml
 
 # Runtime artifacts produced by the app
 data/
+benchmarks/reports/
 .vscode/settings.json

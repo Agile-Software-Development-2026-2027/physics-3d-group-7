@@ -35,7 +35,7 @@ from apkit4d.gui.views.widgets.wheel_guard import install_wheel_guard
 
 
 class VideoPreset(StrEnum):
-    """Values of the `-preset` flag we pass to ffmpeg.
+    """Values of the ``-preset`` flag we pass to ffmpeg.
 
     Slower -> better quality.
 

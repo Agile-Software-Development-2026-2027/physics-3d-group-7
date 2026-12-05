@@ -601,3 +601,70 @@ def test_sequence_detection_passes_clamped_worker_count(qtbot, monkeypatch) -> N
         timeout=5000,
     )
     assert seen_workers == [4]
+
+
+def test_invalidating_roi_clears_precomputed_blobs_and_prevents_rerender_on_new_volume(
+    qtbot, monkeypatch
+) -> None:
+    right_panel = RightPanel()
+    qtbot.addWidget(right_panel)
+    inspector = right_panel.detection_inspector
+    assert inspector is not None
+
+    model = PipelineModel()
+    pipeline = PipelineController(model, right_panel)
+    file_controller = types.SimpleNamespace(source=SOURCE)
+    view = FakeView()
+    controller = BlobDetectionController(
+        inspector,
+        view,
+        pipeline_model=model,
+        pipeline_controller=pipeline,
+        file_controller=file_controller,  # type: ignore[arg-type]
+    )
+    controller.on_volume_prepared(make_prepared(frame=0))
+
+    detections = pd.DataFrame(
+        {
+            "frame": [0, 1],
+            "x_um": [1.0, 9.0],
+            "y_um": [2.0, 9.0],
+            "z_um": [3.0, 9.0],
+            "volume_um3": [500.0, 600.0],
+            "response": [0.25, 0.8],
+        }
+    )
+    monkeypatch.setattr(
+        module,
+        "detect_sequence",
+        lambda *_args, **_kwargs: DetectionData(detections, 0.5, {"info": {"dt_s": 0.5}}),
+    )
+
+    announced_responses: list[object] = []
+    controller.seeds_response_changed.connect(announced_responses.append)
+    cleared_events: list[bool] = []
+    controller.detection_cleared.connect(lambda: cleared_events.append(True))
+
+    pipeline.complete_stage(PipelineStep.ROI)
+    pipeline.complete_stage(PipelineStep.PREPROCESSING)
+    pipeline.run_up_to(PipelineStep.DETECTION)
+    qtbot.waitUntil(
+        lambda: model.get_status(PipelineStep.DETECTION) == StepStatus.COMPLETED,
+        timeout=5000,
+    )
+    assert view.meshes[-1].n_points == 1
+    assert cleared_events == []
+
+    # Re-completing ROI (e.g. cropping ROI) invalidates DETECTION and must clear precomputed blobs
+    pipeline.complete_stage(PipelineStep.ROI)
+
+    assert model.get_status(PipelineStep.DETECTION) == StepStatus.IDLE
+    assert view.meshes[-1].n_points == 0
+    assert announced_responses[-1] is None
+    assert cleared_events == [True]
+
+    # When the cropped volume finishes preparing (for current or other frames), old blobs must stay gone
+    controller.on_volume_prepared(make_prepared(frame=0))
+    assert view.meshes[-1].n_points == 0
+    controller.on_volume_prepared(make_prepared(frame=1))
+    assert view.meshes[-1].n_points == 0

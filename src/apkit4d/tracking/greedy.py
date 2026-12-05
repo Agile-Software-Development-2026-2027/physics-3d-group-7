@@ -1,7 +1,7 @@
 """Frame-to-frame greedy (non-LAP) particle tracking with Brownian and Conal motion models.
 
 This module implements local nearest-neighbor trajectory linking without velocity prediction
-or gap closing. Active tracks search around their last observed position within `max_dist_um`
+or gap closing. Active tracks search around their last observed position within ``max_dist_um``
 and are matched greedily in ascending distance order.
 """
 
@@ -26,7 +26,7 @@ def select_greedy_matches(
 ) -> NDArray[np.int32]:
     """Select one-to-one (track, detection) matches greedily in ascending cost order.
 
-    Ties in cost are broken deterministically by track index (`rows`), then detection index (`cols`).
+    Ties in cost are broken deterministically by track index (``rows``), then detection index (``cols``).
 
     Args:
         rows: (E,) active track indices for candidate pairs.
@@ -34,7 +34,7 @@ def select_greedy_matches(
         costs: (E,) non-negative matching distances or costs.
 
     Returns:
-        (K, 2) array of accepted `(track_idx, det_idx)` pairs.
+        (K, 2) array of accepted ``(track_idx, det_idx)`` pairs.
     """
     if len(rows) == 0:
         return np.empty((0, 2), dtype=np.int32)
@@ -61,7 +61,7 @@ def is_within_cone(
     last_step: NDArray[np.float64],
     max_angle_deg: float,
 ) -> NDArray[np.bool_]:
-    """Check whether each candidate step lies within `max_angle_deg` of the track's last step.
+    """Check whether each candidate step lies within ``max_angle_deg`` of the track's last step.
 
     Where the previous direction is undefined (1-point track with NaN step, or zero-length step),
     no directional restriction is applied and the candidate is accepted.
@@ -91,16 +91,16 @@ def link_consecutive_frames_greedy(
 ) -> NDArray[np.int32]:
     """Perform frame-to-frame greedy linking (Brownian or Conal) across detections.
 
-    Each active track searches within `config.max_dist_um` around its last observed position
-    in the immediately preceding frame (`prev_frame == frame - 1`). Any missing frame breaks
+    Each active track searches within ``config.max_dist_um`` around its last observed position
+    in the immediately preceding frame (``prev_frame == frame - 1``). Any missing frame breaks
     active tracks (no gap closing).
 
     Args:
-        detections: Standardized detections DataFrame sorted by `frame`.
-        config: Resolved tracking configuration with `linker_type` in (`BROWNIAN`, `CONAL`).
+        detections: Standardized detections DataFrame sorted by ``frame``.
+        config: Resolved tracking configuration with ``linker_type`` in (``BROWNIAN``, ``CONAL``).
 
     Returns:
-        (N,) int32 array of assigned raw track labels, one per row of `detections`.
+        (N,) int32 array of assigned raw track labels, one per row of ``detections``.
     """
     det = detections.reset_index(drop=True)
     num_detections = len(det)

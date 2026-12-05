@@ -2,9 +2,9 @@
 Controller of the main window.
 
 It is the only place where the view meets the rest of the application. It creates the other controllers
-and connects them: the `FileController` opens the files, the `PlaybackController` moves through the
-frames, the `VolumeController` shows them in the 3D view, the `AppearanceController` changes how the
-3D view looks, the `ThemeController` changes the look of the application, and the `PipelineController`
+and connects them: the ``FileController`` opens the files, the ``PlaybackController`` moves through the
+frames, the ``VolumeController`` shows them in the 3D view, the ``AppearanceController`` changes how the
+3D view looks, the ``ThemeController`` changes the look of the application, and the ``PipelineController``
 orchestrates the analysis pipeline.
 """
 
@@ -17,7 +17,6 @@ from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QApplication, QDialog
 
 from apkit4d.core.system import clamp_worker_count, default_worker_count
-from apkit4d.gui.constants import texts
 from apkit4d.gui.controllers.appearance_controller import AppearanceController, AppearanceView
 from apkit4d.gui.controllers.batch_controller import BatchController
 from apkit4d.gui.controllers.blob_detection_controller import BlobDetectionController, BlobView
@@ -60,7 +59,6 @@ from apkit4d.gui.views.widgets.dialogs.pipeline_settings_dialog import (
 )
 from apkit4d.gui.views.widgets.dialogs.video_export_dialog import VideoExportDialog
 from apkit4d.io.czi import CziSource
-from apkit4d.io.mock import MockConfig, create_mock_source
 from apkit4d.io.session import PrecomputedSession, PrecomputedSource, infer_completed_steps
 from apkit4d.tracking.linker import TrackingResult
 
@@ -77,7 +75,7 @@ class MainController(QObject):
         window: The view to control.
         app: The application, whose look is controlled by the theme.
         parent: Qt parent, so the controller lives as long as the window.
-        open_source: Function that opens a file and returns its recording, `CziSource` unless a test
+        open_source: Function that opens a file and returns its recording, ``CziSource`` unless a test
             needs a fake one.
         view: The 3D view that shows the frames. Without it the recording is opened but not shown.
     """
@@ -156,6 +154,7 @@ class MainController(QObject):
             )
             if self._volume_controller is not None:
                 self._blob_controller.detection_completed.connect(self._on_detection_completed)
+                self._blob_controller.detection_cleared.connect(self._on_detection_cleared)
             self._file_controller.loaded.connect(self._blob_controller.set_source)
             self._file_controller.closed.connect(self._blob_controller.clear_source)
             self._blob_controller.params_changed.connect(
@@ -409,15 +408,8 @@ class MainController(QObject):
         """Controller of 3D trajectory visualization, None if the application has no 3D view."""
         return self._trajectory_controller
 
-    def open_mock(self, config: MockConfig | None = None) -> None:
-        """Open a synthetic mock recording in the background."""
-        self._file_controller.open_with(
-            Path(texts.MOCK_SOURCE_NAME),
-            lambda: create_mock_source(config),
-        )
-
     def apply_precomputed_session(self, session: PrecomputedSession, dt_s: float | None = None) -> None:
-        """Hydrate pipeline stages, precomputed blobs, and trajectories from `session`."""
+        """Hydrate pipeline stages, precomputed blobs, and trajectories from ``session``."""
         self._has_precomputed_session = True
         self._window.right_panel.set_stages_enabled(True)
         self._pipeline_model.reset_all()
@@ -549,6 +541,9 @@ class MainController(QObject):
 
     def _on_detection_completed(self) -> None:
         self._window.set_volume_visible(False)
+
+    def _on_detection_cleared(self) -> None:
+        self._window.set_volume_visible(True)
 
     def _on_tracking_completed(self, _result: TrackingResult) -> None:
         self._window.set_scalar_bar_visible(True)

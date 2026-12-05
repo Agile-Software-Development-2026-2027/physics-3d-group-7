@@ -5,12 +5,12 @@ Summary
 1. Anisotropic Gaussian smoothing at the scale of the single blob
 2. Scale-normalized -LoG response along each axis: maximum closer to the center
    of an object, almost 0 in the flat background
-3. The seeds are the local maxima above the `threshold`. They have a
-   reciprocal separation of `split * diameter`. This is determined by building
+3. The seeds are the local maxima above the ``threshold``. They have a
+   reciprocal separation of ``split * diameter``. This is determined by building
    an ellipsoidal footprint centered in the seed. The ellipsoid is anisotropic too.
 4. Flood the smoothed image starting from the seeds. Watershedding segments the
    image in labeled regions (the blobs). Each region keeps only the voxels above
-   `grow_frac * its_peak`. In this way we have a relative rather than absolute
+   ``grow_frac * its_peak``. In this way we have a relative rather than absolute
    boundary: weak and strong cells will have the same shape.
 5. For each region, place a centroid weighted by the intensity of the raw image,
    not the preprocessed one, and compute by-region statistics.
@@ -80,7 +80,7 @@ def log_response(
     for a 3D image volume.
 
     The LoG will produce a very strong negative response near bright blobs and
-    a very strong positive response near dark blobs, dependening on the radius.
+    a very strong positive response near dark blobs, depending on the radius.
     That's why we use the opposite.
 
     Intuitively, the Gaussian smooths things out a bit and then with the
@@ -151,9 +151,9 @@ def find_seeds(
 
     Args:
         response: the -LoG response computed over the 3D image volume
-        p: the blob finding configuration, `split` and `threshold` are considered
+        p: the blob finding configuration, ``split`` and ``threshold`` are considered
         voxel_dim: dimension of the voxel for each axis (z, y, x)
-        threshold: minimum value of the peaks to consider, overrides the one in `p`
+        threshold: minimum value of the peaks to consider, overrides the one in ``p``
 
     Returns:
         An array containing triples representing the coordinates of the seeds
@@ -186,7 +186,7 @@ def watershed_from_seeds(
     Args:
         smoothed: the image to watershed
         seeds: points at which to start the flood
-        p: the blob finding configuration, `grow_frac` determines the distance
+        p: the blob finding configuration, ``grow_frac`` determines the distance
            from a seed after which to stop the flood, expressed as a fraction
            of the peak.
 
@@ -219,8 +219,8 @@ def max_by_label(
 
 
     Returns:
-        1D array of size `n_lab` where the `i`th element contains the peak
-        intensity in the region labeled with `i`.
+        1D array of size ``n_lab`` where the ``i``th element contains the peak
+        intensity in the region labeled with ``i``.
     """
 
     out = np.zeros(n_lab, dtype=np.float32)
@@ -232,8 +232,6 @@ def max_by_label(
 def stats_by_label(
     labels: Image[np.int32], intensity: Image[np.float32], n_lab: int
 ) -> dict[str, np.ndarray[tuple[int, ...], np.dtype[np.number]]]:
-    # tuple[int, ...], np.dtype[np.number] should become Any, Any
-    # to fix Pylance complaining aroung line 318 (comments will move it)
     """Computes statistics for each region and thus in turn for each blob.
 
     Args:
@@ -242,13 +240,9 @@ def stats_by_label(
         n_lab: number of labels
 
     Returns:
-        A dictionary containing the keys
-        - "n": number of voxels for each labeled region
-        - "mean": the average intensity for each labeled region
-        - "z", "y", "x": coordinates of the centroid weighted by the
-                         intensity of the voxels inside the region.
-        - "max": maximum intensity within each label
-        - "z_extent": length of each label along the Z axis
+        A dictionary with per-label voxel counts (``n``), mean intensities
+        (``mean``), intensity-weighted centroids (``z``, ``y``, ``x``), maximum
+        intensities (``max``), and Z-axis extents (``z_extent``).
     """
 
     nonzero_labels_indices = labels > 0
@@ -300,22 +294,20 @@ def find_blobs(
 ) -> tuple[pd.DataFrame, Image[np.int32] | None, Image[np.float32]]:
     """Blob detection in a preprocessed 3D image volume, where (z, x, y) in [0, 1].
 
-    Args
+    Args:
         image: the 3D volume on which to run the blob finding
         p: the parameters for the blob finding algorithm
         voxel_dim: size of a voxel in micrometers
         intensity: 3D image volume defined by the region of interest, if
-                   different than `image`
+                   different than ``image``
         offset: origin of the region of interest in voxel
         frame: the id (number) of the frame we are working on
         return_labels: whether to return the labels assigned via watershedding or not
 
     Returns:
-        A tuple containing
-            - a dataframe with the results of the search
-            - the labels assigned via watershedding if `return_labels` is True,
-              `None` otherwise
-            - The blob seeds found in the -LoG response
+        A tuple containing the detection table, the labels assigned by
+        watershed when ``return_labels`` is true (otherwise ``None``), and
+        the blob seeds found in the negative LoG response.
     """
 
     smoothed, response = log_response(image, p, voxel_dim)
@@ -383,7 +375,7 @@ def voxel_offset(
     origin_um: tuple[float, float, float], voxel: tuple[float, float, float]
 ) -> tuple[int, int, int]:
     """
-    Origin of a sub-volume in voxels, as `find_blobs` wants it.
+    Origin of a sub-volume in voxels, as ``find_blobs`` wants it.
 
     Args:
         origin_um: Origin in micrometers, in the order of the 3D view: (x, y, z).

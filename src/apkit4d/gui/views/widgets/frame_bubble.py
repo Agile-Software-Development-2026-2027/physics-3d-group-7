@@ -37,15 +37,15 @@ def paint_bubble(
     limits: tuple[float, float],
 ) -> None:
     """
-    Draw a bubble with `text` above `tip`, with its pointer touching `tip`.
+    Draw a bubble with ``text`` above ``tip``, with its pointer touching ``tip``.
 
     The bubble is the inverse of the window, so it stands out in every theme. It stays between the two
-    limits, and when it has to move to do so, the pointer keeps pointing at `tip`.
+    limits, and when it has to move to do so, the pointer keeps pointing at ``tip``.
 
     Args:
         painter: Painter of the widget where the bubble is drawn.
         palette: Palette that gives the colors.
-        font: Font of the text, from `make_bubble_font`.
+        font: Font of the text, from ``make_bubble_font``.
         text: What to say.
         tip: Point that the pointer touches.
         limits: Smallest and largest horizontal position that the bubble can cover.

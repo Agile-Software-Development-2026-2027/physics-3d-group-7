@@ -19,7 +19,7 @@ ColorRole = QPalette.ColorRole
 
 
 def _with_opacity(color: QColor, opacity: int) -> QColor:
-    """Return a copy of `color` with the given opacity, from 0 (invisible) to 255 (solid)."""
+    """Return a copy of ``color`` with the given opacity, from 0 (invisible) to 255 (solid)."""
     result = QColor(color)
     result.setAlpha(opacity)
     return result
@@ -156,7 +156,7 @@ class GripHandle(QSplitterHandle):
 
 class GripSplitter(QSplitter):
     """
-    Splitter whose handles are `GripHandle`s, wide enough to be grabbed easily.
+    Splitter with ``GripHandle`` instances wide enough to be grabbed easily.
 
     Args:
         orientation: Horizontal puts the widgets side by side, vertical one above the other.

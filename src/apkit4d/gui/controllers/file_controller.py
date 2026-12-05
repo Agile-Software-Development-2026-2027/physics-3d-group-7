@@ -24,7 +24,7 @@ from apkit4d.io.session import PrecomputedFrameSource
 
 
 class FrameSource(Protocol):
-    """What the GUI needs from an open recording. `CziSource` provides it."""
+    """What the GUI needs from an open recording. ``CziSource`` provides it."""
 
     @property
     def info(self) -> CziInfo: ...
@@ -44,15 +44,17 @@ class FileController(QObject):
     Args:
         window: The view where the progress and the result of the opening are shown.
         open_source: Function that opens a file and returns its recording. It runs in a background
-            thread, and it is `CziSource` unless a test needs a fake one.
+            thread, and it is ``CziSource`` unless a test needs a fake one.
         parent: Qt parent, so the controller lives as long as its owner.
 
     Signals:
+        standalone_opening: Emitted before starting a standalone recording or results load.
         loaded: Emitted with the path and the recording once a file has been opened.
         closed: Emitted when a file is closed
         open_failed: Emitted with the path when the latest background open fails.
     """
 
+    standalone_opening = Signal()
     loaded = Signal(Path, object)
     closed = Signal()
     open_failed = Signal(Path)
@@ -70,7 +72,7 @@ class FileController(QObject):
         self._runner = TaskRunner(self)
         self._runner.succeeded.connect(self._on_opened)
         self._runner.failed.connect(self._on_failed)
-        window.file_opened.connect(self.open_file)
+        window.file_opened.connect(self._open_standalone_file)
         window.results_opened.connect(self.open_results)
 
     @property
@@ -78,9 +80,13 @@ class FileController(QObject):
         """The recording that is open, None if no file has been opened yet."""
         return self._source
 
+    def _open_standalone_file(self, path: Path) -> None:
+        self.standalone_opening.emit()
+        self.open_file(path)
+
     def open_file(self, path: Path) -> None:
         """
-        Start opening `path` in a background thread.
+        Start opening ``path`` in a background thread.
 
         Only the last file requested is shown: if another file is requested before this one is ready,
         this one is closed as soon as it is ready and nothing else happens.
@@ -96,7 +102,7 @@ class FileController(QObject):
 
         Args:
             path: Display path shown in the window title and status bar once opened.
-            opener: Callable executed in the worker thread returning a `FrameSource`.
+            opener: Callable executed in the worker thread returning a ``FrameSource``.
         """
         self._window.set_status(texts.STATUS_OPENING.format(name=path.name))
         self._latest_path = path
@@ -109,11 +115,12 @@ class FileController(QObject):
         If the recording is neither where the results say nor next to them, the user is asked where it is.
 
         Args:
-            params_path: The `<stem>_blobs_params.json` written when the results were saved.
+            params_path: The ``<stem>_blobs_params.json`` written when the results were saved.
         """
         resolved = self.resolve_results(params_path)
         if resolved is not None:
             recording, results = resolved
+            self.standalone_opening.emit()
             self.open_resolved_results(recording, results)
 
     def resolve_results(self, params_path: Path) -> tuple[Path, SavedResults] | None:

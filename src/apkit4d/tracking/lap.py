@@ -4,13 +4,17 @@ This module decomposes large bipartite candidate matchings into connected compon
 using sparse graph traversal. Trivial 1-to-1 components are solved immediately, while
 ambiguous components are solved via linear sum assignment. This decomposition keeps
 optimization time minimal even for thousands of particles.
-This is basically used to `optimize` other parts of teh code while running on the CPU.
+This is basically used to ``optimize`` other parts of teh code while running on the CPU.
+
 This may not find an use when/if we move the processing on GPU.
-This mopdule is part of the LAP solver that follows this concept:
+
+This module is part of the LAP solver that follows this concept:
+
     If you have N workers and N jobs, and every worker has a specific cost to do each task,
     or different tak takes different times, how do you assign jobs to each workers
     so that the total cost is as low as possible?
-While this is not truly our use case this gives the idea of what problem this tries to achive.
+
+While this is not truly our use case this gives the idea of what problem this tries to achieve.
 """
 
 from typing import Protocol
@@ -32,9 +36,9 @@ class LAPSolver(Protocol):
         What is this garbage, this is a "gracious"way to make an "interface" in python
         This atrocity is needed because we're developing in a language that was created only for scripting
         and became too much...
-        Are we planning on actually using what the interface offer in the cose? absolutely not
+        Are we planning on actually using what the interface offer in the case? absolutely not
         Is this going to make coding easier? only if teh code grew a lot, so no
-        Am I still doing this? yes, also because this is ONLY for type checker happyness
+        Am I still doing this? yes, also because this is ONLY for type checker happiness
     """
 
     def __call__(
@@ -80,11 +84,11 @@ def solve_sparse_lap(
         (K, 2) array of optimal matched pairs [source_index, target_index].
 
     RefactorNote:
-        Whilst this function seems quite a bit different if you analize it closely you will notice
-        it is basically the same as the legacy `solve_lap` but with clearer variables names, comments
-        and expandedn assignments to makke it easier to read and understand.
-        In particular single letter variables were removed as much as I tougth it was needed (all of them)
-        Yeah `idx` instead of `i` is redundant but I could not have said `all of them` in that case.
+        Whilst this function seems quite a bit different if you analyze it closely you will notice
+        it is basically the same as the legacy ``solve_lap`` but with clearer variables names, comments
+        and expanded assignments to make it easier to read and understand.
+        In particular single letter variables were removed as much as I thought it was needed (all of them)
+        Yeah ``idx`` instead of ``i`` is redundant but I could not have said ``all of them`` in that case.
     """
     if len(rows) == 0:
         return np.empty((0, 2), dtype=np.int32)
@@ -108,7 +112,7 @@ def solve_sparse_lap(
     comp_sorted = component_of_edge[order]
 
     # Note: unique_comps were not use in the old code too
-    #       I left them there because I do no know what to do wioth them
+    #       I left them there because I do no know what to do with them
     unique_comps, starts = np.unique(comp_sorted, return_index=True)
     matched_pairs: list[tuple[int, int]] = []
 

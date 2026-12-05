@@ -37,14 +37,14 @@ class TrackingConfig(BaseModel):
         This class if a refactor based on LinkParams from legacy
         Instead of using a dataclass, we use pydantic BaseModel for validation and serialization since
         why should we reinvent the wheel???
-        Also the name was changed because parameters are a specific thing they arte not meant to be used
+        Also the name was changed because parameters are a specific thing they are not meant to be used
         for data structures the name was confusing
-        All the termninology was migrated to english anddatatypes in comments follow tehir definition
+        All the terminology was migrated to english and datatypes in comments follow their definition
         we basically do not use 0 to indicate a float (we use 0.0).
-        The names of some variables, liek vel_smooth, was extended (velocity_smoothing) we assume in
-        programming taht the less a filed is used the longer it's name should be more expressive.
-        For some reasons everything but max_speed_um_s was inlcuded in the original implementation
-        sincewe want to have as much as possible a single source of truth we included it here
+        The names of some variables, like vel_smooth, was extended (velocity_smoothing) we assume in
+        programming that the less a filed is used the longer it's name should be more expressive.
+        For some reasons everything but max_speed_um_s was included in the original implementation
+        since we want to have as much as possible a single source of truth we included it here
         We chose to have them frozen because we do not want to have a situation where the parameters
         change in the middle of tracking, changing them this way requires recreating the object
 
@@ -120,7 +120,7 @@ class TrackingConfig(BaseModel):
 
     @classmethod
     def default_for(cls, linker_type: LinkerType) -> Self:
-        """Return default configuration parameters tailored for `linker_type`."""
+        """Return default configuration parameters tailored for ``linker_type``."""
         if linker_type == LinkerType.LAP:
             return cls(linker_type=LinkerType.LAP)
         return cls(linker_type=linker_type, min_len=2, max_gap=0)
@@ -135,9 +135,9 @@ class TrackingConfig(BaseModel):
     ) -> Self:
         """Resolve effective search radii for the configured linker and recording context.
 
-        - For LAP: delegates to `resolve_for_dt`.
-        - For Brownian/Conal: uses `explicit_max_dist` if provided, else `side_fraction * xy_side_um`
-          when `use_auto_radius` is True, else `max_dist_um`. Forces `max_gap=0`.
+        - For LAP: delegates to ``resolve_for_dt``.
+        - For Brownian/Conal: uses ``explicit_max_dist`` if provided, else ``side_fraction * xy_side_um``
+          when ``use_auto_radius`` is True, else ``max_dist_um``. Forces ``max_gap=0``.
         """
         if self.linker_type == LinkerType.LAP:
             return self.resolve_for_dt(
@@ -174,11 +174,11 @@ class TrackingConfig(BaseModel):
         explicit_max_dist: float | None = None,
         explicit_gap_dist: float | None = None,
     ) -> Self:
-        """Resolve search gate radii from frame interval `dt_s` and `max_speed_um_s`.
+        """Resolve search gate radii from frame interval ``dt_s`` and ``max_speed_um_s``.
 
-        `explicit_max_dist` takes precedence over `max_speed_um_s * dt_s`. When
-        `explicit_gap_dist` is omitted and either `explicit_max_dist` or `dt_s` is
-        provided, `gap_dist_um` defaults to `1.25 * resolved_max_dist`.
+        ``explicit_max_dist`` takes precedence over ``max_speed_um_s * dt_s``. When
+        ``explicit_gap_dist`` is omitted and either ``explicit_max_dist`` or ``dt_s`` is
+        provided, ``gap_dist_um`` defaults to ``1.25 * resolved_max_dist``.
         """
         if explicit_max_dist is not None:
             resolved_max_dist = float(explicit_max_dist)
@@ -218,7 +218,7 @@ class BatchConfig(BaseModel):
 
     RefactorNote:
         Pydantic BaseModel configuration following the TrackingConfig architecture.
-        Replaces hardcoded worker counts and chunk sizes from legacy `batch.py`.
+        Replaces hardcoded worker counts and chunk sizes from legacy ``batch.py``.
         Frozen model ensures immutable settings during batch execution.
     """
 
@@ -333,7 +333,7 @@ class BgMode(StrEnum):
 
     RefactorNote:
         BgMode was updated to inherit from enum.StrEnum, this allows native string representation,
-        JSON serialization while mantaining backward compatibility with enum comparison.
+        JSON serialization while maintaining backward compatibility with enum comparison.
     """
 
     NONE = "None"
@@ -349,7 +349,7 @@ class PreprocessingConfig(BaseModel):
         denoise_z_scale_um: Scale of the Gaussian smoothing denoise along the Z axis (anisotropic).
         bg_mode: Background removal strategy.
         bg_percentile: The percentile for BgMode.PERCENTILE_PER_SLICE.
-        bg_sigma_xy_um: Sigma scale for the Gaussing smoothing applied when bg_mode is BgMode.WIDE_GAUSSIAN.
+        bg_sigma_xy_um: Sigma scale for the Gaussian smoothing applied when bg_mode is BgMode.WIDE_GAUSSIAN.
         normalization_enabled: Whether normalization of the volume from [lo, hi] to [0, 1] is enabled.
         lowest_intensity: Intensity lower bound for window normalization.
         lowest_intensity: Intensity upper bound for window normalization.
