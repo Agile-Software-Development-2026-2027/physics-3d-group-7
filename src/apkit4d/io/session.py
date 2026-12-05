@@ -20,8 +20,7 @@ class PrecomputedSession:
     """Precomputed analysis results attached to a recording or loaded from disk.
 
     This container decouples GUI visualization and pipeline hydration from how the data was
-    obtained, supporting synthetic ``--mock`` recordings now and saved JSON/Parquet/CSV sessions
-    in the future.
+    obtained, supporting saved JSON/Parquet/CSV sessions and in-memory analysis results.
 
     Attributes:
         blobs: Optional per-frame detections table containing centroid coordinates.

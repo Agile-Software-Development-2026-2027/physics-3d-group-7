@@ -13,15 +13,7 @@ import click
     nargs=-1,
     type=click.Path(exists=True, dir_okay=False, path_type=Path),
 )
-@click.option(
-    "--mock",
-    is_flag=True,
-    default=False,
-    help="Launch the GUI with a synthetic mock algae dataset (no CZI file required).",
-)
-def gui(file: tuple[Path, ...], mock: bool):
+def gui(file: tuple[Path, ...]):
     from apkit4d.gui.app import run
 
-    if file and mock:
-        raise click.UsageError("Cannot specify both a file and --mock.")
-    run(file if len(file) > 1 else next(iter(file), None), mock=mock)
+    run(file if len(file) > 1 else next(iter(file), None))

@@ -1,6 +1,6 @@
-from dataclasses import replace
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 from PySide6.QtCore import QModelIndex, Qt
@@ -13,24 +13,49 @@ from apkit4d.gui.controllers.main_controller import MainController
 from apkit4d.gui.controllers.trajectory_detection import DetectionData
 from apkit4d.gui.models.pipeline_model import PipelineStep
 from apkit4d.gui.views.main_window import MainWindow
-from apkit4d.io.mock import MockConfig, MockFrameSource
+from apkit4d.io.czi import CziInfo
 from apkit4d.io.saved_results import read_saved_results
 from apkit4d.io.session import PrecomputedFrameSource
 
 
-class FakeCzi(MockFrameSource):
+class FakeCzi:
     def __init__(self, path: Path, channel: int = 0) -> None:
         depth = 7 if path.name == "small.czi" else 8
-        super().__init__(MockConfig(n_t=2, n_z=depth, n_y=24, n_x=24))
+        n_t = 1 if path.name == "different.czi" else 2
         self.path = path
         self.channel = channel
+        self._info = CziInfo(
+            path=str(path),
+            n_t=n_t,
+            n_z=depth,
+            n_y=24,
+            n_x=24,
+            n_c=1,
+            dtype="float32",
+            px_size_x=2.8,
+            px_size_y=2.8,
+            px_size_z=18.0,
+            dt_s=0.05,
+            dt_source="synthetic",
+        )
 
     @property
-    def info(self):
-        info = super().info
-        if self.path.name == "different.czi":
-            return replace(info, path=str(self.path), n_t=1)
-        return replace(info, path=str(self.path))
+    def info(self) -> CziInfo:
+        return self._info
+
+    def read(self, t: int) -> np.ndarray:
+        vol = np.zeros((self._info.n_z, self._info.n_y, self._info.n_x), dtype=np.float32)
+        zz, yy, xx = np.ogrid[: self._info.n_z, : self._info.n_y, : self._info.n_x]
+        zc = self._info.n_z / 2.0
+        yc = 12.0 + float(t)
+        xc = 12.0 + float(t)
+        dist_sq = ((zz - zc) / 1.15) ** 2 + ((yy - yc) / 1.6) ** 2 + ((xx - xc) / 1.6) ** 2
+        blob = 0.9 * np.exp(-0.5 * dist_sq)
+        vol[:] = blob.astype(np.float32)
+        return vol
+
+    def close(self) -> None:
+        return None
 
 
 def test_multi_file_menu_runs_independent_pipeline_exports(qapp, qtbot, tmp_path, monkeypatch):

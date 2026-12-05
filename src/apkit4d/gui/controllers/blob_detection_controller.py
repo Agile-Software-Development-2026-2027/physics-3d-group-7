@@ -226,7 +226,7 @@ class BlobDetectionController(QObject):
             self._clear_blobs(texts.INSPECTOR_STATUS_NO_BLOBS)
 
     def set_precomputed_blobs(self, blobs_df: pd.DataFrame | None) -> None:
-        """Load precomputed per-frame blobs (e.g. from mock or processed data)."""
+        """Load precomputed per-frame blobs (e.g. from saved or processed data)."""
         self._timer.stop()
         if blobs_df is None or blobs_df.empty:
             self._precomputed_by_frame = None
