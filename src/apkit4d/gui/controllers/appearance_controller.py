@@ -37,6 +37,10 @@ class AppearanceView(Protocol):
 
     def set_text_color(self, color: str) -> None: ...
 
+    def set_blob_size(self, size: float) -> None: ...
+
+    def set_blob_color(self, color: tuple[int, int, int]) -> None: ...
+
 
 def readable_color(background: str) -> str:
     """
@@ -88,9 +92,13 @@ class AppearanceController(QObject):
         panel.appearance_section.background_chosen.connect(self.set_background)
         panel.appearance_section.outline_chosen.connect(self.set_outline_color)
         panel.appearance_section.trajectory_flat_color_chosen.connect(self.set_trajectory_flat_color)
+        panel.appearance_section.blob_size_changed.connect(view.set_blob_size)
+        panel.appearance_section.blob_color_chosen.connect(self.set_blob_color)
 
         view.set_colormap(panel.appearance_section.colormap)
         view.set_volume_opacity(panel.appearance_section.volume_opacity)
+        view.set_blob_size(panel.appearance_section.blob_size)
+        self.set_blob_color(panel.appearance_section.blob_color)
         self._apply_colors()
 
     def set_theme(self, theme: Theme) -> None:
@@ -132,6 +140,12 @@ class AppearanceController(QObject):
         """
         self._trajectory_flat_color = color
         self._apply_colors()
+
+    def set_blob_color(self, color: str) -> None:
+        """Apply the selected blob color to the 3D view."""
+        rgb = QColor(color)
+        self._view.set_blob_color((rgb.red(), rgb.green(), rgb.blue()))
+        self._panel.appearance_section.set_blob_color(color)
 
     def _apply_colors(self) -> None:
         background = self._background if self._background is not None else THEME_COLORS[self._theme].base

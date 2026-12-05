@@ -149,6 +149,8 @@ class Viewport(QWidget):
         self._blobs_visible: bool = True
         self._trajectories_poly: pv.PolyData | None = None
         self._blobs_source_poly: pv.PolyData | None = None
+        self._blob_size = 4.0
+        self._blob_color = (255, 0, 0)
         self._trajectories_source_poly: pv.PolyData | None = None
         self._trajectories_line_width: float = 2.5
 
@@ -1250,6 +1252,7 @@ class Viewport(QWidget):
         display_poly = build_sub_roi_blobs_polydata(
             self._blobs_source_poly,
             self._effective_vis_sub_roi_state(),
+            base_rgb=self._blob_color,
         )
         self._blobs_poly.shallow_copy(display_poly)
         self._blobs_poly.Modified()
@@ -1283,6 +1286,7 @@ class Viewport(QWidget):
         display_poly = build_sub_roi_blobs_polydata(
             self._blobs_source_poly,
             self._effective_vis_sub_roi_state(),
+            base_rgb=self._blob_color,
         )
 
         # if the blobs are already in the plotter we just update them
@@ -1295,21 +1299,37 @@ class Viewport(QWidget):
             self._request_render()
             return
 
-        # copy the display polydata to the internal variable, so that we can update it later without
-        # changing the source polydata, that is immutable
+        # Keep the display polydata for later updates
         self._blobs_poly = display_poly
-        # here we add the dectected blobs in the plotter
+
         actor = self.plotter.add_mesh(
             self._blobs_poly,
             scalars="rgba",
             rgba=True,
-            point_size=10.0,
+            style="points_gaussian",
+            emissive=False,
             render_points_as_spheres=True,
             show_scalar_bar=False,
             name="blobs",
             render=False,
         )
+
+        actor.mapper.scale_factor = self._blob_size
         actor.SetVisibility(self._blobs_visible)
+        self._request_render()
+
+    def set_blob_size(self, size: float) -> None:
+        """Set the size of the displayed blobs."""
+        self._blob_size = size
+
+        if "blobs" in self.plotter.actors:
+            self.plotter.actors["blobs"].mapper.scale_factor = size
+            self._request_render()
+
+    def set_blob_color(self, color: tuple[int, int, int]) -> None:
+        """Set the color of the displayed blobs."""
+        self._blob_color = color
+        self._sync_blobs_sub_roi()
         self._request_render()
 
     def set_blobs_visible(self, visible: bool) -> None:
