@@ -1,6 +1,20 @@
 # Getting started
 
-## Requirements
+## Installation instructions
+
+Install a pre-built package
+
+```bash
+sudo apt install ./name.deb
+```
+
+```bash
+sudo pacman -U name.tar.gz
+```
+
+## Run from source
+
+### Requirements
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/):
 
@@ -22,7 +36,7 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/):
     brew install uv
     ```
 
-## Get the sources
+### Get the sources
 
 Clone the project repository:
 
@@ -71,19 +85,7 @@ For command-line processing, use the pipeline command:
 uv run apkit4d pipeline --help
 ```
 
-## Install on Linux desktop
-
-To install ApKit4D as a desktop app run:
-
-```bash
-sudo apt install ./name.deb
-```
-
-```bash
-sudo pacman -U name.tar.gz
-```
-
-## How to update the app
+### How to update the app
 
 To get the latest changes run
 
@@ -91,4 +93,4 @@ To get the latest changes run
 git pull
 ```
 
-and restart or reinstall the app with the updated sources.
+and restart the app with the updated sources.

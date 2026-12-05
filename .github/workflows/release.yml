@@ -19,8 +19,8 @@ jobs:
         target:
           - ubuntu:24.04
           - debian:trixie
-          - fedora:40
           - archlinux:latest
+          #- fedora:40
 
     steps:
       - name: Checkout repository
@@ -67,5 +67,52 @@ jobs:
         with:
           tag_name: latest
           name: Latest Build (${{ github.sha }})
+          body: |
+            Automated build from commit `${{ github.sha }}`.
+
+            See the [Installation Instructions](https://apkit4d.readthedocs.io/en/latest/getting-started.html#installation-instructions) for setup steps.
           files: artifacts/*
           prerelease: true
+
+  build-windows:
+      name: Build (Windows)
+      runs-on: windows-latest
+      steps:
+        - uses: actions/checkout@v4
+        - uses: astral-sh/setup-uv@v5
+          with:
+            enable-cache: true
+        - run: uv sync --frozen
+        - name: Package Windows MSI
+          shell: bash
+          run: |
+            touch CHANGELOG
+            uv run briefcase create windows app --no-input
+            uv run briefcase build windows app --no-input
+            uv run briefcase package windows app --no-input --adhoc-sign
+            rm -f CHANGELOG
+        - uses: actions/upload-artifact@v4
+          with:
+            name: package-windows
+            path: dist/*
+
+  build-macos:
+    name: Build (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Package macOS DMG
+        run: |
+          touch CHANGELOG
+          uv run briefcase create macOS app --no-input
+          uv run briefcase build macOS app --no-input
+          uv run briefcase package macOS app --no-input --adhoc-sign
+          rm -f CHANGELOG
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-macos
+          path: dist/*

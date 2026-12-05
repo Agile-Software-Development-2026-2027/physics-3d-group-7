@@ -86,7 +86,7 @@ pythonpath = ["."]
 testpaths = ["tests"]
 addopts = "-v --cov=src --cov-fail-under=80 --cov-report=term-missing --cov-report=html"
 
-# Linux packaging
+# Software packaging
 [tool.briefcase]
 project_name = "ApKit4D"
 bundle = "com.example"
@@ -103,3 +103,9 @@ recordings of swimming algae taken in the Zeiss .czi format. The
 microorganisms are detected in 3D, their trajectories tracked across frames in
 order to perform a motility analysis and to extract metrics.
 """
+
+[tool.briefcase.app.apkit4d.windows]
+system_installer = true   # installs to Program Files
+
+[tool.briefcase.app.apkit4d.macOS]
+universal_build = true   # set to true if we support Apple Silicon (we should)
