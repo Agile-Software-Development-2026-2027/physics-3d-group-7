@@ -11,10 +11,13 @@ from apkit4d.detection.blob_detection import (
     _sigmas,
     find_blobs,
     find_seeds,
+    find_seeds_reference,
     log_response,
+    log_response_reference,
     max_by_label,
     stats_by_label,
     watershed_from_seeds,
+    watershed_from_seeds_reference,
 )
 
 
@@ -427,3 +430,91 @@ def test_blob_params_from_dict_ignores_extra_keys():
 def test_blob_params_from_dict_handles_empty_dict():
     params_empty = DetectionConfig(**{})
     assert params_empty.threshold == 0.1  # default
+
+
+def test_log_response_exact_parity_including_thin_dimensions():
+    rng = np.random.default_rng(7)
+    cfg = DetectionConfig(diameter_xy_um=15.0, diameter_z_um=70.0)
+    voxel = (18.138, 2.812, 2.812)
+
+    for shape in ((12, 32, 32), (1, 16, 16), (5, 2, 1), (2, 1, 3)):
+        vol = rng.uniform(0.0, 1.0, size=shape).astype(np.float32)
+        s_ref, r_ref = log_response_reference(vol, cfg, voxel)
+        s_opt, r_opt = log_response(vol, cfg, voxel)
+        np.testing.assert_array_equal(s_opt, s_ref)
+        np.testing.assert_allclose(r_opt, r_ref, rtol=1e-5, atol=1e-6)
+
+
+def test_find_seeds_exact_parity_peaks_plateaus_borders_and_dense_fallback():
+    rng = np.random.default_rng(19)
+    response = rng.uniform(-0.1, 0.25, size=(14, 28, 28)).astype(np.float32)
+    # Add explicit border peaks and a 2-voxel exact plateau tie
+    response[0, 0, 0] = 0.9
+    response[13, 27, 27] = 0.85
+    response[7, 14, 14] = 0.95
+    response[7, 14, 15] = 0.95
+
+    cfg = DetectionConfig(diameter_xy_um=12.0, diameter_z_um=40.0, threshold=0.2, split=1.0)
+    voxel = (18.138, 2.812, 2.812)
+
+    seeds_ref = find_seeds_reference(response, cfg, voxel)
+    seeds_opt = find_seeds(response, cfg, voxel)
+    np.testing.assert_array_equal(seeds_opt, seeds_ref)
+
+    # Dense fallback when > 25% of voxels exceed threshold
+    seeds_ref_dense = find_seeds_reference(response, cfg, voxel, threshold=-0.05)
+    seeds_opt_dense = find_seeds(response, cfg, voxel, threshold=-0.05)
+    np.testing.assert_array_equal(seeds_opt_dense, seeds_ref_dense)
+
+
+def test_watershed_from_seeds_exact_parity_isolated_touching_and_noise_islands():
+    shape = (14, 32, 32)
+    zz, yy, xx = np.mgrid[0 : shape[0], 0 : shape[1], 0 : shape[2]]
+    smoothed = np.zeros(shape, dtype=np.float32)
+    # Isolated blob 1
+    smoothed += np.exp(-((zz - 3) ** 2 + (yy - 6) ** 2 + (xx - 6) ** 2) / 4.0).astype(np.float32)
+    # Touching pair (blobs 2 & 3 sharing one connected component)
+    smoothed += 0.9 * np.exp(-((zz - 7) ** 2 + (yy - 16) ** 2 + (xx - 14) ** 2) / 6.0).astype(np.float32)
+    smoothed += 0.85 * np.exp(-((zz - 7) ** 2 + (yy - 16) ** 2 + (xx - 18) ** 2) / 6.0).astype(np.float32)
+    # 0-seed noise island above threshold (must remain 0)
+    smoothed[11:13, 25:28, 25:28] = 0.5
+
+    seeds = np.array([[3, 6, 6], [7, 16, 14], [7, 16, 18]], dtype=np.int64)
+    cfg = DetectionConfig(grow_frac=0.2)
+
+    labels_ref = watershed_from_seeds_reference(smoothed, seeds, cfg)
+    labels_opt = watershed_from_seeds(smoothed, seeds, cfg)
+    np.testing.assert_array_equal(labels_opt, labels_ref)
+    assert np.all(labels_opt[11:13, 25:28, 25:28] == 0)
+
+
+def test_find_blobs_cpu_opt_matches_cpu_ref_with_labels_and_volume_filter():
+    shape = (16, 40, 40)
+    zz, yy, xx = np.mgrid[0 : shape[0], 0 : shape[1], 0 : shape[2]]
+    vol = np.zeros(shape, dtype=np.float32)
+    vol += 0.9 * np.exp(-((zz - 5) ** 2 / 3.0 + (yy - 12) ** 2 / 6.0 + (xx - 12) ** 2 / 6.0)).astype(
+        np.float32
+    )
+    vol += 0.8 * np.exp(-((zz - 10) ** 2 / 3.0 + (yy - 25) ** 2 / 6.0 + (xx - 24) ** 2 / 6.0)).astype(
+        np.float32
+    )
+    vol += 0.75 * np.exp(-((zz - 10) ** 2 / 3.0 + (yy - 25) ** 2 / 6.0 + (xx - 29) ** 2 / 6.0)).astype(
+        np.float32
+    )
+
+    cfg = DetectionConfig(
+        diameter_xy_um=12.0,
+        diameter_z_um=40.0,
+        threshold=0.05,
+        min_volume_um3=500.0,
+        max_volume_um3=50000.0,
+    )
+    voxel = (18.138, 2.812, 2.812)
+
+    df_ref, lab_ref, resp_ref = find_blobs(vol, cfg, voxel, return_labels=True, backend="cpu_ref")
+    df_opt, lab_opt, resp_opt = find_blobs(vol, cfg, voxel, return_labels=True, backend="cpu_opt")
+
+    pd.testing.assert_frame_equal(df_opt, df_ref, check_exact=False, rtol=1e-5, atol=1e-6)
+    assert lab_ref is not None and lab_opt is not None
+    np.testing.assert_array_equal(lab_opt, lab_ref)
+    np.testing.assert_allclose(resp_opt, resp_ref, rtol=1e-5, atol=1e-6)

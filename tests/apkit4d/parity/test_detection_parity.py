@@ -39,6 +39,7 @@ def _t0_preprocessed_and_ref_blobs(
         voxel_dim=t0_volume.voxel_um,
         intensity=t0_volume.raw_volume,
         frame=0,
+        backend="cpu_ref",
     )
     return preproc, det_cfg, ref_blobs
 
