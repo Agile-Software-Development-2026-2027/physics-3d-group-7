@@ -75,6 +75,24 @@ def _detect_cpu_ref(
         voxel_dim=voxel_um,
         intensity=raw,
         frame=0,
+        backend="cpu_ref",
+    )
+    return blobs
+
+
+def _detect_cpu_opt(
+    preproc: NDArray[np.float32],
+    raw: NDArray[Any],
+    det_cfg: DetectionConfig,
+    voxel_um: tuple[float, float, float],
+) -> pd.DataFrame:
+    blobs, _labels, _resp = find_blobs(
+        image=preproc,
+        p=det_cfg,
+        voxel_dim=voxel_um,
+        intensity=raw,
+        frame=0,
+        backend="cpu_opt",
     )
     return blobs
 
@@ -94,6 +112,7 @@ PREPROCESSING_VARIANTS: tuple[ParityVariant[PreprocessingFn], ...] = (
 
 DETECTION_VARIANTS: tuple[ParityVariant[DetectionFn], ...] = (
     ParityVariant(name="cpu_ref", tier=ParityTier.TIER_1_EXACT, fn=_detect_cpu_ref),
+    ParityVariant(name="cpu_opt", tier=ParityTier.TIER_1_EXACT, fn=_detect_cpu_opt),
 )
 
 TRACKING_VARIANTS: tuple[ParityVariant[TrackingFn], ...] = (
