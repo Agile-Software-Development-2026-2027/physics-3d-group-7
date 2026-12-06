@@ -7,7 +7,7 @@ from typing import Any
 
 import pandas as pd
 
-from apkit4d.analysis.metrics import compute_track_statistics
+from apkit4d.analysis.metrics import compute_track_statistics, compute_track_statistics_reference
 from apkit4d.benchmarks.datasets import get_tracking_presets
 from apkit4d.benchmarks.metrics import ParityTier, compare_tracks, evaluate_track_parity
 from apkit4d.benchmarks.suites import SuiteContext, load_blobs_table
@@ -24,15 +24,16 @@ def _run_tracking_backend(
     backend: str,
 ) -> tuple[TrackingResult, dict[str, float]]:
     """Run ``ParticleLinker`` and ``compute_track_statistics`` with per-stage timing."""
-    if backend != "cpu_ref":
+    if backend not in ("cpu_ref", "cpu_opt"):
         raise NotImplementedError(f"Tracking backend '{backend}' is not yet registered.")
 
     timer = StageTimer()
-    linker = ParticleLinker(config=cfg)
+    linker = ParticleLinker(config=cfg, backend=backend)
+    stats_fn = compute_track_statistics_reference if backend == "cpu_ref" else compute_track_statistics
     with timer.stage("link"):
         result = linker.link(detections, seed=0, compute_stats=False)
     with timer.stage("compute_track_statistics"):
-        stats = compute_track_statistics(result.tracks)
+        stats = stats_fn(result.tracks)
 
     full_result = TrackingResult(
         tracks=result.tracks,

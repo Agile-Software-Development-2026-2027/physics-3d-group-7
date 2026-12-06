@@ -5,7 +5,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from apkit4d.analysis.metrics import compute_track_statistics
+from apkit4d.analysis.metrics import compute_track_statistics, compute_track_statistics_reference
 from apkit4d.benchmarks.datasets import SyntheticTrackingResult, get_tracking_presets
 from apkit4d.tracking.linker import ParticleLinker
 from tests.apkit4d.parity.conftest import (
@@ -28,12 +28,27 @@ def test_tracking_variant_parity(
 ) -> None:
     """Every registered tracking variant must satisfy its declared parity tier."""
     cfg = _TRACKING_PRESETS[preset_name].resolve_for_context(dt_s=t0_tracks.config.dt_s)
-    ref_tracks = ParticleLinker(config=cfg).link(t0_tracks.detections, seed=0, compute_stats=False).tracks
+    ref_tracks = (
+        ParticleLinker(config=cfg, backend="cpu_ref")
+        .link(t0_tracks.detections, seed=0, compute_stats=False)
+        .tracks
+    )
     cand_tracks = variant.fn(t0_tracks.detections, cfg)
 
     assert_track_parity(ref_tracks, cand_tracks, tier=variant.tier, match_by="label")
 
-    # Also verify downstream track statistics consistency
-    ref_stats = compute_track_statistics(ref_tracks)
+    # Verify per-detection uncertainty columns match exactly for LAP presets
+    for col in ("reliability", "margin_sigma", "candidate_count"):
+        if col in ref_tracks.columns:
+            pd.testing.assert_series_equal(
+                ref_tracks[col],
+                cand_tracks[col],
+                check_exact=False,
+                rtol=1e-5,
+                atol=1e-6,
+            )
+
+    # Also verify downstream track statistics consistency (reference vs vectorized)
+    ref_stats = compute_track_statistics_reference(ref_tracks)
     cand_stats = compute_track_statistics(cand_tracks)
     pd.testing.assert_frame_equal(ref_stats, cand_stats, check_exact=False, rtol=1e-5, atol=1e-6)

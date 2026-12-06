@@ -17,6 +17,7 @@ This module is part of the LAP solver that follows this concept:
 While this is not truly our use case this gives the idea of what problem this tries to achieve.
 """
 
+from dataclasses import dataclass
 from typing import Protocol
 
 import numpy as np
@@ -26,6 +27,33 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
 UNMATCHED_COST: float = 1e12  # Alias of legacy BIG
+
+
+@dataclass(frozen=True)
+class AmbiguousComponent:
+    """Pre-decomposed multi-edge connected component of a bipartite matching graph."""
+
+    comp_index: int
+    edge_indices: NDArray[np.intp]
+    unique_rows: NDArray[np.int32]
+    unique_cols: NDArray[np.int32]
+    inv_rows: NDArray[np.intp]
+    inv_cols: NDArray[np.intp]
+
+
+@dataclass(frozen=True)
+class BipartiteGraphDecomposition:
+    """Reusable connected-component decomposition of a bipartite candidate graph.
+
+    Separates trivial 1-source / 1-target components (whose match is invariant to
+    finite edge costs) from ambiguous multi-edge components so Monte Carlo resampling
+    can reuse the graph structure without rebuilding sparse matrices or calling
+    ``connected_components`` / ``np.unique`` on every resample.
+    """
+
+    trivial_pairs: NDArray[np.int32]
+    trivial_comp_indices: NDArray[np.int32]
+    ambiguous_components: tuple[AmbiguousComponent, ...]
 
 
 class LAPSolver(Protocol):
@@ -64,7 +92,7 @@ class LAPSolver(Protocol):
         ...
 
 
-def solve_sparse_lap(
+def solve_sparse_lap_reference(
     rows: NDArray[np.int32],
     cols: NDArray[np.int32],
     costs: NDArray[np.float32],
@@ -83,12 +111,9 @@ def solve_sparse_lap(
     Returns:
         (K, 2) array of optimal matched pairs [source_index, target_index].
 
-    RefactorNote:
-        Whilst this function seems quite a bit different if you analyze it closely you will notice
-        it is basically the same as the legacy ``solve_lap`` but with clearer variables names, comments
-        and expanded assignments to make it easier to read and understand.
-        In particular single letter variables were removed as much as I thought it was needed (all of them)
-        Yeah ``idx`` instead of ``i`` is redundant but I could not have said ``all of them`` in that case.
+    Note:
+        Reference implementation of sparse connected-component LAP solver.
+        Retained side-by-side for ``cpu_ref`` benchmarking and Tier 1 parity validation.
     """
     if len(rows) == 0:
         return np.empty((0, 2), dtype=np.int32)
@@ -111,9 +136,7 @@ def solve_sparse_lap(
     costs_sorted = costs_arr[order]
     comp_sorted = component_of_edge[order]
 
-    # Note: unique_comps were not use in the old code too
-    #       I left them there because I do no know what to do with them
-    unique_comps, starts = np.unique(comp_sorted, return_index=True)
+    _, starts = np.unique(comp_sorted, return_index=True)
     matched_pairs: list[tuple[int, int]] = []
 
     for idx, start_pos in enumerate(starts):
@@ -142,3 +165,206 @@ def solve_sparse_lap(
         return np.empty((0, 2), dtype=np.int32)
 
     return np.array(matched_pairs, dtype=np.int32)
+
+
+def _solve_ambiguous_component(
+    comp: AmbiguousComponent,
+    w_comp: NDArray[np.float32] | NDArray[np.float64],
+) -> list[tuple[int, int]]:
+    """Solve a single pre-decomposed ambiguous component with star fast-paths."""
+    n_rows = len(comp.unique_rows)
+    n_cols = len(comp.unique_cols)
+
+    # 1-to-M star component: pick lowest-cost target directly (matches linear_sum_assignment tie-break)
+    if n_rows == 1:
+        row_costs = np.full(n_cols, UNMATCHED_COST, dtype=np.float64)
+        row_costs[comp.inv_cols] = w_comp
+        best_c = int(np.argmin(row_costs))
+        if row_costs[best_c] < UNMATCHED_COST:
+            return [(int(comp.unique_rows[0]), int(comp.unique_cols[best_c]))]
+        return []
+
+    # M-to-1 star component: pick lowest-cost source directly
+    if n_cols == 1:
+        col_costs = np.full(n_rows, UNMATCHED_COST, dtype=np.float64)
+        col_costs[comp.inv_rows] = w_comp
+        best_r = int(np.argmin(col_costs))
+        if col_costs[best_r] < UNMATCHED_COST:
+            return [(int(comp.unique_rows[best_r]), int(comp.unique_cols[0]))]
+        return []
+
+    cost_matrix = np.full((n_rows, n_cols), UNMATCHED_COST, dtype=np.float64)
+    cost_matrix[comp.inv_rows, comp.inv_cols] = w_comp
+
+    row_ind, col_ind = linear_sum_assignment(cost_matrix)
+    matches: list[tuple[int, int]] = []
+    for r_i, c_i in zip(row_ind, col_ind, strict=True):
+        if cost_matrix[r_i, c_i] < UNMATCHED_COST:
+            matches.append((int(comp.unique_rows[r_i]), int(comp.unique_cols[c_i])))
+    return matches
+
+
+def decompose_bipartite_graph(
+    rows: NDArray[np.int32],
+    cols: NDArray[np.int32],
+    n_a: int,
+    n_b: int,
+) -> BipartiteGraphDecomposition:
+    """Decompose a bipartite candidate graph into trivial and ambiguous connected components.
+
+    Args:
+        rows: (E,) source node indices in ``[0, n_a - 1]``.
+        cols: (E,) target node indices in ``[0, n_b - 1]``.
+        n_a: Total count of source nodes.
+        n_b: Total count of target nodes.
+
+    Returns:
+        ``BipartiteGraphDecomposition`` reusable across multiple cost evaluations.
+    """
+    n_edges = len(rows)
+    if n_edges == 0:
+        return BipartiteGraphDecomposition(
+            trivial_pairs=np.empty((0, 2), dtype=np.int32),
+            trivial_comp_indices=np.empty(0, dtype=np.int32),
+            ambiguous_components=(),
+        )
+
+    rows_arr = np.asarray(rows, dtype=np.int32)
+    cols_arr = np.asarray(cols, dtype=np.int32)
+
+    total_nodes = n_a + n_b
+    adj = coo_matrix(
+        (np.ones(n_edges, dtype=np.int8), (rows_arr, cols_arr + n_a)),
+        shape=(total_nodes, total_nodes),
+    )
+    _, labels = connected_components(adj, directed=False)
+
+    component_of_edge = labels[rows_arr]
+    order = np.argsort(component_of_edge, kind="stable")
+    rows_sorted = rows_arr[order]
+    cols_sorted = cols_arr[order]
+    comp_sorted = component_of_edge[order]
+
+    change_idx = np.flatnonzero(comp_sorted[1:] != comp_sorted[:-1]) + 1
+    n_comps = len(change_idx) + 1
+    starts = np.empty(n_comps, dtype=np.intp)
+    starts[0] = 0
+    starts[1:] = change_idx
+    ends = np.empty(n_comps, dtype=np.intp)
+    ends[:-1] = change_idx
+    ends[-1] = n_edges
+
+    trivial_pairs_list: list[tuple[int, int]] = []
+    trivial_comp_indices_list: list[int] = []
+    ambiguous_list: list[AmbiguousComponent] = []
+
+    for comp_idx in range(n_comps):
+        start_pos = int(starts[comp_idx])
+        end_pos = int(ends[comp_idx])
+
+        # Fast-path: 1-edge component is always a trivial 1-to-1 match (skips np.unique)
+        if end_pos - start_pos == 1:
+            trivial_pairs_list.append((int(rows_sorted[start_pos]), int(cols_sorted[start_pos])))
+            trivial_comp_indices_list.append(comp_idx)
+            continue
+
+        r_comp = rows_sorted[start_pos:end_pos]
+        c_comp = cols_sorted[start_pos:end_pos]
+        unique_rows, inv_rows = np.unique(r_comp, return_inverse=True)
+        unique_cols, inv_cols = np.unique(c_comp, return_inverse=True)
+
+        if len(unique_rows) == 1 and len(unique_cols) == 1:
+            trivial_pairs_list.append((int(unique_rows[0]), int(unique_cols[0])))
+            trivial_comp_indices_list.append(comp_idx)
+            continue
+
+        ambiguous_list.append(
+            AmbiguousComponent(
+                comp_index=comp_idx,
+                edge_indices=order[start_pos:end_pos],
+                unique_rows=unique_rows,
+                unique_cols=unique_cols,
+                inv_rows=inv_rows,
+                inv_cols=inv_cols,
+            )
+        )
+
+    trivial_pairs = (
+        np.array(trivial_pairs_list, dtype=np.int32)
+        if trivial_pairs_list
+        else np.empty((0, 2), dtype=np.int32)
+    )
+    trivial_comp_indices = (
+        np.array(trivial_comp_indices_list, dtype=np.int32)
+        if trivial_comp_indices_list
+        else np.empty(0, dtype=np.int32)
+    )
+    return BipartiteGraphDecomposition(
+        trivial_pairs=trivial_pairs,
+        trivial_comp_indices=trivial_comp_indices,
+        ambiguous_components=tuple(ambiguous_list),
+    )
+
+
+def solve_decomposed_lap(
+    decomposition: BipartiteGraphDecomposition,
+    costs: NDArray[np.float32] | NDArray[np.float64],
+) -> NDArray[np.int32]:
+    """Solve minimum-cost bipartite assignment using a pre-computed graph decomposition.
+
+    Preserves the exact component-sorted pair ordering of ``solve_sparse_lap_reference``.
+    """
+    if not decomposition.ambiguous_components:
+        return decomposition.trivial_pairs.copy()
+
+    costs_arr = np.asarray(costs)
+    matched_pairs: list[tuple[int, int]] = []
+    t_idx = 0
+    n_trivial = len(decomposition.trivial_comp_indices)
+    trivial_pairs = decomposition.trivial_pairs
+    trivial_comp_indices = decomposition.trivial_comp_indices
+
+    for comp in decomposition.ambiguous_components:
+        while t_idx < n_trivial and trivial_comp_indices[t_idx] < comp.comp_index:
+            matched_pairs.append((int(trivial_pairs[t_idx, 0]), int(trivial_pairs[t_idx, 1])))
+            t_idx += 1
+        matched_pairs.extend(_solve_ambiguous_component(comp, costs_arr[comp.edge_indices]))
+
+    while t_idx < n_trivial:
+        matched_pairs.append((int(trivial_pairs[t_idx, 0]), int(trivial_pairs[t_idx, 1])))
+        t_idx += 1
+
+    if not matched_pairs:
+        return np.empty((0, 2), dtype=np.int32)
+
+    return np.array(matched_pairs, dtype=np.int32)
+
+
+def solve_sparse_lap(
+    rows: NDArray[np.int32],
+    cols: NDArray[np.int32],
+    costs: NDArray[np.float32],
+    n_a: int,
+    n_b: int,
+) -> NDArray[np.int32]:
+    """Solve minimum-cost bipartite assignment by decomposing into connected components.
+
+    Uses exact fast-paths for 1-edge and star components and avoids redundant sparse
+    matrix symmetrization. Produces mathematically identical results to
+    ``solve_sparse_lap_reference``.
+
+    Args:
+        rows: Source node indices of candidate edges.
+        cols: Target node indices of candidate edges.
+        costs: Weights of candidate edges.
+        n_a: Total count of source nodes.
+        n_b: Total count of target nodes.
+
+    Returns:
+        (K, 2) array of optimal matched pairs [source_index, target_index].
+    """
+    if len(rows) == 0:
+        return np.empty((0, 2), dtype=np.int32)
+
+    decomposition = decompose_bipartite_graph(rows, cols, n_a, n_b)
+    return solve_decomposed_lap(decomposition, costs)

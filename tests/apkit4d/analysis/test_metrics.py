@@ -11,6 +11,7 @@ import pytest
 from apkit4d.analysis.metrics import (
     STATS_COLUMNS,
     compute_track_statistics,
+    compute_track_statistics_reference,
 )
 
 
@@ -132,3 +133,47 @@ class TestComputeTrackStatistics:
         assert row["frac_turn_gt_120"] == pytest.approx(1.0)
         assert row["net_displacement_um"] == pytest.approx(0.0)
         assert row["path_length_um"] == pytest.approx(20.0)
+
+    def test_vectorized_matches_reference_unsorted_and_edge_cases(self) -> None:
+        """Verify vectorized stats match reference on unsorted tracks, NaNs, and varying lengths."""
+        df = pd.DataFrame(
+            {
+                "track_id": [5, 1, 5, 2, 1, 5, 3, 2, 5, 2, 2],
+                "frame": [0, 0, 1, 0, 3, 2, 4, 1, 5, 2, 4],
+                "z_um": [0.0, 1.0, 2.0, 0.0, 4.0, 2.0, 9.0, 1.0, 5.0, 1.0, 2.0],
+                "y_um": [0.0, 0.0, 1.0, 0.0, 0.0, 3.0, 8.0, 2.0, 3.0, 0.0, 2.0],
+                "x_um": [0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 7.0, 0.0, 1.0, 3.0, 3.0],
+                "t_s": [0.0, 0.0, 0.1, np.nan, 0.3, 0.2, 0.4, 0.1, 0.5, 0.2, 0.4],
+                "reliability": [np.nan, 0.9, 0.4, np.nan, 0.2, 0.8, np.nan, 1.0, 0.6, 0.3, 0.7],
+                "margin_sigma": [np.inf, 2.5, 1.0, np.inf, np.inf, 3.0, np.nan, np.inf, 0.5, 1.5, 2.0],
+                "candidate_count": [0, 1, 3, 1, 2, 1, 1, 2, 1, 4, 1],
+            }
+        )
+
+        ref = compute_track_statistics_reference(df)
+        opt = compute_track_statistics(df)
+        pd.testing.assert_frame_equal(opt, ref, check_exact=False, rtol=1e-6, atol=1e-6)
+
+    def test_vectorized_matches_reference_without_optional_columns(self) -> None:
+        """Verify vectorized stats match reference when optional columns are omitted."""
+        rng = np.random.default_rng(17)
+        rows = []
+        for tid in range(25):
+            length = int(rng.integers(1, 12))
+            frame = 0
+            for _ in range(length):
+                rows.append(
+                    {
+                        "track_id": tid,
+                        "frame": frame,
+                        "z_um": float(rng.normal(0.0, 10.0)),
+                        "y_um": float(rng.normal(0.0, 10.0)),
+                        "x_um": float(rng.normal(0.0, 10.0)),
+                    }
+                )
+                frame += int(rng.choice([1, 1, 1, 2]))
+        df = pd.DataFrame(rows)
+
+        ref = compute_track_statistics_reference(df)
+        opt = compute_track_statistics(df)
+        pd.testing.assert_frame_equal(opt, ref, check_exact=False, rtol=1e-6, atol=1e-6)

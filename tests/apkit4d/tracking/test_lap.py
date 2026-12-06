@@ -7,7 +7,13 @@ Note:
 
 import numpy as np
 
-from apkit4d.tracking.lap import solve_sparse_lap
+from apkit4d.tracking.lap import (
+    UNMATCHED_COST,
+    decompose_bipartite_graph,
+    solve_decomposed_lap,
+    solve_sparse_lap,
+    solve_sparse_lap_reference,
+)
 
 
 class TestSolveSparseLAP:
@@ -73,3 +79,38 @@ class TestSolveSparseLAP:
 
         res = solve_sparse_lap(rows, cols, costs, n_a=1, n_b=2)
         assert len(res) == 0
+
+    def test_solve_sparse_lap_star_components_exact_parity(self) -> None:
+        """Verify 1-to-M and M-to-1 star fast-paths match reference including ties and high costs."""
+        # Comp A (trivial 1-edge): 0 -> 0
+        # Comp B (1-to-3 star): 1 -> {1, 2, 3} with tie at cols 2 and 3
+        # Comp C (3-to-1 star): {2, 3, 4} -> 4
+        # Comp D (2-to-1 star all >= UNMATCHED_COST): {5, 6} -> 5
+        rows = np.array([0, 1, 1, 1, 2, 3, 4, 5, 6], dtype=np.int32)
+        cols = np.array([0, 1, 2, 3, 4, 4, 4, 5, 5], dtype=np.int32)
+        costs = np.array(
+            [1.0, 5.0, 2.0, 2.0, 4.0, 1.5, 3.0, UNMATCHED_COST, UNMATCHED_COST * 2.0],
+            dtype=np.float32,
+        )
+
+        ref = solve_sparse_lap_reference(rows, cols, costs, n_a=7, n_b=6)
+        opt = solve_sparse_lap(rows, cols, costs, n_a=7, n_b=6)
+        np.testing.assert_array_equal(opt, ref)
+
+    def test_decompose_and_reuse_matches_reference_on_random_graphs(self) -> None:
+        """Verify graph decomposition reuse matches reference across multiple cost draws."""
+        rng = np.random.default_rng(42)
+        n_a, n_b = 40, 45
+        edge_set: set[tuple[int, int]] = set()
+        for _ in range(70):
+            edge_set.add((int(rng.integers(0, n_a)), int(rng.integers(0, n_b))))
+        edges = sorted(edge_set)
+        rows = np.array([e[0] for e in edges], dtype=np.int32)
+        cols = np.array([e[1] for e in edges], dtype=np.int32)
+
+        decomp = decompose_bipartite_graph(rows, cols, n_a, n_b)
+        for _ in range(10):
+            costs = rng.uniform(0.1, 100.0, size=len(rows)).astype(np.float32)
+            ref = solve_sparse_lap_reference(rows, cols, costs, n_a, n_b)
+            opt = solve_decomposed_lap(decomp, costs)
+            np.testing.assert_array_equal(opt, ref)

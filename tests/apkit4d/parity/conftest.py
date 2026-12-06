@@ -1,9 +1,4 @@
-"""Shared fixtures, variant registries, and GPU auto-skip hook for CI parity tests.
-
-Plan 02 (CPU algorithmic optimizations) and Plan 03 (GPU backends) register new
-``ParityVariant`` entries in the registries below so every backend/variant is
-automatically validated against the ``cpu_ref`` oracle on fast T0 synthetic volumes.
-"""
+"""Shared fixtures, variant registries, and GPU auto-skip hook for CI parity tests."""
 
 from __future__ import annotations
 
@@ -85,7 +80,11 @@ def _detect_cpu_ref(
 
 
 def _track_cpu_ref(detections: pd.DataFrame, cfg: TrackingConfig) -> pd.DataFrame:
-    return ParticleLinker(config=cfg).link(detections, seed=0, compute_stats=False).tracks
+    return ParticleLinker(config=cfg, backend="cpu_ref").link(detections, seed=0, compute_stats=False).tracks
+
+
+def _track_cpu_opt(detections: pd.DataFrame, cfg: TrackingConfig) -> pd.DataFrame:
+    return ParticleLinker(config=cfg, backend="cpu_opt").link(detections, seed=0, compute_stats=False).tracks
 
 
 # Variant registries extended by Plan 02 (CPU) and Plan 03 (GPU) PRs
@@ -99,6 +98,7 @@ DETECTION_VARIANTS: tuple[ParityVariant[DetectionFn], ...] = (
 
 TRACKING_VARIANTS: tuple[ParityVariant[TrackingFn], ...] = (
     ParityVariant(name="cpu_ref", tier=ParityTier.TIER_1_EXACT, fn=_track_cpu_ref),
+    ParityVariant(name="cpu_opt", tier=ParityTier.TIER_1_EXACT, fn=_track_cpu_opt),
 )
 
 

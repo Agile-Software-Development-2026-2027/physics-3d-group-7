@@ -9,18 +9,27 @@ and shares track length filtering, chronological ID renumbering, metrics, and di
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
-from apkit4d.analysis.metrics import STATS_COLUMNS, compute_track_statistics
+from apkit4d.analysis.metrics import (
+    STATS_COLUMNS,
+    compute_track_statistics,
+    compute_track_statistics_reference,
+)
 from apkit4d.core.models import LinkerType, TrackingConfig
-from apkit4d.tracking.frame_to_frame import link_consecutive_frames
+from apkit4d.tracking.frame_to_frame import (
+    link_consecutive_frames,
+    link_consecutive_frames_reference,
+)
 from apkit4d.tracking.gap_closing import close_trajectory_gaps
 from apkit4d.tracking.greedy import link_consecutive_frames_greedy
-from apkit4d.tracking.lap import LAPSolver, solve_sparse_lap
+from apkit4d.tracking.lap import LAPSolver, solve_sparse_lap, solve_sparse_lap_reference
+
+TrackingBackend = Literal["cpu_opt", "cpu_ref"]
 
 if TYPE_CHECKING:
     import matplotlib.figure
@@ -103,16 +112,27 @@ class ParticleLinker:
     def __init__(
         self,
         config: TrackingConfig | None = None,
-        lap_solver: LAPSolver = solve_sparse_lap,
+        lap_solver: LAPSolver | None = None,
+        backend: TrackingBackend = "cpu_opt",
     ) -> None:
-        """Initialize the linker with configuration and LAP solver.
+        """Initialize the linker with configuration, LAP solver, and execution backend.
 
         Args:
             config: Tracking configuration parameters. If None, default config is used.
             lap_solver: Bipartite matching solver callable (used when ``linker_type == LinkerType.LAP``).
+                Defaults to ``solve_sparse_lap`` for ``cpu_opt`` or ``solve_sparse_lap_reference``
+                for ``cpu_ref``.
+            backend: Execution backend (``"cpu_opt"`` exact fast-path default, or ``"cpu_ref"``
+                reference implementation for parity and benchmark comparisons).
         """
+        if backend not in ("cpu_opt", "cpu_ref"):
+            raise ValueError(f"Unsupported tracking backend '{backend}'; expected 'cpu_opt' or 'cpu_ref'.")
         self.config = config or TrackingConfig()
-        self.lap_solver = lap_solver
+        self.backend: TrackingBackend = backend
+        if lap_solver is not None:
+            self.lap_solver: LAPSolver = lap_solver
+        else:
+            self.lap_solver = solve_sparse_lap_reference if backend == "cpu_ref" else solve_sparse_lap
 
     def link(
         self,
@@ -155,7 +175,10 @@ class ParticleLinker:
         else:
             tracks, metadata = self._run_greedy(det, effective_config, total_detections)
 
-        stats = compute_track_statistics(tracks) if compute_stats else pd.DataFrame(columns=STATS_COLUMNS)
+        stats_fn = (
+            compute_track_statistics_reference if self.backend == "cpu_ref" else compute_track_statistics
+        )
+        stats = stats_fn(tracks) if compute_stats else pd.DataFrame(columns=STATS_COLUMNS)
         diagnostics_fig = None
         if compute_diagnostics and not tracks.empty:
             from apkit4d.analysis.diagnostics import render_diagnostics_figure
@@ -183,7 +206,8 @@ class ParticleLinker:
         seed: int,
         total_detections: int,
     ) -> tuple[pd.DataFrame, dict[str, Any]]:
-        f2f_res = link_consecutive_frames(
+        f2f_fn = link_consecutive_frames_reference if self.backend == "cpu_ref" else link_consecutive_frames
+        f2f_res = f2f_fn(
             detections=det,
             config=config,
             seed=seed,
