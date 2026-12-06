@@ -19,7 +19,7 @@ from apkit4d.gui.constants import texts
 from apkit4d.gui.controllers.file_controller import FileController, FrameSource
 from apkit4d.gui.controllers.task_runner import TaskRunner
 from apkit4d.gui.controllers.trajectory_detection import detect_sequence
-from apkit4d.gui.models.pipeline_model import PipelineModel, PipelineStep
+from apkit4d.gui.models.pipeline_model import PipelineModel
 from apkit4d.gui.views.main_window import MainWindow
 
 if TYPE_CHECKING:
@@ -496,11 +496,12 @@ class MultiFileController(QObject):
     def _capture_settings(self) -> RecordingSettings:
         """Read the current analysis settings and frame bounds from the controls."""
         frames = self._export.selected_frames
+        params = self._pipeline.capture_params()
         return RecordingSettings(
-            preprocessing=self._pipeline.get_preproc_params(),
-            detection=DetectionConfig(**self._pipeline.get_step_params(PipelineStep.DETECTION)),
-            tracking=TrackingConfig(**self._pipeline.get_step_params(PipelineStep.TRACKING)),
-            roi=self._pipeline.get_roi_params().region,
+            preprocessing=params.preprocessing,
+            detection=params.detection,
+            tracking=params.tracking,
+            roi=params.roi.region,
             first=frames.start_display if frames is not None else 1,
             last=frames.end_display if frames is not None else 1,
             include_tracking=self._panel.tracking.isChecked(),

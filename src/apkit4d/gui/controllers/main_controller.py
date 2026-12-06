@@ -16,9 +16,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from PySide6.QtCore import QObject
-from PySide6.QtWidgets import QApplication, QDialog
+from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox
 
 from apkit4d.core.system import clamp_worker_count, default_worker_count
+from apkit4d.gui.constants import texts
 from apkit4d.gui.controllers.appearance_controller import AppearanceController, AppearanceView
 from apkit4d.gui.controllers.batch_controller import BatchController
 from apkit4d.gui.controllers.blob_detection_controller import BlobDetectionController, BlobView
@@ -53,6 +54,7 @@ from apkit4d.gui.models.frame_preload_policy import select_preload_frames
 from apkit4d.gui.models.pipeline_model import (
     PIPELINE_STEP_ORDER,
     PipelineModel,
+    PipelinePreset,
     PipelineStep,
     StepStatus,
 )
@@ -266,6 +268,8 @@ class MainController(QObject):
             parent=self,
         )
         window.video_export_requested.connect(self._show_video_export_dialog)
+        window.pipeline_params_export_requested.connect(self._export_pipeline_params)
+        window.pipeline_params_import_requested.connect(self._import_pipeline_params)
 
         window.performance_settings_requested.connect(self._show_performance_settings_dialog)
         window.pipeline_settings_requested.connect(self._show_pipeline_settings_dialog)
@@ -354,6 +358,45 @@ class MainController(QObject):
     def workers(self) -> int:
         """Configured number of parallel worker processes."""
         return self._workers
+
+    def _export_pipeline_params(self) -> None:
+        """Save the current analysis parameters to a JSON preset."""
+        title = texts.ACTION_EXPORT_PIPELINE_PARAMS.rstrip("…")
+        dialog = QFileDialog(self._window, title)
+        dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
+        dialog.setNameFilter(texts.PIPELINE_PARAMS_JSON_FILTER)
+        dialog.setDefaultSuffix("json")
+        dialog.selectFile("pipeline-parameters.json")
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+
+        path = Path(dialog.selectedFiles()[0])
+        try:
+            preset = self._pipeline_model.capture_params()
+            path.write_text(preset.model_dump_json(indent=2) + "\n", encoding="utf-8")
+        except (OSError, ValueError) as error:
+            QMessageBox.warning(self._window, title, texts.PIPELINE_PARAMS_EXPORT_ERROR.format(error=error))
+
+    def _import_pipeline_params(self) -> None:
+        """Load a JSON preset and apply its validated analysis parameters."""
+        title = texts.ACTION_IMPORT_PIPELINE_PARAMS.rstrip("…")
+        filename, _ = QFileDialog.getOpenFileName(self._window, title, "", texts.PIPELINE_PARAMS_JSON_FILTER)
+        if not filename:
+            return
+
+        model = self._pipeline_model
+        try:
+            if model.current_running_step is not None:
+                raise ValueError(texts.PIPELINE_PARAMS_IMPORT_BUSY)
+            preset = PipelinePreset.model_validate_json(Path(filename).read_bytes())
+            self._roi_controller.apply_preset_roi(preset.roi)
+        except (OSError, ValueError) as error:
+            QMessageBox.warning(self._window, title, texts.PIPELINE_PARAMS_IMPORT_ERROR.format(error=error))
+            return
+
+        model.set_preproc_params(preset.preprocessing)
+        model.set_detection_params(preset.detection)
+        model.set_tracking_params(preset.tracking)
 
     def _show_video_export_dialog(self) -> None:
         dialog = VideoExportDialog(self._video_export_controller, self._window)
