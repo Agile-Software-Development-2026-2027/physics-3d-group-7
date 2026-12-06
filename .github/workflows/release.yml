@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - main
-      - SCRUM-167 # so I can actually test this before it is merged into main
-      # Note: remove feature branches like SCRUM-162 here so testing pushes don't create nightly tags
     tags:
       - 'v*'
       - '!v*.nightly.*'
