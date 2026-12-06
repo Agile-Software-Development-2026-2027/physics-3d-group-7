@@ -4,18 +4,23 @@ reach the screen.
 
 Run it from the repo folder. The window opens, the recording plays by itself and a table is printed:
     uv run python scripts/playback_timing.py Experiment-933-Crop-01.czi
-    uv run python scripts/playback_timing.py big.czi --fps 30 --seconds 20
-    uv run python scripts/playback_timing.py big.czi --memmap
+    uv run python scripts/playback_timing.py big.czi --lazy
+    uv run python scripts/playback_timing.py big.czi --lazy --memmap
     uv run python scripts/playback_timing.py big.czi --full
 
 Options:
     --fps             speed asked to the playback, default 240 (as fast as it can go)
-    --seconds         how long to measure, default 12 (less if the recording ends before)
+    --seconds         how long to measure, default 12
     --memmap          read the czi through a memory map (czifile memmap=True) instead of normal file reads
+    --lazy            keep no frame in memory (the Lazy loading mode) and play in a loop: every frame is
+                      read when it is shown, so the reading is measured also on a short recording
     --full            read and prepare the frames before playing (the Full loading mode), then play in a loop
                       only the ones that fit in memory: reading costs nothing during the playback, so it
                       shows how fast the GUI alone can go
     --no-histograms   keep the histograms section closed
+
+Without --lazy or --full the app keeps its default loading mode, which reads the next frames in advance while
+playing, and the measure stops early if the playback reaches the last frame.
 
 The code of the app is not changed: its functions are wrapped with a timer before the window is built. Some of
 them are private methods of the controllers, so the script may need a fix when they change.
@@ -185,10 +190,10 @@ def print_report(
         f"3D view {view_size[0]}x{view_size[1]} px"
     )
     ended = " (the recording ended)" if reached_end else ""
+    loading = "full" if args.full else "lazy" if args.lazy else "default"
     print(
-        f"playback asked at {args.fps:g} fps, measured for {measured_s:.1f} s{ended}, histograms "
-        f"{'off' if args.no_histograms else 'on'}, memmap {'on' if args.memmap else 'off'}, "
-        f"full {'on' if args.full else 'off'}\n"
+        f"playback asked at {args.fps:g} fps, measured for {measured_s:.1f} s{ended}, loading {loading}, "
+        f"memmap {'on' if args.memmap else 'off'}, histograms {'off' if args.no_histograms else 'on'}\n"
     )
     print(f"{'stage':<26}{'where':<9}{'count':>6}{'median':>9}{'p90':>9}{'max':>9}  ms")
     for label, values in times.items():
@@ -220,7 +225,9 @@ def main() -> None:
     parser.add_argument("--fps", type=float, default=240.0, help="speed asked to the playback")
     parser.add_argument("--seconds", type=float, default=12.0, help="how long to measure")
     parser.add_argument("--memmap", action="store_true", help="read the czi through a memory map")
-    parser.add_argument("--full", action="store_true", help="play in a loop only frames in memory")
+    loading = parser.add_mutually_exclusive_group()
+    loading.add_argument("--lazy", action="store_true", help="keep no frame in memory, play in a loop")
+    loading.add_argument("--full", action="store_true", help="play in a loop only frames in memory")
     parser.add_argument("--no-histograms", action="store_true", help="keep the histograms closed")
     args = parser.parse_args()
     if not args.czi.is_file():
@@ -261,6 +268,11 @@ def main() -> None:
     volume = controller._volume_controller
     assert volume is not None
 
+    def set_loading_mode(mode: FrameLoadingMode) -> None:
+        config = FrameLoadingConfig(mode=mode)
+        controller._frame_loading_config = config
+        volume.set_frame_loading_config(config)
+
     probe = QTimer()
     probe.setTimerType(Qt.TimerType.PreciseTimer)
     probe.setInterval(5)
@@ -271,8 +283,8 @@ def main() -> None:
         if measuring:
             lateness.append((now - last_probe[0]) * 1000 - 5)
             if not playback.is_playing:  # the playback stops by itself on the last frame
-                if args.full:
-                    playback.set_playing(True)  # every frame is in memory, so play them again
+                if args.lazy or args.full:
+                    playback.set_playing(True)  # a new round costs the same as the first one
                 else:
                     stop()
         last_probe[0] = now
@@ -308,17 +320,16 @@ def main() -> None:
         print_report(args, (width, height), memory, measured_s, reached_end)
         app.quit()
 
+    def start_lazy() -> None:
+        set_loading_mode(FrameLoadingMode.LAZY)  # the frames in memory are dropped
+        start()
+
     if not args.full:
-        QTimer.singleShot(SETTLE_MS, start)
+        QTimer.singleShot(SETTLE_MS, start_lazy if args.lazy else start)
     else:
         poll = QTimer()
         poll.setInterval(250)
         load_started = [0.0]
-
-        def set_loading_mode(mode: FrameLoadingMode) -> None:
-            config = FrameLoadingConfig(mode=mode)
-            controller._frame_loading_config = config
-            volume.set_frame_loading_config(config)
 
         def load_every_frame() -> None:
             set_loading_mode(FrameLoadingMode.FULL)
