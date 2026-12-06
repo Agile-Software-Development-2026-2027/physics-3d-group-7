@@ -2,7 +2,7 @@
 
 ## Installation instructions
 
-Download the latest pre-built package for your platform from the [releases page](https://github.com/Agile-Software-Development-2026-2027/physics-3d-group-7/releases/tag/latest), then install it as follows, depending on your platform:
+Download the latest pre-built package for your platform from the [releases page](https://github.com/Agile-Software-Development-2026-2027/physics-3d-group-7/releases), then install it as follows, depending on your platform:
 
 - Ubuntu & Debian
 
@@ -61,7 +61,7 @@ commands are run inside of it
 cd physics-3d-group-7
 ```
 
-## Run ApKit4D
+### Run ApKit4D
 
 Start the application with:
 

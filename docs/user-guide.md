@@ -148,7 +148,7 @@ Layers are useful when you want to focus on a specific aspect of the results. Th
 :align: left
 ```
 
-If you have a file loaded, you can export a video of the recording by using the **File > Export as video...** menu in the menu bar. You can choose the output file name, as well as the frame range to export. The exported video will show the 3D view as it is currently configured, so you can use the [Layers](#layers) and you can adjust the zoom and rotation directly.
+If you have a file loaded, you can export a video of the recording by using the **File > Export as video...** menu in the menu bar. The exported video will show the 3D view as it is currently configured, so you can use the [Layers](#layers) and you can adjust the zoom and rotation directly.
 
 The export video dialog lets you choose a range of frames to include in the video. This range must be contained in the range set in the [first step of the pipeline](#selecting-a-region-of-interest-roi-and-cropping-a-range-of-frames).
 
