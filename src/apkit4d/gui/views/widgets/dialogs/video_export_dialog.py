@@ -79,6 +79,7 @@ class VideoExportDialog(QDialog):
         layout.addWidget(self._build_settings_area(), stretch=1)
         layout.addWidget(self._build_progress_section())
         layout.addLayout(self._build_buttons())
+        self._fit_to_screen()
 
         self._sync_from_controller()
         self._connect_controller_signals()
@@ -94,8 +95,8 @@ class VideoExportDialog(QDialog):
         On a small screen the dialog is shorter than its settings: they scroll, while the progress and
         the buttons below stay visible.
         """
-        settings = QWidget()
-        layout = QVBoxLayout(settings)
+        self._settings = QWidget()
+        layout = QVBoxLayout(self._settings)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self._build_preview_group())
         layout.addWidget(self._build_range_group())
@@ -104,8 +105,21 @@ class VideoExportDialog(QDialog):
 
         self._settings_area = ModernScrollArea()
         self._settings_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self._settings_area.setWidget(settings)
+        self._settings_area.setWidget(self._settings)
         return self._settings_area
+
+    def _fit_to_screen(self) -> None:
+        """
+        Open as tall as the settings, when the screen has room for them, or as tall as the screen allows.
+
+        A scroll area asks Qt only for a part of its content, so the dialog would open shorter than its
+        settings even on a large screen.
+        """
+        content = self._settings.sizeHint().height()
+        full_height = self.sizeHint().height() - self._settings_area.sizeHint().height() + content
+        available = self.screen().availableGeometry().height()
+        height = min(full_height, int(available * appearance.DIALOG_SCREEN_SHARE))
+        self.resize(max(self.sizeHint().width(), self.minimumWidth()), height)
 
     def _build_preview_group(self) -> QGroupBox:
         """Build the preview area showing viewport frame screenshots."""

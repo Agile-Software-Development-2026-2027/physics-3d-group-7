@@ -3,11 +3,11 @@ from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, QRect, Signal
 from PySide6.QtWidgets import QLabel, QPushButton, QSpinBox
 
 from apkit4d.core.frame_range import FrameRange
-from apkit4d.gui.constants import names
+from apkit4d.gui.constants import appearance, names
 from apkit4d.gui.controllers.playback_controller import PlaybackController
 from apkit4d.gui.controllers.video_export_controller import VideoExportController
 from apkit4d.gui.models.pipeline_model import PipelineModel, PipelineStep
@@ -332,6 +332,26 @@ class TestVideoExportExecution:
 
         assert not preview.pixmap().isNull()
         assert preview.sizeHint() == size_before
+
+    @pytest.mark.parametrize("screen_height", [400, 3000], ids=["small screen", "large screen"])
+    def test_dialog_opens_as_tall_as_the_screen_allows(
+        self, pipeline_controller, mock_playback, qtbot, monkeypatch, screen_height: int
+    ) -> None:
+        screen = MagicMock()
+        screen.availableGeometry.return_value = QRect(0, 0, 3000, screen_height)
+        monkeypatch.setattr(VideoExportDialog, "screen", lambda _self: screen)
+        controller = VideoExportController(
+            pipeline_controller, playback_controller=mock_playback, view=MockView()
+        )
+        dialog = VideoExportDialog(controller)
+        qtbot.addWidget(dialog)
+        dialog.show()
+
+        area = dialog.findChild(ModernScrollArea)
+        small_screen = screen_height == 400
+        assert dialog.height() <= screen_height * appearance.DIALOG_SCREEN_SHARE
+        qtbot.waitUntil(lambda: area.verticalScrollBar().isVisible() == small_screen, timeout=1000)
+        assert (area.viewport().height() < area.widget().sizeHint().height()) == small_screen
 
     def test_dialog_exit_restores_playback_frame(self, pipeline_controller, mock_playback, qtbot) -> None:
         mock_playback.go_to_frame(6)
