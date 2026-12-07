@@ -4,7 +4,7 @@ from unittest.mock import MagicMock
 import numpy as np
 import pytest
 from PySide6.QtCore import QObject, Signal
-from PySide6.QtWidgets import QPushButton, QSpinBox
+from PySide6.QtWidgets import QLabel, QPushButton, QSpinBox
 
 from apkit4d.core.frame_range import FrameRange
 from apkit4d.gui.constants import names
@@ -316,6 +316,22 @@ class TestVideoExportExecution:
         assert area.isAncestorOf(dialog.findChild(FramesSelector, names.VIDEO_EXPORT_FRAME_SELECTOR))
         assert not area.isAncestorOf(dialog.findChild(QPushButton, names.VIDEO_EXPORT_EXPORT_BUTTON))
         assert dialog.minimumSizeHint().height() < area.widget().sizeHint().height()
+
+    def test_dialog_keeps_its_size_when_the_preview_arrives(
+        self, pipeline_controller, mock_playback, qtbot
+    ) -> None:
+        controller = VideoExportController(
+            pipeline_controller, playback_controller=mock_playback, view=MockView()
+        )
+        dialog = VideoExportDialog(controller)
+        qtbot.addWidget(dialog)
+        preview = dialog.findChild(QLabel, names.VIDEO_EXPORT_PREVIEW)
+        size_before = preview.sizeHint()
+
+        controller.preview_ready.emit(0, np.zeros((1080, 1920, 3), dtype=np.uint8))
+
+        assert not preview.pixmap().isNull()
+        assert preview.sizeHint() == size_before
 
     def test_dialog_exit_restores_playback_frame(self, pipeline_controller, mock_playback, qtbot) -> None:
         mock_playback.go_to_frame(6)

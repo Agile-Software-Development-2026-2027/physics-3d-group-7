@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from apkit4d.core.frame_range import FrameRange
-from apkit4d.gui.constants import names, texts
+from apkit4d.gui.constants import appearance, names, texts
 from apkit4d.gui.controllers.video_export_controller import (
     DEFAULT_RESOLUTION,
     ENCODERS,
@@ -118,6 +118,10 @@ class VideoExportDialog(QDialog):
         self._preview_label.setFrameShape(QFrame.Shape.Box)  # draw the outline of the preview
         self._preview_label.setFrameShadow(QFrame.Shadow.Plain)
         self._preview_label.setLineWidth(1)
+        # the preview arrives after the dialog is open: its room is kept, so the dialog does not grow
+        width, height = appearance.VIDEO_PREVIEW_SIZE
+        frame = 2 * self._preview_label.frameWidth()
+        self._preview_label.setMinimumSize(width + frame, height + frame)
         layout.addWidget(self._preview_label, alignment=Qt.AlignmentFlag.AlignCenter)
         return group
 
@@ -431,8 +435,7 @@ class VideoExportDialog(QDialog):
         bytes_per_line = 3 * w  # three channels RGB
         qimg = QImage(arr.data, w, h, bytes_per_line, QImage.Format.Format_RGB888)
         pixmap = QPixmap.fromImage(qimg).scaled(
-            480,
-            270,
+            *appearance.VIDEO_PREVIEW_SIZE,
             Qt.AspectRatioMode.KeepAspectRatio,
             Qt.TransformationMode.SmoothTransformation,
         )
