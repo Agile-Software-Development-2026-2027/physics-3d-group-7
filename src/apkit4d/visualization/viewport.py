@@ -15,7 +15,7 @@ from vtkmodules.vtkCommonCore import vtkCommand
 from vtkmodules.vtkInteractionWidgets import vtkBoxRepresentation, vtkBoxWidget2
 from vtkmodules.vtkRenderingCore import vtkPolyDataMapper
 
-from apkit4d.core.roi import RegionOfInterest
+from apkit4d.core.roi import RegionOfInterest, _clamp_bounds_6d
 from apkit4d.visualization.fps_counter import FpsCounter
 from apkit4d.visualization.vis_sub_roi import (
     DEFAULT_OUTSIDE_OPACITY,
@@ -23,6 +23,7 @@ from apkit4d.visualization.vis_sub_roi import (
     apply_vis_sub_roi_to_trajectories,
     build_sub_roi_blobs_polydata,
     clamp_outside_opacity,
+    compute_inside_mask,
     world_bounds_to_normalized_tex_coords,
 )
 
@@ -61,6 +62,26 @@ DEFAULT_TEXT_COLOR = "black"
 VIS_SUB_ROI_PREVIEW_COLOR = "#f59e0b"
 
 TRANSLATION_TOLERANCE = 1e-5  # tolerance for translation in ROI editing
+_WIDGET_PLACE_TOLERANCE = 1e-9  # tolerance below which rep.PlaceWidget is skipped during drag
+
+# Fixed topology for an axis-aligned 3D box wireframe: 12 2-point edges connecting 8 corners.
+_BOX_WIREFRAME_LINES = np.array(
+    (
+        (2, 0, 1),
+        (2, 1, 2),
+        (2, 2, 3),
+        (2, 3, 0),
+        (2, 4, 5),
+        (2, 5, 6),
+        (2, 6, 7),
+        (2, 7, 4),
+        (2, 0, 4),
+        (2, 1, 5),
+        (2, 2, 6),
+        (2, 3, 7),
+    ),
+    dtype=np.int64,
+).ravel()
 
 DEFAULT_VELOCITY_SCALAR_BAR_TITLE = "Velocity (µm/s)"
 
@@ -149,6 +170,7 @@ class Viewport(QWidget):
         self._blobs_visible: bool = True
         self._trajectories_poly: pv.PolyData | None = None
         self._blobs_source_poly: pv.PolyData | None = None
+        self._blobs_inside_mask: np.ndarray | None = None
         self._blob_size = 4.0
         self._blob_color = (255, 0, 0)
         self._trajectories_source_poly: pv.PolyData | None = None
@@ -1000,16 +1022,37 @@ class Viewport(QWidget):
             self.plotter.remove_actor("vis_sub_roi_preview", render=False)
         self._vis_sub_roi_box_poly = None
 
+    @staticmethod
+    def _box_corners(bounds: Bounds6D) -> np.ndarray:
+        """Return the 8 corner coordinates (8, 3) of an axis-aligned bounding box."""
+        x0, x1, y0, y1, z0, z1 = bounds
+        return np.array(
+            (
+                (x0, y0, z0),
+                (x1, y0, z0),
+                (x1, y1, z0),
+                (x0, y1, z0),
+                (x0, y0, z1),
+                (x1, y0, z1),
+                (x1, y1, z1),
+                (x0, y1, z1),
+            ),
+            dtype=np.float64,
+        )
+
     def _update_vis_sub_roi_preview_box(self, bounds: Bounds6D) -> None:
         """Create or update in-place the Visualization Sub-ROI 3D wireframe box."""
-        box_edges = pv.Box(bounds=bounds).extract_all_edges()
+        corners = self._box_corners(bounds)
 
         if self._vis_sub_roi_box_poly is not None and "vis_sub_roi_preview" in self.plotter.actors:
-            self._vis_sub_roi_box_poly.shallow_copy(box_edges)
+            np.copyto(np.asarray(self._vis_sub_roi_box_poly.points), corners)
+            pts = self._vis_sub_roi_box_poly.GetPoints()
+            if pts is not None:
+                pts.Modified()
             self._vis_sub_roi_box_poly.Modified()
             return
 
-        self._vis_sub_roi_box_poly = pv.PolyData(box_edges)
+        self._vis_sub_roi_box_poly = pv.PolyData(corners, lines=_BOX_WIREFRAME_LINES.copy())
         self.plotter.add_mesh(
             self._vis_sub_roi_box_poly,
             color=VIS_SUB_ROI_PREVIEW_COLOR,
@@ -1170,15 +1213,13 @@ class Viewport(QWidget):
         previous_bounds = self._vis_sub_roi_widget_bounds or self._vis_sub_roi_state.bounds or new_bounds
         virtual_prev = self._vis_sub_roi_virtual_bounds or previous_bounds
 
-        movement = np.subtract(new_bounds, previous_bounds)
-        virtual_arr = np.add(virtual_prev, movement)
         virtual: Bounds6D = (
-            float(virtual_arr[0]),
-            float(virtual_arr[1]),
-            float(virtual_arr[2]),
-            float(virtual_arr[3]),
-            float(virtual_arr[4]),
-            float(virtual_arr[5]),
+            virtual_prev[0] + (new_bounds[0] - previous_bounds[0]),
+            virtual_prev[1] + (new_bounds[1] - previous_bounds[1]),
+            virtual_prev[2] + (new_bounds[2] - previous_bounds[2]),
+            virtual_prev[3] + (new_bounds[3] - previous_bounds[3]),
+            virtual_prev[4] + (new_bounds[4] - previous_bounds[4]),
+            virtual_prev[5] + (new_bounds[5] - previous_bounds[5]),
         )
 
         biggest_side = max(volume[1] - volume[0], volume[3] - volume[2], volume[5] - volume[4])
@@ -1195,10 +1236,13 @@ class Viewport(QWidget):
             shown = virtual
 
         self._vis_sub_roi_virtual_bounds = virtual
-        clamped_bounds = RegionOfInterest.from_bounds(shown, volume_bounds=volume).bounds
+        clamped_bounds = _clamp_bounds_6d(shown, volume, min_size=1e-3)
 
-        rep.PlaceWidget(list(clamped_bounds))
-        self._vis_sub_roi_widget_bounds = self._read_widget_bounds(rep)
+        if any(abs(c - n) > _WIDGET_PLACE_TOLERANCE for c, n in zip(clamped_bounds, new_bounds, strict=True)):
+            rep.PlaceWidget(list(clamped_bounds))
+            self._vis_sub_roi_widget_bounds = self._read_widget_bounds(rep)
+        else:
+            self._vis_sub_roi_widget_bounds = new_bounds
 
         applied = self._apply_vis_sub_roi_state(
             VisSubRoiState(
@@ -1244,19 +1288,70 @@ class Viewport(QWidget):
             ):
                 caption.GetCaptionTextProperty().SetColor(rgb)
 
-    def _sync_blobs_sub_roi(self) -> None:
-        """Rebuild display RGBA for blobs from immutable source copy without recreating actor."""
+    def _sync_blobs_sub_roi(self, *, opacity_only: bool = False) -> None:
+        """Update display RGBA for blobs in-place from immutable source copy without recreating actor."""
         if self._blobs_source_poly is None or self._blobs_poly is None or "blobs" not in self.plotter.actors:
             return
 
+        actor = self.plotter.actors["blobs"]
+        state = self._effective_vis_sub_roi_state()
+        n_points = self._blobs_source_poly.n_points
+
+        # If the number of points is unchanged and the display polydata already has an RGBA array,
+        # we can update the RGBA values in-place without rebuilding the polydata.
+        if self._blobs_poly.n_points == n_points and "rgba" in self._blobs_poly.point_data:
+            rgba = np.asarray(self._blobs_poly.point_data["rgba"])
+            if not opacity_only:
+                r, g, b = self._blob_color
+                rgba[:, 0] = min(255, max(0, int(r)))
+                rgba[:, 1] = min(255, max(0, int(g)))
+                rgba[:, 2] = min(255, max(0, int(b)))
+
+            if state.enabled and state.bounds is not None:
+                if (
+                    not opacity_only
+                    or self._blobs_inside_mask is None
+                    or len(self._blobs_inside_mask) != n_points
+                ):
+                    self._blobs_inside_mask = compute_inside_mask(
+                        np.asarray(self._blobs_source_poly.points),
+                        state.bounds,
+                    )
+                rgba[:, 3] = state.outside_alpha
+                rgba[self._blobs_inside_mask, 3] = 255
+            else:
+                self._blobs_inside_mask = None
+                rgba[:, 3] = 255
+
+            vtk_rgba = self._blobs_poly.GetPointData().GetArray("rgba")
+            if vtk_rgba is not None:
+                vtk_rgba.Modified()
+            self._blobs_poly.Modified()
+
+            mapper_input = actor.mapper.GetInput()
+            if mapper_input is not None and mapper_input is not self._blobs_poly:
+                mapper_rgba = mapper_input.GetPointData().GetArray("rgba")
+                if mapper_rgba is not None:
+                    mapper_arr = np.asarray(mapper_input.point_data["rgba"])
+                    if not np.shares_memory(mapper_arr, rgba):
+                        np.copyto(mapper_arr, rgba)
+                    mapper_rgba.Modified()
+                mapper_input.Modified()
+
+            actor.mapper.Modified()
+            actor.SetVisibility(self._blobs_visible)
+            return
+
+        self._blobs_inside_mask = None
         display_poly = build_sub_roi_blobs_polydata(
             self._blobs_source_poly,
-            self._effective_vis_sub_roi_state(),
+            state,
             base_rgb=self._blob_color,
         )
         self._blobs_poly.shallow_copy(display_poly)
         self._blobs_poly.Modified()
-        self.plotter.actors["blobs"].SetVisibility(self._blobs_visible)
+        actor.mapper.Modified()
+        actor.SetVisibility(self._blobs_visible)
 
     def show_blobs(self, poly: pv.PolyData) -> None:
         """
@@ -1273,6 +1368,7 @@ class Viewport(QWidget):
         # remove past blobs if the new poly is empty, and return
         if poly is None or poly.n_points == 0:
             self._blobs_source_poly = None
+            self._blobs_inside_mask = None
             if "blobs" in self.plotter.actors:
                 self.plotter.remove_actor("blobs", render=False)
                 self._blobs_poly = None
@@ -1283,6 +1379,7 @@ class Viewport(QWidget):
 
         # Keep an immutable deep copy of caller data so display RGBA updates never mutate source data
         self._blobs_source_poly = poly.copy(deep=True)
+        self._blobs_inside_mask = None
         display_poly = build_sub_roi_blobs_polydata(
             self._blobs_source_poly,
             self._effective_vis_sub_roi_state(),
@@ -1295,7 +1392,9 @@ class Viewport(QWidget):
             # shallow copy substitues the pointers to the data
             self._blobs_poly.shallow_copy(display_poly)
             self._blobs_poly.Modified()
-            self.plotter.actors["blobs"].SetVisibility(self._blobs_visible)
+            actor = self.plotter.actors["blobs"]
+            actor.mapper.Modified()
+            actor.SetVisibility(self._blobs_visible)
             self._request_render()
             return
 
@@ -1417,6 +1516,7 @@ class Viewport(QWidget):
         self._volume_grid = None
         self._volume_mapper = None
         self._blobs_source_poly = None
+        self._blobs_inside_mask = None
         self._trajectories_source_poly = None
         self._blobs_poly = None
         self._trajectories_poly = None
