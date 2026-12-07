@@ -73,6 +73,8 @@ _MIN_SCROLL_HANDLE: int = 3 * tokens.SPACING  # shortest length of the handle of
 
 _BUTTONS: tuple[str, ...] = ('.QPushButton[flat="false"]', "ColorButton")
 _FIELDS: tuple[str, ...] = (".QComboBox", ".QLineEdit")
+# number fields with a frame: the field inside a ``NumberStepper`` has none, its frame is painted by hand
+_NUMBER_FIELDS: tuple[str, ...] = ('.QSpinBox[frame="true"]', '.QDoubleSpinBox[frame="true"]')
 
 
 def _css(color: QColor) -> str:
@@ -217,6 +219,20 @@ def _fields(palette: QPalette) -> str:
 .QComboBox QAbstractItemView::item:selected {{
     background-color: {_css(hovered)};
     color: {_css(ink)};
+}}
+"""
+    )
+
+
+def _number_fields(palette: QPalette) -> str:
+    """Fields of a number: the frame of the other fields, like the speed field of the playback bar."""
+    return (
+        _control(_NUMBER_FIELDS, palette, tokens.SPACING)
+        + f"""
+{_selectors(_NUMBER_FIELDS)} {{
+    max-height: {_CONTENT_HEIGHT}px; /* Qt asks a few pixels more for the text of a number field */
+    selection-background-color: {_css(palette.color(ColorRole.Highlight))};
+    selection-color: {_css(palette.color(ColorRole.HighlightedText))};
 }}
 """
     )
@@ -508,6 +524,7 @@ def build_stylesheet(palette: QPalette, theme: Theme) -> str:
     parts = (
         _buttons(palette),
         _fields(palette),
+        _number_fields(palette),
         _drop_surface(palette),
         _group_boxes(palette),
         _feedback(palette),

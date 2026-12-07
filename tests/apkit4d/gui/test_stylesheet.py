@@ -6,7 +6,15 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QComboBox, QLabel, QProgressBar, QPushButton, QStyledItemDelegate
+from PySide6.QtWidgets import (
+    QComboBox,
+    QDoubleSpinBox,
+    QLabel,
+    QProgressBar,
+    QPushButton,
+    QSpinBox,
+    QStyledItemDelegate,
+)
 
 from apkit4d.gui.constants import names
 from apkit4d.gui.theme import tokens
@@ -17,7 +25,9 @@ from apkit4d.gui.theme.themes import DARK_COLORS, LIGHT_COLORS, THEME_COLORS, Th
 from apkit4d.gui.views.widgets.color_button import ColorButton
 from apkit4d.gui.views.widgets.icon_button import IconButton
 from apkit4d.gui.views.widgets.icons import Icon
+from apkit4d.gui.views.widgets.number_stepper import NumberStepper
 from apkit4d.gui.views.widgets.scroll_area import ModernScrollArea
+from tests.apkit4d.gui.helper import painted_color
 
 THEMES = pytest.mark.parametrize("theme", [Theme.LIGHT, Theme.DARK], ids=["light", "dark"])
 
@@ -78,6 +88,25 @@ def test_standard_controls_have_the_height_of_the_token(qapp, qtbot) -> None:
         qtbot.addWidget(widget)
         widget.show()
         assert widget.sizeHint().height() == tokens.CONTROL_HEIGHT
+
+
+def test_number_fields_have_the_frame_of_the_fields(qapp, qtbot) -> None:
+    apply_theme(qapp, Theme.DARK)
+    for field in (QSpinBox(), QDoubleSpinBox()):
+        qtbot.addWidget(field)
+        field.show()
+        assert field.height() == tokens.CONTROL_HEIGHT
+        assert painted_color(field, field.width() // 2, field.height() // 2) == DARK_COLORS.button
+
+
+def test_number_stepper_keeps_its_own_frame(qapp, qtbot) -> None:
+    apply_theme(qapp, Theme.DARK)
+    stepper = NumberStepper(width=148, decimals=0, step=1)
+    qtbot.addWidget(stepper)
+    stepper.show()
+    inner = stepper.findChild(QDoubleSpinBox)
+    # the rule of the number fields skips the field inside: no border of its own between - and the number
+    assert painted_color(stepper, inner.x(), stepper.height() // 2) == DARK_COLORS.button
 
 
 def test_flat_buttons_and_painted_buttons_are_left_alone(qapp, qtbot) -> None:
