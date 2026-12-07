@@ -37,7 +37,7 @@ from pathlib import Path
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QWidget
 
-from apkit4d.gui.constants import names
+from apkit4d.gui.constants import appearance, names
 from apkit4d.gui.models.pipeline_model import StepStatus
 from apkit4d.gui.theme import tokens
 from apkit4d.gui.theme.colors import mix, plain_button_colors
@@ -64,6 +64,13 @@ _ARROW_SVG: str = (
     '<path d="M6 8 L10 12 L14 8" fill="none" stroke="{color}" stroke-width="1.8" '
     'stroke-linecap="round" stroke-linejoin="round"/></svg>'
 )
+# the - and + buttons of a number field, with the strokes of the icons of the playback bar
+_SIGN_SVGS: dict[str, str] = {
+    sign: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">'
+    f'<path d="{path}" fill="none" stroke="{{color}}" stroke-width="1.8" stroke-linecap="round"/></svg>'
+    for sign, path in (("minus", "M5.5 10 L14.5 10"), ("plus", "M5.5 10 L14.5 10 M10 5.5 L10 14.5"))
+}
+_STEPPER_INSET: int = 3  # between the frame and the - and + buttons, as in ``NumberStepper``
 
 # Qt cuts the moving bar of a busy progress bar square at the edges of the track, without following its
 # round corners: inside a padding of 3/10 of the radius, the square ends stay within the round track
@@ -80,6 +87,24 @@ _NUMBER_FIELDS: tuple[str, ...] = ('.QSpinBox[frame="true"]', '.QDoubleSpinBox[f
 def _css(color: QColor) -> str:
     """The color as text for the stylesheet, with its transparency."""
     return f"rgba({color.red()}, {color.green()}, {color.blue()}, {color.alpha()})"
+
+
+def _sign_image(sign: str, color: QColor) -> str:
+    """
+    Path of an image of the - or the + of a number field, of ``color``, to use in the stylesheet.
+
+    Args:
+        sign: "minus" or "plus".
+        color: Color of the sign.
+
+    Returns:
+        The path, with forward slashes as the stylesheet wants on every operating system.
+    """
+    path = _ARROW_FOLDER / f"{sign}_{color.name()[1:]}.svg"
+    if not path.exists():
+        _ARROW_FOLDER.mkdir(parents=True, exist_ok=True)
+        path.write_text(_SIGN_SVGS[sign].format(color=color.name()), encoding="utf-8")
+    return path.as_posix()
 
 
 def _arrow_image(color: QColor) -> str:
@@ -225,16 +250,55 @@ def _fields(palette: QPalette) -> str:
 
 
 def _number_fields(palette: QPalette) -> str:
-    """Fields of a number: the frame of the other fields, like the speed field of the playback bar."""
+    """
+    Fields of a number: like the speed field of the playback bar, with - on the left and + on the right.
+    """
+    _, _, ink = plain_button_colors(palette, enabled=True, down=False, hovered=False)
+    hovered, _, _ = plain_button_colors(palette, enabled=True, down=False, hovered=True, flat=True)
+    pressed, _, _ = plain_button_colors(palette, enabled=True, down=True, hovered=False, flat=True)
+    disabled_ink = palette.color(ColorGroup.Disabled, ColorRole.ButtonText)
+    rules = ""
+    for button, sign, side in (("down", "minus", "left"), ("up", "plus", "right")):
+        selector = _selectors(_NUMBER_FIELDS, f"::{button}-button")
+        arrow = _selectors(_NUMBER_FIELDS, f"::{button}-arrow")
+        # off: the value is at the end of the range, so the button does nothing
+        muted_arrow = ", ".join(
+            _selectors(_NUMBER_FIELDS, f"::{button}-arrow:{state}") for state in ("disabled", "off")
+        )
+        rules += f"""
+{selector} {{
+    subcontrol-origin: border;
+    subcontrol-position: center {side};
+    {side}: {_STEPPER_INSET}px;
+    width: {appearance.STEPPER_BUTTON_SIZE}px;
+    height: {appearance.STEPPER_BUTTON_SIZE}px;
+    background-color: transparent;
+    border: none;
+    border-radius: {tokens.BUTTON_RADIUS}px;
+}}
+{_selectors(_NUMBER_FIELDS, f"::{button}-button:hover")} {{ background-color: {_css(hovered)}; }}
+{_selectors(_NUMBER_FIELDS, f"::{button}-button:pressed")} {{ background-color: {_css(pressed)}; }}
+{arrow} {{
+    image: url("{_sign_image(sign, ink)}");
+    width: {tokens.SMALL_ICON_SIZE}px;
+    height: {tokens.SMALL_ICON_SIZE}px;
+}}
+{muted_arrow} {{
+    image: url("{_sign_image(sign, disabled_ink)}");
+}}
+"""
+    # Qt keeps the text between the buttons by itself: a padding for them would count them twice
     return (
         _control(_NUMBER_FIELDS, palette, tokens.SPACING)
         + f"""
 {_selectors(_NUMBER_FIELDS)} {{
     max-height: {_CONTENT_HEIGHT}px; /* Qt asks a few pixels more for the text of a number field */
+    qproperty-alignment: AlignCenter;
     selection-background-color: {_css(palette.color(ColorRole.Highlight))};
     selection-color: {_css(palette.color(ColorRole.HighlightedText))};
 }}
 """
+        + rules
     )
 
 
