@@ -13,15 +13,15 @@ What is left out, on purpose:
     - subclasses that paint themselves, such as the buttons of the playback bar: only the exact Qt
       classes are styled (``.QPushButton``, not ``QPushButton``);
     - flat buttons, such as the ones in the headers of the sections, which have their own stylesheet;
-    - number fields with arrows (``QSpinBox``, ``QDoubleSpinBox``): they keep the look of Qt until they
-      become ``NumberStepper``, which has the - and + buttons of the playback bar.
+    - the field inside a ``NumberStepper``, which has no frame of its own: only the number fields with a
+      frame are styled (``[frame="true"]``).
 
 The open list of a drop-down list is drawn below the field, as a list (``combobox-popup: 0``) and not
 as a menu over the field: only in this way Qt draws its items with the stylesheet, as rounded rows
 with the hover shade of the buttons.
 
-A stylesheet can draw an arrow only from an image: the arrow of the drop-down lists is a small SVG
-file, written once for each color in the temporary folder of the system.
+A stylesheet can draw an arrow only from an image: the arrow of the drop-down lists and the - and + of
+the number fields are small SVG files, written once for each color in the temporary folder of the system.
 
 The components of the application that have their own look (the sections of the side panels, the
 bars of the right panel, the scroll bars) are styled here too, by their object names, so that every
