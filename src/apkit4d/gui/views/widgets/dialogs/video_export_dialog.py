@@ -31,6 +31,7 @@ from apkit4d.gui.controllers.video_export_controller import (
 )
 from apkit4d.gui.views.widgets.frame_slider import FrameSlider
 from apkit4d.gui.views.widgets.frames_selector import FramesSelector
+from apkit4d.gui.views.widgets.scroll_area import ModernScrollArea
 from apkit4d.gui.views.widgets.wheel_guard import install_wheel_guard
 
 
@@ -75,11 +76,7 @@ class VideoExportDialog(QDialog):
         self._controller.store_playback_state()
 
         layout = QVBoxLayout(self)
-
-        layout.addWidget(self._build_preview_group())
-        layout.addWidget(self._build_range_group())
-        layout.addWidget(self._build_video_settings_group())
-        layout.addWidget(self._build_output_group())
+        layout.addWidget(self._build_settings_area(), stretch=1)
         layout.addWidget(self._build_progress_section())
         layout.addLayout(self._build_buttons())
 
@@ -89,6 +86,26 @@ class VideoExportDialog(QDialog):
         self.finished.connect(lambda _: self._controller.restore_playback())
         self._wheel_guard = install_wheel_guard(self)
         self._request_initial_preview()
+
+    def _build_settings_area(self) -> ModernScrollArea:
+        """
+        Build the preview and the settings inside a scroll area.
+
+        On a small screen the dialog is shorter than its settings: they scroll, while the progress and
+        the buttons below stay visible.
+        """
+        settings = QWidget()
+        layout = QVBoxLayout(settings)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self._build_preview_group())
+        layout.addWidget(self._build_range_group())
+        layout.addWidget(self._build_video_settings_group())
+        layout.addWidget(self._build_output_group())
+
+        self._settings_area = ModernScrollArea()
+        self._settings_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._settings_area.setWidget(settings)
+        return self._settings_area
 
     def _build_preview_group(self) -> QGroupBox:
         """Build the preview area showing viewport frame screenshots."""

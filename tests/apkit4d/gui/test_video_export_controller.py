@@ -14,6 +14,7 @@ from apkit4d.gui.models.pipeline_model import PipelineModel, PipelineStep
 from apkit4d.gui.views.playback.playback_bar import PlaybackBar
 from apkit4d.gui.views.widgets.dialogs.video_export_dialog import VideoExportDialog
 from apkit4d.gui.views.widgets.frames_selector import FramesSelector
+from apkit4d.gui.views.widgets.scroll_area import ModernScrollArea
 from apkit4d.io.czi import CziInfo, CziSource
 
 
@@ -300,6 +301,21 @@ class TestVideoExportExecution:
 
         assert controller.resolution == (1280, 720)
         assert view.screenshot_window_sizes[-1] == (1280, 720)
+
+    def test_dialog_settings_scroll_above_the_buttons(
+        self, pipeline_controller, mock_playback, qtbot
+    ) -> None:
+        controller = VideoExportController(
+            pipeline_controller, playback_controller=mock_playback, view=MockView()
+        )
+        dialog = VideoExportDialog(controller)
+        qtbot.addWidget(dialog)
+
+        area = dialog.findChild(ModernScrollArea)
+        assert area is not None
+        assert area.isAncestorOf(dialog.findChild(FramesSelector, names.VIDEO_EXPORT_FRAME_SELECTOR))
+        assert not area.isAncestorOf(dialog.findChild(QPushButton, names.VIDEO_EXPORT_EXPORT_BUTTON))
+        assert dialog.minimumSizeHint().height() < area.widget().sizeHint().height()
 
     def test_dialog_exit_restores_playback_frame(self, pipeline_controller, mock_playback, qtbot) -> None:
         mock_playback.go_to_frame(6)
