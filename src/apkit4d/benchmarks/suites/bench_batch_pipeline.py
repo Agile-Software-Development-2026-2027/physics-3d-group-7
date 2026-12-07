@@ -15,28 +15,72 @@ from apkit4d.benchmarks.suites import SuiteContext, load_frame_sequence
 from apkit4d.benchmarks.telemetry import BenchmarkCaseResult, BenchmarkTiming, run_with_warmup
 from apkit4d.detection.blob_detection import find_blobs
 from apkit4d.detection.preprocessing import preprocess
+from apkit4d.io.czi import PrefetchingFrameReader
 
 logger = logging.getLogger(__name__)
+
+
+class _ListFrameSource:
+    """Minimal frame source adapter wrapping a pre-loaded list of 3D frames."""
+
+    def __init__(self, frames: list[NDArray[Any]]) -> None:
+        self._frames = frames
+
+    def read(self, t: int = 0) -> NDArray[Any]:
+        return self._frames[t]
 
 
 def _run_sequential_frames_cpu_ref(
     frames: list[NDArray[Any]],
     voxel_um: tuple[float, float, float],
 ) -> pd.DataFrame:
-    """Run preprocess + find_blobs sequentially over a list of 3D frames."""
+    """Run reference preprocess + find_blobs sequentially over a list of 3D frames."""
     preset = get_parameter_presets()["default_fast"]
     tables: list[pd.DataFrame] = []
     for frame_idx, raw in enumerate(frames):
-        preproc = np.asarray(preprocess(raw, preset.preprocessing, voxel_um), dtype=np.float32)
+        preproc = np.asarray(
+            preprocess(raw, preset.preprocessing, voxel_um, backend="cpu_ref"),
+            dtype=np.float32,
+        )
         blobs, _labels, _resp = find_blobs(
             image=preproc,
             p=preset.detection,
             voxel_dim=voxel_um,
             intensity=raw,
             frame=frame_idx,
+            backend="cpu_ref",
         )
         if not blobs.empty:
             tables.append(blobs)
+    if not tables:
+        return pd.DataFrame()
+    return pd.concat(tables, ignore_index=True)
+
+
+def _run_sequential_frames_cpu_opt(
+    frames: list[NDArray[Any]],
+    voxel_um: tuple[float, float, float],
+) -> pd.DataFrame:
+    """Run optimized preprocess + find_blobs with ``PrefetchingFrameReader`` over a frame sequence."""
+    preset = get_parameter_presets()["default_fast"]
+    tables: list[pd.DataFrame] = []
+    source = _ListFrameSource(frames)
+    with PrefetchingFrameReader(source, range(len(frames)), max_prefetch=4) as reader:
+        for frame_idx, raw in reader:
+            preproc = np.asarray(
+                preprocess(raw, preset.preprocessing, voxel_um, backend="cpu_opt"),
+                dtype=np.float32,
+            )
+            blobs, _labels, _resp = find_blobs(
+                image=preproc,
+                p=preset.detection,
+                voxel_dim=voxel_um,
+                intensity=raw,
+                frame=frame_idx,
+                backend="cpu_opt",
+            )
+            if not blobs.empty:
+                tables.append(blobs)
     if not tables:
         return pd.DataFrame()
     return pd.concat(tables, ignore_index=True)
@@ -50,6 +94,8 @@ def _run_batch_backend(
     """Dispatch multi-frame detection to the requested backend."""
     if backend == "cpu_ref":
         return _run_sequential_frames_cpu_ref(frames, voxel_um)
+    if backend == "cpu_opt":
+        return _run_sequential_frames_cpu_opt(frames, voxel_um)
     raise NotImplementedError(f"Batch backend '{backend}' is not yet registered.")
 
 
