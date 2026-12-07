@@ -237,6 +237,16 @@ class Viewport(QWidget):
             bounds=None,
             outside_opacity=DEFAULT_OUTSIDE_OPACITY,
         )
+        self._last_volume_sub_roi_uniforms: (
+            tuple[
+                int,
+                int,
+                tuple[float, float, float],
+                tuple[float, float, float],
+                float,
+            ]
+            | None
+        ) = None
 
         # separate interaction state and 3D box widget for Visualization Sub-ROI
         self._vis_sub_roi_mode: VisSubRoiMode = VisSubRoiMode.INACTIVE
@@ -465,9 +475,10 @@ class Viewport(QWidget):
 
         # Re-sync uniforms and polygonal display layers now that
         # self._volume_grid.bounds is updated for the new grid.
-        self._sync_volume_sub_roi_uniforms(actor)
-        self._sync_blobs_sub_roi()
-        self._sync_trajectories_sub_roi()
+        effective_sub_roi = self._effective_vis_sub_roi_state()
+        self._sync_volume_sub_roi_uniforms(actor, state=effective_sub_roi)
+        self._sync_blobs_sub_roi(state=effective_sub_roi)
+        self._sync_trajectories_sub_roi(state=effective_sub_roi)
 
         # Keep an already-visible VIS_SUB_ROI box clamped inside the newly displayed grid bounds.
         if (
@@ -784,10 +795,16 @@ class Viewport(QWidget):
                 self._VIS_SUB_ROI_SHADER_SNIPPET,
                 False,
             )
-        # sync after GLSL code is added
+        # Reset uniform cache for the newly configured volume actor and sync immediately
+        self._last_volume_sub_roi_uniforms = None
         self._sync_volume_sub_roi_uniforms(actor)
 
-    def _sync_volume_sub_roi_uniforms(self, actor: pv.Actor | None = None) -> None:
+    def _sync_volume_sub_roi_uniforms(
+        self,
+        actor: pv.Actor | None = None,
+        *,
+        state: VisSubRoiState | None = None,
+    ) -> None:
         """Transfer the current Sub-ROI state to the GLSL shader."""
         # take the actor
         vol_actor = actor if actor is not None else self.plotter.actors.get("volume")
@@ -806,11 +823,7 @@ class Viewport(QWidget):
 
         # guarantee that the Sub-ROI bounds are clamped to the volume grid bounds
         grid_bounds = self._volume_grid.bounds if self._volume_grid is not None else None
-        effective = (
-            self._vis_sub_roi_state.with_clamped_bounds(grid_bounds)
-            if grid_bounds is not None
-            else self._vis_sub_roi_state
-        )
+        effective = state if state is not None else self._effective_vis_sub_roi_state()
 
         # check if sub-roi is active
         active = bool(effective.enabled and effective.bounds is not None and grid_bounds is not None)
@@ -823,32 +836,65 @@ class Viewport(QWidget):
             u_min = (0.0, 0.0, 0.0)
             u_max = (1.0, 1.0, 1.0)
 
+        enabled_i = 1 if active else 0
+        outside_opacity = float(effective.outside_opacity)
+        uniform_key = (id(vol_actor), enabled_i, u_min, u_max, outside_opacity)
+        if self._last_volume_sub_roi_uniforms == uniform_key:
+            return
+
         # here there is the actual transfer
-        uniforms.SetUniformi("u_visRoiEnabled", 1 if active else 0)
-        uniforms.SetUniform3f("u_visRoiMin", [float(u_min[0]), float(u_min[1]), float(u_min[2])])
-        uniforms.SetUniform3f("u_visRoiMax", [float(u_max[0]), float(u_max[1]), float(u_max[2])])
-        uniforms.SetUniformf("u_outsideOpacity", float(effective.outside_opacity))
+        uniforms.SetUniformi("u_visRoiEnabled", enabled_i)
+        uniforms.SetUniform3f("u_visRoiMin", [u_min[0], u_min[1], u_min[2]])
+        uniforms.SetUniform3f("u_visRoiMax", [u_max[0], u_max[1], u_max[2]])
+        uniforms.SetUniformf("u_outsideOpacity", outside_opacity)
+        self._last_volume_sub_roi_uniforms = uniform_key
 
     def _effective_vis_sub_roi_state(self) -> VisSubRoiState:
         """Return current VisSubRoiState with bounds clamped to the displayed volume grid."""
-        if self._volume_grid is not None:
-            return self._vis_sub_roi_state.with_clamped_bounds(self._volume_grid.bounds)
+        grid_bounds = (
+            self.volume_bounds
+            if self.volume_bounds is not None
+            else (self._volume_grid.bounds if self._volume_grid is not None else None)
+        )
+        if grid_bounds is not None:
+            return self._vis_sub_roi_state.with_clamped_bounds(grid_bounds)
         return self._vis_sub_roi_state
 
-    def _apply_vis_sub_roi_state(self, state: VisSubRoiState) -> VisSubRoiState:
-        """Update ``_vis_sub_roi_state`` and sync volume, blobs, and trajectories without rendering."""
-        grid_bounds = self._volume_grid.bounds if self._volume_grid is not None else None
+    def _apply_vis_sub_roi_state(self, state: VisSubRoiState) -> bool:
+        """Update ``_vis_sub_roi_state`` and sync volume, blobs, and trajectories without rendering.
+
+        Returns ``True`` when the visual attenuation state changed and a render is needed.
+        """
+        grid_bounds = (
+            self.volume_bounds
+            if self.volume_bounds is not None
+            else (self._volume_grid.bounds if self._volume_grid is not None else None)
+        )
         clamped = state.with_clamped_bounds(grid_bounds) if grid_bounds is not None else state
+        prev_state = self._vis_sub_roi_state
+        if clamped == prev_state:
+            return False
+
         self._vis_sub_roi_state = clamped
-        self._sync_volume_sub_roi_uniforms()
-        self._sync_blobs_sub_roi()
-        self._sync_trajectories_sub_roi()
-        return clamped
+
+        if not prev_state.enabled and not clamped.enabled:
+            return False
+
+        opacity_only = (
+            prev_state.enabled
+            and clamped.enabled
+            and prev_state.bounds == clamped.bounds
+            and prev_state.outside_opacity != clamped.outside_opacity
+        )
+        self._sync_volume_sub_roi_uniforms(state=clamped)
+        self._sync_blobs_sub_roi(state=clamped, opacity_only=opacity_only)
+        self._sync_trajectories_sub_roi(state=clamped)
+        return True
 
     def set_vis_sub_roi_state(self, state: VisSubRoiState) -> None:
         """Apply a ``VisSubRoiState`` across volume, blobs, and trajectories without mutating data."""
-        self._apply_vis_sub_roi_state(state)
-        self._request_render()
+        if self._apply_vis_sub_roi_state(state):
+            self._request_render()
 
     def set_vis_sub_roi_enabled(self, enabled: bool) -> None:
         """Enable or disable the volume Sub-ROI effect while preserving bounds and opacity."""
@@ -1139,18 +1185,20 @@ class Viewport(QWidget):
             view_direction=view_dir,
         ).bounds
 
-        applied = self._apply_vis_sub_roi_state(
+        self._apply_vis_sub_roi_state(
             VisSubRoiState(
                 enabled=True,
                 bounds=drag_bounds,
                 outside_opacity=self._vis_sub_roi_state.outside_opacity,
             )
         )
-        assert applied.bounds is not None
-        self._vis_sub_roi_drag_bounds = applied.bounds
-        self._update_vis_sub_roi_preview_box(applied.bounds)
+        applied_bounds = self._vis_sub_roi_state.bounds
+        if applied_bounds is None:
+            return
+        self._vis_sub_roi_drag_bounds = applied_bounds
+        self._update_vis_sub_roi_preview_box(applied_bounds)
         self._request_moving_render()
-        self.vis_sub_roi_bounds_changed.emit(applied.bounds)
+        self.vis_sub_roi_bounds_changed.emit(applied_bounds)
 
     def _on_vis_sub_roi_left_button_release(self) -> None:
         self._stop_wheel_event(self._left_release_tag)
@@ -1167,16 +1215,17 @@ class Viewport(QWidget):
                 volume_bounds=self.volume_bounds,
                 view_direction=view_dir,
             ).bounds
-            applied = self._apply_vis_sub_roi_state(
+            self._apply_vis_sub_roi_state(
                 VisSubRoiState(
                     enabled=True,
                     bounds=click_bounds,
                     outside_opacity=self._vis_sub_roi_state.outside_opacity,
                 )
             )
-            assert applied.bounds is not None
-            self._vis_sub_roi_drag_bounds = applied.bounds
-            self._update_vis_sub_roi_preview_box(applied.bounds)
+            applied_bounds = self._vis_sub_roi_state.bounds
+            if applied_bounds is not None:
+                self._vis_sub_roi_drag_bounds = applied_bounds
+                self._update_vis_sub_roi_preview_box(applied_bounds)
 
         final_bounds = self._vis_sub_roi_drag_bounds
         self._vis_sub_roi_start_point = None
@@ -1244,17 +1293,19 @@ class Viewport(QWidget):
         else:
             self._vis_sub_roi_widget_bounds = new_bounds
 
-        applied = self._apply_vis_sub_roi_state(
+        self._apply_vis_sub_roi_state(
             VisSubRoiState(
                 enabled=self._vis_sub_roi_state.enabled,
                 bounds=clamped_bounds,
                 outside_opacity=self._vis_sub_roi_state.outside_opacity,
             )
         )
-        assert applied.bounds is not None
-        self._update_vis_sub_roi_preview_box(applied.bounds)
+        applied_bounds = self._vis_sub_roi_state.bounds
+        if applied_bounds is None:
+            return
+        self._update_vis_sub_roi_preview_box(applied_bounds)
         self._request_moving_render()
-        self.vis_sub_roi_bounds_changed.emit(applied.bounds)
+        self.vis_sub_roi_bounds_changed.emit(applied_bounds)
 
     def _on_vis_sub_roi_box_end_interaction(self, _obj: object, _event: str) -> None:
         self._vis_sub_roi_virtual_bounds = None
@@ -1288,13 +1339,18 @@ class Viewport(QWidget):
             ):
                 caption.GetCaptionTextProperty().SetColor(rgb)
 
-    def _sync_blobs_sub_roi(self, *, opacity_only: bool = False) -> None:
+    def _sync_blobs_sub_roi(
+        self,
+        *,
+        state: VisSubRoiState | None = None,
+        opacity_only: bool = False,
+    ) -> None:
         """Update display RGBA for blobs in-place from immutable source copy without recreating actor."""
         if self._blobs_source_poly is None or self._blobs_poly is None or "blobs" not in self.plotter.actors:
             return
 
         actor = self.plotter.actors["blobs"]
-        state = self._effective_vis_sub_roi_state()
+        effective = state if state is not None else self._effective_vis_sub_roi_state()
         n_points = self._blobs_source_poly.n_points
 
         # If the number of points is unchanged and the display polydata already has an RGBA array,
@@ -1307,7 +1363,7 @@ class Viewport(QWidget):
                 rgba[:, 1] = min(255, max(0, int(g)))
                 rgba[:, 2] = min(255, max(0, int(b)))
 
-            if state.enabled and state.bounds is not None:
+            if effective.enabled and effective.bounds is not None:
                 if (
                     not opacity_only
                     or self._blobs_inside_mask is None
@@ -1315,9 +1371,9 @@ class Viewport(QWidget):
                 ):
                     self._blobs_inside_mask = compute_inside_mask(
                         np.asarray(self._blobs_source_poly.points),
-                        state.bounds,
+                        effective.bounds,
                     )
-                rgba[:, 3] = state.outside_alpha
+                rgba[:, 3] = effective.outside_alpha
                 rgba[self._blobs_inside_mask, 3] = 255
             else:
                 self._blobs_inside_mask = None
@@ -1345,7 +1401,7 @@ class Viewport(QWidget):
         self._blobs_inside_mask = None
         display_poly = build_sub_roi_blobs_polydata(
             self._blobs_source_poly,
-            state,
+            effective,
             base_rgb=self._blob_color,
         )
         self._blobs_poly.shallow_copy(display_poly)
@@ -1438,7 +1494,7 @@ class Viewport(QWidget):
             self.plotter.actors["blobs"].SetVisibility(self._blobs_visible)
             self._request_render()
 
-    def _sync_trajectories_sub_roi(self) -> None:
+    def _sync_trajectories_sub_roi(self, *, state: VisSubRoiState | None = None) -> None:
         """Rebuild display trajectory geometry from immutable source copy without recreating actor."""
         if (
             self._trajectories_source_poly is None
@@ -1447,9 +1503,10 @@ class Viewport(QWidget):
         ):
             return
 
+        effective = state if state is not None else self._effective_vis_sub_roi_state()
         display_poly = apply_vis_sub_roi_to_trajectories(
             self._trajectories_source_poly,
-            self._effective_vis_sub_roi_state(),
+            effective,
         )
         self._trajectories_poly.shallow_copy(display_poly)
         self._trajectories_poly.Modified()
@@ -1529,6 +1586,7 @@ class Viewport(QWidget):
             bounds=None,
             outside_opacity=DEFAULT_OUTSIDE_OPACITY,
         )
+        self._last_volume_sub_roi_uniforms = None
         self._disable_roi_box_widget()
         self._disable_vis_sub_roi_box_widget()
         self._scalar_bar_mode = ScalarBarMode.VOLUME
