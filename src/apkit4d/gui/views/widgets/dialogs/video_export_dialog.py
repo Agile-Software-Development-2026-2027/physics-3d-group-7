@@ -131,11 +131,17 @@ class VideoExportDialog(QDialog):
         self._preview_label.setFrameShape(QFrame.Shape.Box)  # draw the outline of the preview
         self._preview_label.setFrameShadow(QFrame.Shadow.Plain)
         self._preview_label.setLineWidth(1)
-        # the preview arrives after the dialog is open: its room is kept, so the dialog does not grow
+
+        # the preview arrives after the dialog is open: its room is kept, so the dialog does not grow,
+        # while the outline follows the frame, to show the ratio of the video
+        room = QWidget()
         width, height = appearance.VIDEO_PREVIEW_SIZE
         frame = 2 * self._preview_label.frameWidth()
-        self._preview_label.setMinimumSize(width + frame, height + frame)
-        layout.addWidget(self._preview_label, alignment=Qt.AlignmentFlag.AlignCenter)
+        room.setMinimumSize(width + frame, height + frame)
+        room_layout = QVBoxLayout(room)
+        room_layout.setContentsMargins(0, 0, 0, 0)
+        room_layout.addWidget(self._preview_label, alignment=Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(room, alignment=Qt.AlignmentFlag.AlignCenter)
         return group
 
     def _build_range_group(self) -> QGroupBox:

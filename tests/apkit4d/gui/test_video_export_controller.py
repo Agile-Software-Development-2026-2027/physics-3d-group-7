@@ -326,12 +326,13 @@ class TestVideoExportExecution:
         dialog = VideoExportDialog(controller)
         qtbot.addWidget(dialog)
         preview = dialog.findChild(QLabel, names.VIDEO_EXPORT_PREVIEW)
-        size_before = preview.sizeHint()
+        settings = dialog.findChild(ModernScrollArea).widget()
+        size_before = settings.sizeHint()
 
         controller.preview_ready.emit(0, np.zeros((1080, 1920, 3), dtype=np.uint8))
 
         assert not preview.pixmap().isNull()
-        assert preview.sizeHint() == size_before
+        assert settings.sizeHint() == size_before
 
     @pytest.mark.parametrize("screen_height", [400, 3000], ids=["small screen", "large screen"])
     def test_dialog_opens_as_tall_as_the_screen_allows(
@@ -371,6 +372,23 @@ class TestVideoExportExecution:
         qtbot.waitUntil(
             lambda: area.viewport().width() >= area.widget().minimumSizeHint().width(), timeout=1000
         )
+
+    def test_dialog_preview_outline_follows_the_ratio_of_the_video(
+        self, pipeline_controller, mock_playback, qtbot
+    ) -> None:
+        controller = VideoExportController(
+            pipeline_controller, playback_controller=mock_playback, view=MockView()
+        )
+        dialog = VideoExportDialog(controller)
+        qtbot.addWidget(dialog)
+        dialog.show()
+        preview = dialog.findChild(QLabel, names.VIDEO_EXPORT_PREVIEW)
+
+        controller.preview_ready.emit(0, np.zeros((2000, 2000, 3), dtype=np.uint8))
+
+        frame = 2 * preview.frameWidth()
+        side = appearance.VIDEO_PREVIEW_SIZE[1]
+        qtbot.waitUntil(lambda: preview.size().toTuple() == (side + frame, side + frame), timeout=1000)
 
     def test_dialog_exit_restores_playback_frame(self, pipeline_controller, mock_playback, qtbot) -> None:
         mock_playback.go_to_frame(6)
