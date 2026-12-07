@@ -6,7 +6,7 @@ A modern slim scrollbar with seamless integration with the application theme.
 
 from typing import override
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QEvent, QObject, QSize, Qt
 from PySide6.QtWidgets import (
     QFrame,
     QScrollArea,
@@ -51,3 +51,14 @@ class ModernScrollArea(QScrollArea):
             + 2 * self.frameWidth()
         )
         return QSize(max(hint.width(), width), hint.height())
+
+    @override
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        """
+        Tell the layout around the scroll area when its content changes size, such as a longer text.
+
+        Qt only moves the scroll bars, so the window would keep the old width and crop the content.
+        """
+        if watched is self.widget() and event.type() == QEvent.Type.LayoutRequest:
+            self.updateGeometry()
+        return super().eventFilter(watched, event)

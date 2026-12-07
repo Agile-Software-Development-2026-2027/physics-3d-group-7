@@ -72,7 +72,6 @@ class VideoExportDialog(QDialog):
         self._completed_output_path: Path | None = None
         self.setObjectName(names.VIDEO_EXPORT_DIALOG)
         self.setWindowTitle(texts.EXPORT_DIALOG_TITLE)
-        self.setMinimumWidth(500)
         self._controller.store_playback_state()
 
         layout = QVBoxLayout(self)
@@ -119,7 +118,7 @@ class VideoExportDialog(QDialog):
         full_height = self.sizeHint().height() - self._settings_area.sizeHint().height() + content
         available = self.screen().availableGeometry().height()
         height = min(full_height, int(available * appearance.DIALOG_SCREEN_SHARE))
-        self.resize(max(self.sizeHint().width(), self.minimumWidth()), height)
+        self.resize(self.sizeHint().width(), height)
 
     def _build_preview_group(self) -> QGroupBox:
         """Build the preview area showing viewport frame screenshots."""

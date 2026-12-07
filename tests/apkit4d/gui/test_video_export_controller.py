@@ -353,6 +353,25 @@ class TestVideoExportExecution:
         qtbot.waitUntil(lambda: area.verticalScrollBar().isVisible() == small_screen, timeout=1000)
         assert (area.viewport().height() < area.widget().sizeHint().height()) == small_screen
 
+    def test_dialog_is_as_wide_as_its_settings(self, pipeline_controller, mock_playback, qtbot) -> None:
+        controller = VideoExportController(
+            pipeline_controller, playback_controller=mock_playback, view=MockView()
+        )
+        controller.set_output_path("/a/long/folder/" + "name_" * 30 + "export.mp4")
+        dialog = VideoExportDialog(controller)
+        qtbot.addWidget(dialog)
+        dialog.show()
+
+        area = dialog.findChild(ModernScrollArea)
+        qtbot.waitUntil(
+            lambda: area.viewport().width() >= area.widget().minimumSizeHint().width(), timeout=1000
+        )
+
+        controller.set_output_path("/an/even/longer/folder/" + "name_" * 40 + "export.mp4")
+        qtbot.waitUntil(
+            lambda: area.viewport().width() >= area.widget().minimumSizeHint().width(), timeout=1000
+        )
+
     def test_dialog_exit_restores_playback_frame(self, pipeline_controller, mock_playback, qtbot) -> None:
         mock_playback.go_to_frame(6)
         controller = VideoExportController(
