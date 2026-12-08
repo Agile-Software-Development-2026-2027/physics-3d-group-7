@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 from apkit4d.detection.blob_detection import DETECTION_COLUMNS
-from apkit4d.io.table import TableWriter
+from apkit4d.io.table import AsyncTableWriter, TableWriter
 from apkit4d.pipeline.contracts import DetectionSink, SequenceDetectionResult
 
 logger = logging.getLogger(__name__)
@@ -103,7 +103,7 @@ class InMemoryDetectionSink:
         """Store detections for a single frame in memory."""
         self._seen_frames.add(frame)
         if df is not None and not df.empty:
-            self._chunks.append(df.copy())
+            self._chunks.append(df)
 
     def finalize(self, metadata: dict[str, Any]) -> SequenceDetectionResult:
         """Combine buffered frame detections and build SequenceDetectionResult."""
@@ -143,18 +143,22 @@ class StreamingDiskDetectionSink:
         params_path: str | Path,
         *,
         num_frames: int | None = None,
+        async_write: bool = True,
     ) -> None:
-        """Initialize streaming disk sink backed by TableWriter.
+        """Initialize streaming disk sink backed by ``AsyncTableWriter`` or ``TableWriter``.
 
         Args:
             table_path: Destination detection table file (.parquet or .csv).
             params_path: Destination metadata JSON file path.
             num_frames: Optional explicit frame count for the finalized result.
+            async_write: If True (default), overlap disk writes with compute via ``AsyncTableWriter``.
         """
         self._table_path = Path(table_path)
         self._params_path = Path(params_path)
         self._num_frames = num_frames
-        self._writer = TableWriter(self._table_path)
+        self._writer: TableWriter | AsyncTableWriter = (
+            AsyncTableWriter(self._table_path) if async_write else TableWriter(self._table_path)
+        )
         self._seen_frames: set[int] = set()
         self._closed = False
 

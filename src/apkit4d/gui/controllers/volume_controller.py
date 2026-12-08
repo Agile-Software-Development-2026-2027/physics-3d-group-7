@@ -29,7 +29,7 @@ from numpy.typing import NDArray
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from apkit4d.core.image import Image
-from apkit4d.core.models import PreprocessingConfig
+from apkit4d.core.models import ExecutionBackend, PreprocessingConfig
 from apkit4d.core.roi import RegionOfInterest, voxel_center_bounds
 from apkit4d.gui.constants import texts
 from apkit4d.gui.controllers.file_controller import FrameSource
@@ -123,10 +123,18 @@ class VolumeController(QObject):
     volume_prepared = Signal(object)  # PreparedVolume
     first_frame_loaded = Signal()
 
-    def __init__(self, window: MainWindow, view: VolumeView, parent: QObject | None = None) -> None:
+    def __init__(
+        self,
+        window: MainWindow,
+        view: VolumeView,
+        parent: QObject | None = None,
+        *,
+        engine: Callable[[], ExecutionBackend] | None = None,
+    ) -> None:
         super().__init__(parent)
         self._window = window
         self._view = view
+        self._engine: Callable[[], ExecutionBackend] = engine or (lambda: ExecutionBackend.CPU_FAST)
         self._source: FrameSource | None = None
         self._voxel = (1.0, 1.0, 1.0)  # size of the voxels of the recording, in micrometers
         self._usable = False  # False if the recording cannot be shown at all
@@ -248,7 +256,7 @@ class VolumeController(QObject):
             voxel_offset_zyx=self._current_roi_offset,
         )
 
-        self._preproc_runner.run(partial(preprocess_frame, cropped, params))
+        self._preproc_runner.run(partial(preprocess_frame, cropped, params, backend=self._engine()))
 
     def _on_preproc_done(self, _task_id: int, prepared: PreprocessedFrame) -> None:
         self._preproc_busy = False
@@ -484,12 +492,13 @@ class VolumeController(QObject):
         voxel: tuple[float, float, float],
         roi: RegionOfInterest | None,
         params: PreprocessingConfig,
+        backend: ExecutionBackend = ExecutionBackend.CPU_FAST,
     ) -> tuple[NDArray, PreprocessedFrame]:
         """Read and prepare a frame for visualization."""
         from apkit4d.pipeline.frame_stages import prepare_frame
 
         volume = source.read(frame)
-        prepared = prepare_frame(volume, frame, voxel, roi, params)
+        prepared = prepare_frame(volume, frame, voxel, roi, params, backend=backend)
 
         return volume, prepared
 
@@ -507,6 +516,7 @@ class VolumeController(QObject):
                 self._voxel,
                 self._roi,
                 self._preproc_params,
+                self._engine(),
             )
         )
 
