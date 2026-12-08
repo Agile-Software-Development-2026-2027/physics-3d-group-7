@@ -5,13 +5,14 @@ from __future__ import annotations
 import logging
 import math
 import time
+from collections.abc import Callable
 from functools import partial
 from typing import TYPE_CHECKING, cast
 
 import numpy as np
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from apkit4d.core.models import TrackingConfig
+from apkit4d.core.models import ExecutionBackend, TrackingConfig
 from apkit4d.gui.controllers.file_controller import FileController
 from apkit4d.gui.controllers.pipeline_controller import PipelineController
 from apkit4d.gui.controllers.playback_controller import PlaybackController
@@ -70,6 +71,7 @@ class TrajectoryLinkingController(QObject):
         file_controller: FileController | None = None,
         trajectory_controller: TrajectoryController | None = None,
         playback_controller: PlaybackController | None = None,
+        engine: Callable[[], ExecutionBackend] | None = None,
     ) -> None:
         super().__init__(parent)
 
@@ -82,6 +84,7 @@ class TrajectoryLinkingController(QObject):
         self._file_controller = file_controller
         self._trajectory_controller = trajectory_controller
         self._playback_controller = playback_controller
+        self._engine: Callable[[], ExecutionBackend] = engine or (lambda: ExecutionBackend.CPU_FAST)
 
         self._task_id: int | None = None
         self.result: TrackingResult | None = None
@@ -124,7 +127,7 @@ class TrajectoryLinkingController(QObject):
 
         self._task_id = self._runner.run(
             partial(
-                ParticleLinker(config).link,
+                ParticleLinker(config, backend=self._engine()).link,
                 detections,
                 dt_s=dt_s,
                 xy_side_um=xy_side_um,

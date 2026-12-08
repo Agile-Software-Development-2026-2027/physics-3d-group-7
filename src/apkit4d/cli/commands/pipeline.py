@@ -160,6 +160,14 @@ class _PipelineCommand(click.Command):
     + "use csv to open the tables in other programs.",
 )
 @click.option(
+    "--engine",
+    type=click.Choice(["cpu-fast", "cpu-legacy", "gpu"], case_sensitive=False),
+    default="cpu-fast",
+    show_default=True,
+    help="Execution backend for preprocessing, detection, and tracking "
+    + "('cpu-fast' exact optimized CPU, 'cpu-legacy' reference CPU, or 'gpu').",
+)
+@click.option(
     "--out",
     type=click.Path(exists=False, dir_okay=True, file_okay=False, path_type=pathlib.Path),
     help="Directory where the results of a .czi file are written. It is created if it does not exist. "
@@ -178,9 +186,18 @@ def pipeline(
     workers: int,
     chunk: int,
     format: str,
+    engine: str,
     out: pathlib.Path | None,
 ) -> None:
     """Run detection and linking from the command line."""
+    from apkit4d.core.models import BatchConfig, ExecutionBackend
+
+    try:
+        resolved_engine = ExecutionBackend(engine.lower())
+        resolved_engine.to_cpu_backend()
+    except (NotImplementedError, ValueError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
     if workers < 1:
         raise click.BadParameter("Must be at least 1.", param_hint="--workers")
     workers = clamp_worker_count(workers)
@@ -195,10 +212,9 @@ def pipeline(
             raise click.UsageError("Use --czi and --json separately from FILE, --input-dir and --params.")
         if only == "linking" or any(path.suffix.lower() != ".czi" for path in czi):
             raise click.UsageError("--czi requires CZI recordings for detection or full analysis.")
-        from apkit4d.core.models import BatchConfig
 
         recordings = _pair_recording_parameters(czi, recording_json, input_order)
-        config = BatchConfig(workers=workers, chunk_size=chunk, output_format=format)
+        config = BatchConfig(workers=workers, chunk_size=chunk, output_format=format, backend=resolved_engine)
         _process_recordings(recordings, first_frame, last_frame, config, out, only == "detection")
         return
     if input_dir is not None:
@@ -218,14 +234,12 @@ def pipeline(
         raise click.UsageError("Specify at least one FILE or use --input-dir.")
 
     if input_dir is not None or len(file) > 1:
-        from apkit4d.core.models import BatchConfig
-
         if only == "linking" or any(path.suffix.lower() != ".czi" for path in file):
             raise click.UsageError("Multiple inputs must be CZI recordings for detection or full analysis.")
         entry = _read_params(params) if params is not None else {}
         if not isinstance(entry, dict):
             raise click.ClickException("Parameters must be a JSON object.")
-        config = BatchConfig(workers=workers, chunk_size=chunk, output_format=format)
+        config = BatchConfig(workers=workers, chunk_size=chunk, output_format=format, backend=resolved_engine)
         recordings = [RecordingWithParams(path=path, params=entry) for path in file]
         _process_recordings(recordings, first_frame, last_frame, config, out, only == "detection")
         return
@@ -245,14 +259,13 @@ def pipeline(
         raise click.ClickException("Parameters must be a JSON object.")
 
     if is_saved_results:
-        _link(recording, entry, format)
+        _link(recording, entry, format, backend=resolved_engine)
         return
-    from apkit4d.core.models import BatchConfig
 
-    config = BatchConfig(workers=workers, chunk_size=chunk, output_format=format)
+    config = BatchConfig(workers=workers, chunk_size=chunk, output_format=format, backend=resolved_engine)
     result = _detect(recording, entry, first_frame, last_frame, config, out)
     if only != "detection":
-        _link(result.params_path, entry, format)
+        _link(result.params_path, entry, format, backend=resolved_engine)
 
 
 def _pair_recording_parameters(
@@ -310,7 +323,7 @@ def _process_recordings(
             folder = _create_output_folder(out if out is not None else recording.parent, recording)
             result = _detect(recording, item.params, first_frame, last_frame, config, folder)
             if not detection_only:
-                _link(result.params_path, item.params, config.output_format)
+                _link(result.params_path, item.params, config.output_format, backend=config.backend)
         except (click.ClickException, OSError, RuntimeError, ValueError) as exc:
             failed += 1
             click.echo(f"Failed to process {recording}: {exc}", err=True)
@@ -409,7 +422,13 @@ def _detect(
     return result
 
 
-def _link(params_path: pathlib.Path, entry: dict[str, Any], fmt: str) -> None:
+def _link(
+    params_path: pathlib.Path,
+    entry: dict[str, Any],
+    fmt: str,
+    *,
+    backend: Any = "cpu-fast",
+) -> None:
     """Link the saved blobs of ``params_path`` into tracks, saved next to them."""
     from apkit4d.batching.export import save_tracks
     from apkit4d.core.models import TrackingConfig
@@ -430,7 +449,7 @@ def _link(params_path: pathlib.Path, entry: dict[str, Any], fmt: str) -> None:
     assert session.blobs is not None  # saved results always come back with their blobs table
     dt_s = (session.metadata or {}).get("info", {}).get("dt_s")
     xy_side_um = compute_xy_side_um(session.metadata)
-    result = ParticleLinker(config).link(session.blobs, dt_s=dt_s, xy_side_um=xy_side_um)
+    result = ParticleLinker(config, backend=backend).link(session.blobs, dt_s=dt_s, xy_side_um=xy_side_um)
     tracks_path = save_tracks(params_path, result.tracks, config, fmt)
 
     click.echo("Linking completed.")

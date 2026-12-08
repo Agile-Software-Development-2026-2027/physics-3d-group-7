@@ -9,6 +9,7 @@ import pytest
 
 from apkit4d.io.table import (
     FORMATS,
+    AsyncTableWriter,
     TableWriter,
     downcast_floats,
     find_table,
@@ -182,3 +183,29 @@ class TestTableIO:
             mock_writer_instance.write_table.assert_called_once_with(mock_table)
 
         mock_writer_instance.close.assert_called_once()
+
+    def test_async_table_writer_parquet_and_csv(self, tmp_path: Path) -> None:
+        """Verify AsyncTableWriter writes all batches in order and ignores empty frames."""
+        for ext in ("parquet", "csv"):
+            target = tmp_path / f"async_out.{ext}"
+            with AsyncTableWriter(target, max_queue_size=4) as writer:
+                writer.append(None)
+                writer.append(pd.DataFrame())
+                writer.append(pd.DataFrame({"frame": [0, 1], "x": [1.0, 2.0]}))
+                writer.append(pd.DataFrame({"frame": [2], "x": [3.0]}))
+                assert writer.n_rows == 3
+
+            loaded = read_table(target)
+            assert list(loaded["frame"]) == [0, 1, 2]
+
+    def test_async_table_writer_propagates_background_error(self, tmp_path: Path) -> None:
+        """Verify background write exceptions propagate on close()."""
+        target = tmp_path / "async_err.csv"
+        writer = AsyncTableWriter(target, max_queue_size=2)
+        with patch.object(writer._inner, "append", side_effect=OSError("disk full")):
+            writer.append(pd.DataFrame({"frame": [0], "x": [1.0]}))
+            with pytest.raises(OSError, match="disk full"):
+                writer.close()
+
+        with pytest.raises(ValueError, match="max_queue_size"):
+            AsyncTableWriter(tmp_path / "bad.csv", max_queue_size=0)
