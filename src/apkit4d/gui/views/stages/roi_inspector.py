@@ -156,6 +156,7 @@ class RoiInspector(QWidget):
 
         self.save_button = QPushButton(texts.INSPECTOR_BUTTON_SAVE_CZI)
         self.save_button.setObjectName(names.ROI_INSPECTOR_SAVE_BUTTON)
+        make_primary(self.save_button)
         self.save_button.setToolTip(texts.INSPECTOR_TOOLTIP_SAVE_CZI)
         self.save_button.clicked.connect(self.save_cropped_czi_clicked.emit)
         form.addRow(VSeparator())

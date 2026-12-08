@@ -173,8 +173,10 @@ QFrame#accordion_header_frame[status="running"] {
 
 The **main action** of a panel or of a dialog, the button that does what it is for ("Export", "OK",
 "Find blobs", "Accept", "Run"), is a push button marked with `make_primary(button)`: the stylesheet
-fills it with the accent color, like the play button of the playback bar. A panel or a dialog has at
-most one; the other buttons stay plain, so the eye goes to the main action first.
+fills it with the accent color, like the play button of the playback bar. A panel or a dialog has one
+for each separate task it offers, usually just one (the ROI inspector has two: "Accept" for the
+selection and "Save Cropped CZI" for the file); the other buttons stay plain, so the eye goes to the
+main actions first.
 
 ## Tests
 
