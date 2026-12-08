@@ -214,7 +214,7 @@ def pipeline(
                 file_handle.write("\n")
         except OSError as exc:
             raise click.ClickException(f"Cannot create {path}: {exc.strerror}") from exc
-        click.echo(f"Created {path}")
+        click.echo(f"Created params at: {path.resolve()}")
         return
 
     if workers < 1:

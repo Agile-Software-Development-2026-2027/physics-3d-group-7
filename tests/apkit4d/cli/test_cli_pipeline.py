@@ -141,6 +141,7 @@ def test_default_params_can_be_edited_and_loaded(
         args.extend(["--params-output", output_name])
     result = runner.invoke(cli, args)
     assert result.exit_code == 0, result.output
+    assert result.output == f"Created params at: {params_file.resolve()}\n"
     params = json.loads(params_file.read_text(encoding="utf-8"))
     assert params == {
         "channel": 0,
