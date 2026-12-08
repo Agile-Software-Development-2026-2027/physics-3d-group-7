@@ -1647,6 +1647,171 @@ class TestViewportBlobsAndTrajectoriesSubRoi:
             outside_opacity=DEFAULT_OUTSIDE_OPACITY,
         )
 
+    @staticmethod
+    def _make_red_line() -> pv.PolyData:
+        pts = np.array([[-5.0, 0.0, 0.0], [5.0, 0.0, 0.0]], dtype=np.float32)
+        poly = pv.PolyData(pts, lines=np.array([2, 0, 1], dtype=np.int64))
+        poly.point_data["rgb"] = np.array([[255, 0, 0], [255, 0, 0]], dtype=np.uint8)
+        return poly
+
+    @staticmethod
+    def _read_inv_view_proj(actor) -> list[float]:
+        uniforms = actor.GetShaderProperty().GetFragmentCustomUniforms()
+        mat = [0.0] * 16
+        assert uniforms.GetUniformMatrix4x4("u_invViewProj", mat)
+        return mat
+
+    @staticmethod
+    def _sample_max_red_at_world(
+        viewport: Viewport,
+        image: np.ndarray,
+        world_xyz: tuple[float, float, float],
+        radius: int = 2,
+    ) -> int:
+        renderer = viewport.plotter.renderer
+        rw, rh = renderer.GetSize()
+        renderer.SetWorldPoint(world_xyz[0], world_xyz[1], world_xyz[2], 1.0)
+        renderer.WorldToDisplay()
+        dx, dy, _ = renderer.GetDisplayPoint()
+        img_h, img_w = image.shape[:2]
+        col = int(round((dx / rw) * img_w))
+        row = int(round((1.0 - dy / rh) * img_h))
+        r0, r1 = max(0, row - radius), min(img_h, row + radius + 1)
+        c0, c1 = max(0, col - radius), min(img_w, col + radius + 1)
+        return int(image[r0:r1, c0:c1, 0].max())
+
+    @staticmethod
+    def _render_offscreen(viewport: Viewport) -> np.ndarray:
+        viewport.plotter.render_window.Render()
+        img = viewport.plotter.screenshot(return_img=True)
+        assert img is not None
+        return np.asarray(img)
+
+    def test_trajectories_gpu_shader_attenuates_outside_across_line_widths_and_opacities(self, viewport):
+        viewport.resize(200, 200)
+        viewport.plotter.render_window.SetOffScreenRendering(1)
+        viewport.plotter.render_window.SetSize(200, 200)
+        viewport.set_background("black")
+        viewport.set_axes_visible(False)
+
+        line_poly = self._make_red_line()
+        viewport.show_trajectories(line_poly, line_width=2.5)
+        actor = viewport.plotter.actors["tracks_highlighted"]
+
+        cam = viewport.plotter.camera
+        cam.SetPosition(0.0, 0.0, 25.0)
+        cam.SetFocalPoint(0.0, 0.0, 0.0)
+        cam.SetViewUp(0.0, 1.0, 0.0)
+
+        inside_pt = (0.0, 0.0, 0.0)
+        outside_pt = (4.0, 0.0, 0.0)
+        roi_bounds = (-2.0, 2.0, -2.0, 2.0, -2.0, 2.0)
+
+        for width in (2.5, 1.0):
+            viewport.show_trajectories(line_poly, line_width=width)
+            assert viewport.plotter.actors["tracks_highlighted"] is actor
+            assert actor.GetProperty().GetLineWidth() == pytest.approx(width)
+
+            # 1) Disabled: inside and outside both full red
+            viewport.set_vis_sub_roi_bounds(roi_bounds)
+            viewport.set_vis_sub_roi_enabled(False)
+            img = self._render_offscreen(viewport)
+            r_in = self._sample_max_red_at_world(viewport, img, inside_pt)
+            r_out = self._sample_max_red_at_world(viewport, img, outside_pt)
+            assert r_in >= 150
+            assert r_out >= 150
+            assert abs(r_out - r_in) <= 5
+
+            # 2) Enabled with outside_opacity=0.0: outside discarded (black)
+            viewport.set_vis_sub_roi_outside_opacity(0.0)
+            viewport.set_vis_sub_roi_enabled(True)
+            assert actor.GetForceTranslucent() == 1
+            img = self._render_offscreen(viewport)
+            r_in = self._sample_max_red_at_world(viewport, img, inside_pt)
+            r_out = self._sample_max_red_at_world(viewport, img, outside_pt)
+            assert r_in >= 150
+            assert r_out == 0
+
+            # 3) Enabled with outside_opacity=0.25: outside attenuated (0 < R_out < R_in)
+            viewport.set_vis_sub_roi_outside_opacity(0.25)
+            assert actor.GetForceTranslucent() == 1
+            img = self._render_offscreen(viewport)
+            r_in = self._sample_max_red_at_world(viewport, img, inside_pt)
+            r_out = self._sample_max_red_at_world(viewport, img, outside_pt)
+            assert r_in >= 150
+            assert 0 < r_out < r_in
+
+            # 4) Enabled with outside_opacity=1.0: opaque pass restored, inside & outside full red
+            viewport.set_vis_sub_roi_outside_opacity(1.0)
+            assert actor.GetForceTranslucent() == 0
+            img = self._render_offscreen(viewport)
+            r_in = self._sample_max_red_at_world(viewport, img, inside_pt)
+            r_out = self._sample_max_red_at_world(viewport, img, outside_pt)
+            assert r_in >= 150
+            assert r_out >= 150
+            assert abs(r_out - r_in) <= 5
+
+    def test_trajectories_camera_change_updates_inv_view_proj_and_handles_no_op_guards(self, viewport):
+        # No-op when there is no trajectory actor
+        viewport._sync_trajectories_camera_uniforms(None, "StartEvent")
+
+        viewport.resize(200, 200)
+        viewport.plotter.render_window.SetOffScreenRendering(1)
+        viewport.plotter.render_window.SetSize(200, 200)
+        viewport.set_background("black")
+        viewport.set_axes_visible(False)
+
+        line_poly = self._make_red_line()
+        viewport.show_trajectories(line_poly, line_width=2.5)
+        actor = viewport.plotter.actors["tracks_highlighted"]
+
+        # No-op when Sub-ROI is disabled: u_invViewProj stays identity
+        identity = [
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+        ]
+        cam = viewport.plotter.camera
+        cam.SetPosition(0.0, 0.0, 25.0)
+        cam.SetFocalPoint(0.0, 0.0, 0.0)
+        cam.SetViewUp(0.0, 1.0, 0.0)
+        viewport._sync_trajectories_camera_uniforms(None, "StartEvent")
+        assert self._read_inv_view_proj(actor) == pytest.approx(identity)
+
+        # Enable Sub-ROI and render from frontal camera (triggers StartEvent)
+        viewport.set_vis_sub_roi_bounds((-2.0, 2.0, -2.0, 2.0, -2.0, 2.0))
+        viewport.set_vis_sub_roi_outside_opacity(0.0)
+        viewport.set_vis_sub_roi_enabled(True)
+        self._render_offscreen(viewport)
+        mat_front = self._read_inv_view_proj(actor)
+        assert not np.allclose(mat_front, identity)
+
+        # Move camera to an oblique angle: StartEvent updates u_invViewProj and keeps world clipping accurate
+        cam.SetPosition(15.0, 12.0, 18.0)
+        cam.SetFocalPoint(0.0, 0.0, 0.0)
+        cam.SetViewUp(0.0, 0.0, 1.0)
+        img_oblique = self._render_offscreen(viewport)
+        mat_oblique = self._read_inv_view_proj(actor)
+        assert not np.allclose(mat_front, mat_oblique)
+
+        r_in = self._sample_max_red_at_world(viewport, img_oblique, (0.0, 0.0, 0.0))
+        r_out = self._sample_max_red_at_world(viewport, img_oblique, (4.0, 0.0, 0.0))
+        assert r_in >= 200
+        assert r_out == 0
+
 
 class TestViewportVisSubRoiInteraction:
     @staticmethod
