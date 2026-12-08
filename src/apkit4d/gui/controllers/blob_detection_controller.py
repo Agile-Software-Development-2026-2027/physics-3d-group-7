@@ -13,7 +13,7 @@ import numpy as np
 from numpy.typing import NDArray
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
 
-from apkit4d.core.models import DetectionConfig, PreprocessingConfig, RoiConfig
+from apkit4d.core.models import DetectionConfig, ExecutionBackend, PreprocessingConfig, RoiConfig
 from apkit4d.core.system import clamp_worker_count, default_worker_count
 from apkit4d.gui.constants import texts
 from apkit4d.gui.controllers.file_controller import FileController, FrameSource
@@ -47,7 +47,12 @@ class BlobDetection:
     seeds_response: NDArray = field(default_factory=lambda: np.empty(0, dtype=np.float32))
 
 
-def detect_blobs(prepared: PreparedVolume, params: DetectionConfig) -> BlobDetection:
+def detect_blobs(
+    prepared: PreparedVolume,
+    params: DetectionConfig,
+    *,
+    backend: ExecutionBackend = ExecutionBackend.CPU_FAST,
+) -> BlobDetection:
     """Runs in the worker thread: only the detection, the volume is already prepared."""
     from apkit4d.pipeline.contracts import CroppedFrame, PreprocessedFrame
     from apkit4d.pipeline.frame_stages import detect_blobs_in_frame
@@ -73,6 +78,7 @@ def detect_blobs(prepared: PreparedVolume, params: DetectionConfig) -> BlobDetec
         params,
         include_time=False,
         require_normalized=True,
+        backend=backend,
     )
     return BlobDetection(result.frame, result.detections, result.seeds_response)
 
@@ -118,6 +124,7 @@ class BlobDetectionController(QObject):
         file_controller: FileController | None = None,
         volume_controller: VolumeController | None = None,
         worker_count: Callable[[], int] | None = None,
+        engine: Callable[[], ExecutionBackend] | None = None,
     ):
         super().__init__(parent)
         self._inspector = inspector
@@ -127,6 +134,7 @@ class BlobDetectionController(QObject):
         self._file_controller = file_controller
         self._volume_controller = volume_controller
         self._worker_count: Callable[[], int] = worker_count or default_worker_count
+        self._engine: Callable[[], ExecutionBackend] = engine or (lambda: ExecutionBackend.CPU_FAST)
 
         self._params = (
             DetectionConfig(**pipeline_model.get_step_params(PipelineStep.DETECTION))
@@ -376,6 +384,8 @@ class BlobDetectionController(QObject):
                 detect_kwargs["progress_callback"] = self.detection_progress.emit
             if has_varkw or "workers" in sig.parameters:
                 detect_kwargs["workers"] = clamp_worker_count(self._worker_count())
+            if has_varkw or "backend" in sig.parameters:
+                detect_kwargs["backend"] = self._engine()
             detect_call = partial(
                 detect_sequence,
                 cast("CziSource", source),
@@ -481,7 +491,11 @@ class BlobDetectionController(QObject):
         self._stale = False
         self._running = prepared
         self._inspector.set_detection_status(texts.INSPECTOR_STATUS_DETECTING)
-        self._runner.run(partial(detect_blobs, prepared, self._params))
+        engine = self._engine()
+        if engine == ExecutionBackend.CPU_FAST:
+            self._runner.run(partial(detect_blobs, prepared, self._params))
+        else:
+            self._runner.run(partial(detect_blobs, prepared, self._params, backend=engine))
 
     @Slot(int, BlobDetection)
     def _on_done(self, _task_id: int, result: BlobDetection):
