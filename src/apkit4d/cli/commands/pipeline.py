@@ -173,6 +173,16 @@ class _PipelineCommand(click.Command):
     help="Directory where the results of a .czi file are written. It is created if it does not exist. "
     + "If omitted, the directory of the recording.",
 )
+@click.option(
+    "--default-params",
+    is_flag=True,
+    help="Create params.json with the default pipeline parameters in the current directory, then exit.",
+)
+@click.option(
+    "--params-output",
+    type=click.Path(dir_okay=False, path_type=pathlib.Path),
+    help="Output file for --default-params. Defaults to params.json.",
+)
 def pipeline(
     file: tuple[pathlib.Path, ...],
     czi: tuple[pathlib.Path, ...],
@@ -188,8 +198,34 @@ def pipeline(
     format: str,
     engine: str,
     out: pathlib.Path | None,
+    default_params: bool,
+    params_output: pathlib.Path | None,
 ) -> None:
     """Run detection and linking from the command line."""
+    if params_output is not None and not default_params:
+        raise click.UsageError("--params-output requires --default-params.")
+    if default_params:
+        from apkit4d.core.models import DetectionConfig, PreprocessingConfig, TrackingConfig
+
+        defaults = {
+            "channel": 0,
+            "first_frame": 0,
+            "last_frame": None,
+            "roi": None,
+            "preproc": PreprocessingConfig().model_dump(mode="json"),
+            "blob": DetectionConfig().model_dump(mode="json"),
+            "tracking": TrackingConfig().model_dump(mode="json"),
+        }
+        path = params_output or pathlib.Path("params.json")
+        try:
+            with path.open("x", encoding="utf-8") as file_handle:
+                json.dump(defaults, file_handle, indent=2)
+                file_handle.write("\n")
+        except OSError as exc:
+            raise click.ClickException(f"Cannot create {path}: {exc.strerror}") from exc
+        click.echo(f"Created params at: {path.resolve()}")
+        return
+
     from apkit4d.core.models import BatchConfig, ExecutionBackend
 
     try:

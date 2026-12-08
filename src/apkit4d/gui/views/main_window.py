@@ -47,6 +47,8 @@ class MainWindow(QMainWindow):
     file_opened = Signal(Path)
     results_opened = Signal(Path)
     video_export_requested = Signal()
+    pipeline_params_export_requested = Signal()
+    pipeline_params_import_requested = Signal()
     show_volume_toggled = Signal(bool)
     show_outline_toggled = Signal(bool)
     show_scalar_bar_toggled = Signal(bool)
@@ -236,6 +238,20 @@ class MainWindow(QMainWindow):
             self.video_export_requested.emit,
         )
         self._export_video_action.setEnabled(False)
+        self._add_action(
+            menu,
+            names.EXPORT_PIPELINE_PARAMS_ACTION,
+            texts.ACTION_EXPORT_PIPELINE_PARAMS,
+            None,
+            self.pipeline_params_export_requested.emit,
+        )
+        self._add_action(
+            menu,
+            names.IMPORT_PIPELINE_PARAMS_ACTION,
+            texts.ACTION_IMPORT_PIPELINE_PARAMS,
+            None,
+            self.pipeline_params_import_requested.emit,
+        )
         menu.addSeparator()
         self._add_action(menu, names.QUIT_ACTION, texts.ACTION_QUIT, shortcuts.QUIT, self.close)
 

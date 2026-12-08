@@ -12,7 +12,7 @@ from click.testing import CliRunner
 from apkit4d.batching.export import save_batch_results
 from apkit4d.cli import cli
 from apkit4d.core import system
-from apkit4d.core.models import DetectionConfig
+from apkit4d.core.models import DetectionConfig, PreprocessingConfig, TrackingConfig
 from apkit4d.core.roi import RegionOfInterest
 from apkit4d.core.system import default_worker_count
 from apkit4d.io.table import read_table
@@ -128,6 +128,44 @@ def test_params_is_an_option_and_a_string():
     opt = get_option(PIPELINE, "--params")
     assert isinstance(opt.type, click.types.StringParamType)
     assert opt.default is UNSET
+
+
+@pytest.mark.parametrize("output_name", [None, "my-settings.json"])
+def test_default_params_can_be_edited_and_loaded(
+    runner: CliRunner, tmp_path: pathlib.Path, monkeypatch, output_name
+):
+    monkeypatch.chdir(tmp_path)
+    params_file = tmp_path / (output_name or "params.json")
+    args = ["pipeline", "--default-params"]
+    if output_name is not None:
+        args.extend(["--params-output", output_name])
+    result = runner.invoke(cli, args)
+    assert result.exit_code == 0, result.output
+    assert result.output == f"Created params at: {params_file.resolve()}\n"
+    params = json.loads(params_file.read_text(encoding="utf-8"))
+    assert params == {
+        "channel": 0,
+        "first_frame": 0,
+        "last_frame": None,
+        "roi": None,
+        "preproc": PreprocessingConfig().model_dump(mode="json"),
+        "blob": DetectionConfig().model_dump(mode="json"),
+        "tracking": TrackingConfig().model_dump(mode="json"),
+    }
+
+    params["blob"]["threshold"] = 0.2
+    params_file.write_text(json.dumps(params), encoding="utf-8")
+    result = runner.invoke(cli, args)
+    assert result.exit_code == 1
+    assert json.loads(params_file.read_text(encoding="utf-8")) == params
+    recording = tmp_path / "sample.czi"
+    recording.touch()
+    with patch("apkit4d.batching.processor.run_batch") as run_batch:
+        result = runner.invoke(
+            cli, ["pipeline", str(recording), "--params", str(params_file), "--only", "detection"]
+        )
+    assert result.exit_code == 0, result.output
+    assert run_batch.call_args.kwargs["blob_params"] == DetectionConfig(threshold=0.2)
 
 
 def test_detection_runs_with_valid_params(
