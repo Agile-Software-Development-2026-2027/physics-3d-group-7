@@ -1,7 +1,7 @@
 """Tests for the performance settings dialog."""
 
 import pytest
-from PySide6.QtWidgets import QComboBox, QDialogButtonBox, QDoubleSpinBox, QSpinBox
+from PySide6.QtWidgets import QComboBox, QDialogButtonBox, QDoubleSpinBox, QPushButton, QSpinBox
 
 from apkit4d.gui.constants import names
 from apkit4d.gui.models.frame_loading_config import (
@@ -109,3 +109,9 @@ def test_restore_defaults(qtbot) -> None:
     reset_button.click()
 
     assert dialog.config() == FrameLoadingConfig()
+
+
+def test_ok_is_the_main_action(dialog) -> None:
+    buttons = dialog.findChild(QDialogButtonBox, names.PERFORMANCE_BUTTONS)
+    primary = [button for button in dialog.findChildren(QPushButton) if button.property("primary")]
+    assert primary == [buttons.button(QDialogButtonBox.StandardButton.Ok)]
