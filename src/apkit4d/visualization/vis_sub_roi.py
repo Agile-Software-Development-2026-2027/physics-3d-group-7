@@ -31,13 +31,13 @@ def clamp_outside_opacity(opacity: float) -> float:
     val = float(opacity)
     if not math.isfinite(val):
         raise ValueError(f"outside_opacity must be finite, received {opacity!r}.")
-    return float(np.clip(val, 0.0, 1.0))
+    return min(1.0, max(0.0, val))
 
 
 def outside_opacity_to_alpha_uint8(outside_opacity: float) -> int:
     """Convert an outside opacity factor in [0.0, 1.0] to a 'uint8' alpha channel value."""
     clamped = clamp_outside_opacity(outside_opacity)
-    return int(np.clip(round(clamped * 255.0), 0, 255))
+    return min(255, max(0, round(clamped * 255.0)))
 
 
 @dataclass(frozen=True)
@@ -120,26 +120,20 @@ def world_bounds_to_normalized_tex_coords(
     rx0, rx1, ry0, ry1, rz0, rz1 = _normalize_bounds(roi_bounds)
     gx0, gx1, gy0, gy1, gz0, gz1 = _normalize_bounds(grid_bounds)
 
-    # Ensure non-zero axis spans to avoid division by zero, using a small epsilon.
-    dx = max(gx1 - gx0, _MIN_AXIS_SPAN)
-    dy = max(gy1 - gy0, _MIN_AXIS_SPAN)
-    dz = max(gz1 - gz0, _MIN_AXIS_SPAN)
+    def _norm_axis(r0: float, r1: float, g0: float, g1: float) -> tuple[float, float]:
+        span = g1 - g0
+        if span <= _MIN_AXIS_SPAN:
+            # Degenerate/mono-slice axis: span full [0.0, 1.0] to avoid 1-ULP GLSL exclusion.
+            return 0.0, 1.0
+        return (
+            min(1.0, max(0.0, (r0 - g0) / span)),
+            min(1.0, max(0.0, (r1 - g0) / span)),
+        )
 
-    # u min is the normalized coordinate of the lower corner
-    # of the ROI relative to the grid bounds.
-    u_min = (
-        float(np.clip((rx0 - gx0) / dx, 0.0, 1.0)),
-        float(np.clip((ry0 - gy0) / dy, 0.0, 1.0)),
-        float(np.clip((rz0 - gz0) / dz, 0.0, 1.0)),
-    )
-    # u max is the normalized coordinate of the upper corner
-    # of the ROI relative to the grid bounds.
-    u_max = (
-        float(np.clip((rx1 - gx0) / dx, 0.0, 1.0)),
-        float(np.clip((ry1 - gy0) / dy, 0.0, 1.0)),
-        float(np.clip((rz1 - gz0) / dz, 0.0, 1.0)),
-    )
-    return u_min, u_max
+    ux0, ux1 = _norm_axis(rx0, rx1, gx0, gx1)
+    uy0, uy1 = _norm_axis(ry0, ry1, gy0, gy1)
+    uz0, uz1 = _norm_axis(rz0, rz1, gz0, gz1)
+    return (ux0, uy0, uz0), (ux1, uy1, uz1)
 
 
 def compute_inside_mask(
@@ -159,7 +153,9 @@ def compute_inside_mask(
         A boolean array of shape '(N,)' where 'True' indicates the corresponding point is
         inside or on the bounding box defined by 'bounds'.
     """
-    pts = np.asarray(points_xyz, dtype=np.float64)
+    pts = np.asarray(points_xyz)
+    if not np.issubdtype(pts.dtype, np.floating):
+        pts = pts.astype(np.float64)
     if pts.size == 0:
         return np.empty(0, dtype=np.bool_)
     if pts.ndim != 2 or pts.shape[1] != 3:
@@ -203,15 +199,16 @@ def build_sub_roi_blobs_polydata(
     out_poly = blobs.copy(deep=True)
     n_points = out_poly.n_points
     rgba = np.empty((n_points, 4), dtype=np.uint8)
-    rgba[:, 0] = int(np.clip(base_rgb[0], 0, 255))
-    rgba[:, 1] = int(np.clip(base_rgb[1], 0, 255))
-    rgba[:, 2] = int(np.clip(base_rgb[2], 0, 255))
+    rgba[:, 0] = min(255, max(0, int(base_rgb[0])))
+    rgba[:, 1] = min(255, max(0, int(base_rgb[1])))
+    rgba[:, 2] = min(255, max(0, int(base_rgb[2])))
 
     if state is not None and state.enabled and state.bounds is not None:
         # compute a boolean mask indicating which points are inside the Sub-ROI bounds
-        inside = compute_inside_mask(np.asarray(out_poly.points, dtype=np.float64), state.bounds)
+        inside = compute_inside_mask(np.asarray(out_poly.points), state.bounds)
         # set the alpha channel to 255 for points inside and to 'outside_alpha' for points outside
-        rgba[:, 3] = np.where(inside, 255, state.outside_alpha).astype(np.uint8)
+        rgba[:, 3] = state.outside_alpha
+        rgba[inside, 3] = 255
     else:
         rgba[:, 3] = 255
 

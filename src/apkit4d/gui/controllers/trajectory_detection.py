@@ -7,7 +7,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from apkit4d.core.models import BatchConfig, DetectionConfig, PreprocessingConfig, RoiConfig
+from apkit4d.core.models import (
+    BatchConfig,
+    DetectionConfig,
+    ExecutionBackend,
+    PreprocessingConfig,
+    RoiConfig,
+)
 from apkit4d.core.system import clamp_worker_count
 from apkit4d.gui.constants import texts
 
@@ -32,6 +38,7 @@ def detect_sequence(
     roi_params: RoiConfig,
     *,
     workers: int = 1,
+    backend: ExecutionBackend = ExecutionBackend.CPU_FAST,
     out_dir: str | Path | None = None,
     sink: DetectionSink | None = None,
     progress_callback: Callable[[int, int], None] | None = None,
@@ -64,7 +71,7 @@ def detect_sequence(
     from apkit4d.io.table import read_table
 
     processor = BatchProcessor(
-        config=BatchConfig(workers=clamp_worker_count(workers)),
+        config=BatchConfig(workers=clamp_worker_count(workers), backend=backend),
         preproc_params=preproc_params,
         blob_params=blob_params,
     )

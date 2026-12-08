@@ -25,8 +25,8 @@ def _run_preprocessing_backend(
     backend: str,
 ) -> NDArray[np.float32]:
     """Dispatch preprocessing to the requested backend name."""
-    if backend == "cpu_ref":
-        return np.asarray(preprocess(raw, cfg, voxel_um), dtype=np.float32)
+    if backend in ("cpu_ref", "cpu_opt"):
+        return np.asarray(preprocess(raw, cfg, voxel_um, backend=backend), dtype=np.float32)
     raise NotImplementedError(f"Preprocessing backend '{backend}' is not yet registered.")
 
 

@@ -593,23 +593,27 @@ def test_pipeline_settings_action_requests_settings(window, qtbot):
 
 
 def test_pipeline_settings_action_updates_workers(window, qapp, monkeypatch):
+    from apkit4d.core.models import ExecutionBackend
     from apkit4d.gui.controllers import main_controller
 
     dialog = MagicMock()
     dialog.exec.return_value = QDialog.DialogCode.Accepted
     dialog.workers.return_value = 1
+    dialog.engine.return_value = ExecutionBackend.CPU_LEGACY
 
     dialog_class = MagicMock(return_value=dialog)
     monkeypatch.setattr(main_controller, "PipelineSettingsDialog", dialog_class)
 
     controller = MainController(window, qapp, window, view=MagicMock())
     initial_workers = controller.workers
+    initial_engine = controller.engine
 
     window.findChild(QAction, names.PIPELINE_SETTINGS_ACTION).trigger()
 
-    dialog_class.assert_called_once_with(initial_workers, window)
+    dialog_class.assert_called_once_with(initial_workers, window, engine=initial_engine)
     dialog.exec.assert_called_once_with()
     assert controller.workers == 1
+    assert controller.engine == ExecutionBackend.CPU_LEGACY
 
 
 def test_pipeline_settings_action_cancel_preserves_workers(window, qapp, monkeypatch):

@@ -12,7 +12,13 @@ from PySide6.QtCore import QModelIndex, QObject, Qt, Signal
 from PySide6.QtWidgets import QAbstractItemView, QListWidgetItem
 
 from apkit4d.core.frame_range import FrameRange
-from apkit4d.core.models import DetectionConfig, PreprocessingConfig, RoiConfig, TrackingConfig
+from apkit4d.core.models import (
+    DetectionConfig,
+    ExecutionBackend,
+    PreprocessingConfig,
+    RoiConfig,
+    TrackingConfig,
+)
 from apkit4d.core.roi import RegionOfInterest, voxel_center_bounds
 from apkit4d.core.system import clamp_worker_count, default_worker_count
 from apkit4d.gui.constants import texts
@@ -59,6 +65,7 @@ def _process_recordings(
     channel: int,
     update: Callable[[int, str, str], None],
     workers: int | None = None,
+    backend: ExecutionBackend = ExecutionBackend.CPU_FAST,
 ) -> int:
     """Process and export the selected frame range of each recording.
 
@@ -123,6 +130,7 @@ def _process_recordings(
                     detection,
                     RoiConfig().with_region(settings.roi).with_frame_range(FrameRange(first, last)),
                     workers=resolved_workers,
+                    backend=backend,
                     progress_callback=lambda done, total, row=row: update(
                         row, texts.MULTI_FILE_DETECTING.format(done=done, total=total), ""
                     ),
@@ -132,7 +140,7 @@ def _process_recordings(
                 update(row, texts.MULTI_FILE_TRACKING_STATUS, "")
                 xy_side_um = compute_xy_side_um(data.metadata)
                 tracks = (
-                    ParticleLinker(tracking)
+                    ParticleLinker(tracking, backend=backend)
                     .link(data.detections, dt_s=data.dt_s, xy_side_um=xy_side_um)
                     .tracks
                 )
@@ -186,6 +194,7 @@ class MultiFileController(QObject):
         capture_session: Callable[[], Callable[[], None] | None],
         *,
         worker_count: Callable[[], int] | None = None,
+        engine: Callable[[], ExecutionBackend] | None = None,
     ) -> None:
         super().__init__(parent)
         self._window = window
@@ -196,6 +205,7 @@ class MultiFileController(QObject):
         self._show_roi = show_roi
         self._capture_session = capture_session
         self._worker_count: Callable[[], int] = worker_count or default_worker_count
+        self._engine: Callable[[], ExecutionBackend] = engine or (lambda: ExecutionBackend.CPU_FAST)
         # Keep a function per recording to restore its analysis when switching back
         self._sessions: dict[Path, Callable[[], None]] = {}
         self._saved_results: dict[Path, Path] = {}
@@ -698,6 +708,7 @@ class MultiFileController(QObject):
             getattr(source, "channel", 0),
             self.recording_updated.emit,
             workers=clamp_worker_count(self._worker_count()),
+            backend=self._engine(),
         )
         for row in range(len(self._recordings)):
             self._show_recording_status(row, texts.MULTI_FILE_QUEUED, "")

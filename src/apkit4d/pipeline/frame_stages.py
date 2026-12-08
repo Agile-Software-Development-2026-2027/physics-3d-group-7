@@ -1,5 +1,6 @@
 """Pure per-frame stage functions shared by interactive GUI and bulk workers."""
 
+import inspect
 import logging
 from collections.abc import Mapping
 from dataclasses import replace
@@ -8,7 +9,12 @@ from typing import Any, cast
 import numpy as np
 
 from apkit4d.core.image import Image
-from apkit4d.core.models import DetectionConfig, PreprocessingConfig
+from apkit4d.core.models import (
+    DetectionConfig,
+    ExecutionBackend,
+    PreprocessingConfig,
+    resolve_cpu_backend,
+)
 from apkit4d.core.roi import RegionOfInterest, VoxelSize3D
 from apkit4d.detection.blob_detection import find_blobs
 from apkit4d.detection.preprocessing import preprocess
@@ -90,9 +96,18 @@ def crop_frame(
     )
 
 
-def preprocess_frame(cropped: CroppedFrame, params: PreprocessingConfig) -> PreprocessedFrame:
+def preprocess_frame(
+    cropped: CroppedFrame,
+    params: PreprocessingConfig,
+    *,
+    backend: ExecutionBackend | str = ExecutionBackend.CPU_FAST,
+) -> PreprocessedFrame:
     """Stage 2: Run 3D denoising, background subtraction, normalization, gamma, and CLAHE."""
-    processed = preprocess(cropped.raw_roi_volume, params, cropped.voxel_um)
+    cpu_backend = resolve_cpu_backend(backend)
+    if cpu_backend == "cpu_opt":
+        processed = preprocess(cropped.raw_roi_volume, params, cropped.voxel_um)
+    else:
+        processed = preprocess(cropped.raw_roi_volume, params, cropped.voxel_um, backend=cpu_backend)
     return PreprocessedFrame(cropped=cropped, image=processed, params=params)
 
 
@@ -102,6 +117,8 @@ def prepare_frame(
     voxel: VoxelSize3D,
     roi: RegionOfInterest | None,
     params: PreprocessingConfig,
+    *,
+    backend: ExecutionBackend | str = ExecutionBackend.CPU_FAST,
 ) -> PreprocessedFrame:
     """Crop and preprocess a frame for visualization caching."""
     cropped = crop_frame(volume, frame, voxel, roi)
@@ -112,7 +129,7 @@ def prepare_frame(
             raw_roi_volume=cropped.raw_roi_volume.copy(),
         )
 
-    return preprocess_frame(cropped, params)
+    return preprocess_frame(cropped, params, backend=backend)
 
 
 def detect_blobs_in_frame(
@@ -123,6 +140,7 @@ def detect_blobs_in_frame(
     include_time: bool = True,
     return_labels: bool = False,
     require_normalized: bool = False,
+    backend: ExecutionBackend | str = ExecutionBackend.CPU_FAST,
 ) -> FrameDetectionResult:
     """Stage 3: Detect 3D blobs on a PreprocessedFrame."""
     if require_normalized and not preproc.is_normalized:
@@ -134,15 +152,19 @@ def detect_blobs_in_frame(
             preproc.cropped.frame,
         )
 
-    df, labels, seeds = find_blobs(
-        image=preproc.image,
-        p=params,
-        voxel_dim=preproc.cropped.voxel_um,
-        intensity=preproc.cropped.raw_roi_volume,
-        frame=preproc.cropped.frame,
-        offset=preproc.cropped.voxel_offset_zyx,
-        return_labels=return_labels,
-    )
+    cpu_backend = resolve_cpu_backend(backend)
+    find_kwargs: dict[str, Any] = {
+        "image": preproc.image,
+        "p": params,
+        "voxel_dim": preproc.cropped.voxel_um,
+        "intensity": preproc.cropped.raw_roi_volume,
+        "frame": preproc.cropped.frame,
+        "offset": preproc.cropped.voxel_offset_zyx,
+        "return_labels": return_labels,
+    }
+    if cpu_backend != "cpu_opt" and "backend" in inspect.signature(find_blobs).parameters:
+        find_kwargs["backend"] = cpu_backend
+    df, labels, seeds = find_blobs(**find_kwargs)
 
     if include_time:
         df = df.copy()

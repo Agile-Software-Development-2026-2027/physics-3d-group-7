@@ -3,17 +3,18 @@ from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
-from PySide6.QtCore import QObject, Signal
-from PySide6.QtWidgets import QPushButton, QSpinBox
+from PySide6.QtCore import QObject, QRect, Signal
+from PySide6.QtWidgets import QLabel, QPushButton, QSpinBox
 
 from apkit4d.core.frame_range import FrameRange
-from apkit4d.gui.constants import names
+from apkit4d.gui.constants import appearance, names
 from apkit4d.gui.controllers.playback_controller import PlaybackController
 from apkit4d.gui.controllers.video_export_controller import VideoExportController
 from apkit4d.gui.models.pipeline_model import PipelineModel, PipelineStep
 from apkit4d.gui.views.playback.playback_bar import PlaybackBar
 from apkit4d.gui.views.widgets.dialogs.video_export_dialog import VideoExportDialog
 from apkit4d.gui.views.widgets.frames_selector import FramesSelector
+from apkit4d.gui.views.widgets.scroll_area import ModernScrollArea
 from apkit4d.io.czi import CziInfo, CziSource
 
 
@@ -300,6 +301,94 @@ class TestVideoExportExecution:
 
         assert controller.resolution == (1280, 720)
         assert view.screenshot_window_sizes[-1] == (1280, 720)
+
+    def test_dialog_settings_scroll_above_the_buttons(
+        self, pipeline_controller, mock_playback, qtbot
+    ) -> None:
+        controller = VideoExportController(
+            pipeline_controller, playback_controller=mock_playback, view=MockView()
+        )
+        dialog = VideoExportDialog(controller)
+        qtbot.addWidget(dialog)
+
+        area = dialog.findChild(ModernScrollArea)
+        assert area is not None
+        assert area.isAncestorOf(dialog.findChild(FramesSelector, names.VIDEO_EXPORT_FRAME_SELECTOR))
+        assert not area.isAncestorOf(dialog.findChild(QPushButton, names.VIDEO_EXPORT_EXPORT_BUTTON))
+        assert dialog.minimumSizeHint().height() < area.widget().sizeHint().height()
+
+    def test_dialog_keeps_its_size_when_the_preview_arrives(
+        self, pipeline_controller, mock_playback, qtbot
+    ) -> None:
+        controller = VideoExportController(
+            pipeline_controller, playback_controller=mock_playback, view=MockView()
+        )
+        dialog = VideoExportDialog(controller)
+        qtbot.addWidget(dialog)
+        preview = dialog.findChild(QLabel, names.VIDEO_EXPORT_PREVIEW)
+        settings = dialog.findChild(ModernScrollArea).widget()
+        size_before = settings.sizeHint()
+
+        controller.preview_ready.emit(0, np.zeros((1080, 1920, 3), dtype=np.uint8))
+
+        assert not preview.pixmap().isNull()
+        assert settings.sizeHint() == size_before
+
+    @pytest.mark.parametrize("screen_height", [400, 3000], ids=["small screen", "large screen"])
+    def test_dialog_opens_as_tall_as_the_screen_allows(
+        self, pipeline_controller, mock_playback, qtbot, monkeypatch, screen_height: int
+    ) -> None:
+        screen = MagicMock()
+        screen.availableGeometry.return_value = QRect(0, 0, 3000, screen_height)
+        monkeypatch.setattr(VideoExportDialog, "screen", lambda _self: screen)
+        controller = VideoExportController(
+            pipeline_controller, playback_controller=mock_playback, view=MockView()
+        )
+        dialog = VideoExportDialog(controller)
+        qtbot.addWidget(dialog)
+        dialog.show()
+
+        area = dialog.findChild(ModernScrollArea)
+        small_screen = screen_height == 400
+        assert dialog.height() <= screen_height * appearance.DIALOG_SCREEN_SHARE
+        qtbot.waitUntil(lambda: area.verticalScrollBar().isVisible() == small_screen, timeout=1000)
+        assert (area.viewport().height() < area.widget().sizeHint().height()) == small_screen
+
+    def test_dialog_is_as_wide_as_its_settings(self, pipeline_controller, mock_playback, qtbot) -> None:
+        controller = VideoExportController(
+            pipeline_controller, playback_controller=mock_playback, view=MockView()
+        )
+        controller.set_output_path("/a/long/folder/" + "name_" * 30 + "export.mp4")
+        dialog = VideoExportDialog(controller)
+        qtbot.addWidget(dialog)
+        dialog.show()
+
+        area = dialog.findChild(ModernScrollArea)
+        qtbot.waitUntil(
+            lambda: area.viewport().width() >= area.widget().minimumSizeHint().width(), timeout=1000
+        )
+
+        controller.set_output_path("/an/even/longer/folder/" + "name_" * 40 + "export.mp4")
+        qtbot.waitUntil(
+            lambda: area.viewport().width() >= area.widget().minimumSizeHint().width(), timeout=1000
+        )
+
+    def test_dialog_preview_outline_follows_the_ratio_of_the_video(
+        self, pipeline_controller, mock_playback, qtbot
+    ) -> None:
+        controller = VideoExportController(
+            pipeline_controller, playback_controller=mock_playback, view=MockView()
+        )
+        dialog = VideoExportDialog(controller)
+        qtbot.addWidget(dialog)
+        dialog.show()
+        preview = dialog.findChild(QLabel, names.VIDEO_EXPORT_PREVIEW)
+
+        controller.preview_ready.emit(0, np.zeros((2000, 2000, 3), dtype=np.uint8))
+
+        frame = 2 * preview.frameWidth()
+        side = appearance.VIDEO_PREVIEW_SIZE[1]
+        qtbot.waitUntil(lambda: preview.size().toTuple() == (side + frame, side + frame), timeout=1000)
 
     def test_dialog_exit_restores_playback_frame(self, pipeline_controller, mock_playback, qtbot) -> None:
         mock_playback.go_to_frame(6)

@@ -597,3 +597,27 @@ def test_pipeline_requires_an_input(runner):
     result = runner.invoke(cli, ["pipeline"])
     assert result.exit_code == 2
     assert "Specify at least one FILE or use --input-dir" in result.output
+
+
+def test_pipeline_engine_flag_forwards_backend_and_rejects_gpu(runner, tmp_path):
+    from apkit4d.core.models import ExecutionBackend
+
+    czi = tmp_path / "sample.czi"
+    czi.touch()
+    detected = SimpleNamespace(num_blobs=0, num_frames=1, table_path=None, params_path=None)
+
+    with patch("apkit4d.batching.processor.run_batch", return_value=detected) as mock_run:
+        res = runner.invoke(
+            cli,
+            ["pipeline", str(czi), "--only", "detection", "--engine", "cpu-legacy"],
+        )
+
+    assert res.exit_code == 0, res.output
+    assert mock_run.call_args.kwargs["config"].backend == ExecutionBackend.CPU_LEGACY
+
+    res_gpu = runner.invoke(
+        cli,
+        ["pipeline", str(czi), "--only", "detection", "--engine", "gpu"],
+    )
+    assert res_gpu.exit_code != 0
+    assert "GPU execution backend" in res_gpu.output

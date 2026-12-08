@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox
 
+from apkit4d.core.models import ExecutionBackend
 from apkit4d.core.system import clamp_worker_count, default_worker_count
 from apkit4d.gui.constants import texts
 from apkit4d.gui.controllers.appearance_controller import AppearanceController, AppearanceView
@@ -103,13 +104,16 @@ class MainController(QObject):
         self._window = window
         self._frame_loading_config = FrameLoadingConfig()
         self._workers: int = default_worker_count()
+        self._engine: ExecutionBackend = ExecutionBackend.CPU_FAST
         self._file_controller = FileController(window, open_source, self)
         self._playback_controller = PlaybackController(window.playback_bar, self)
         self._theme_controller = ThemeController(app, self)
         self._pipeline_model = PipelineModel(self)
         self._pipeline_controller = PipelineController(self._pipeline_model, window.right_panel, self)
 
-        self._volume_controller = VolumeController(window, view, self) if view is not None else None
+        self._volume_controller = (
+            VolumeController(window, view, self, engine=lambda: self._engine) if view is not None else None
+        )
         if self._volume_controller is not None:
             # the volume controller must know the new recording before the playback goes back to frame 0
             self._file_controller.loaded.connect(self._volume_controller.set_source)
@@ -161,6 +165,7 @@ class MainController(QObject):
                 file_controller=self._file_controller,
                 volume_controller=self._volume_controller,
                 worker_count=lambda: self._workers,
+                engine=lambda: self._engine,
             )
             if self._volume_controller is not None:
                 self._blob_controller.detection_completed.connect(self._on_detection_completed)
@@ -220,6 +225,7 @@ class MainController(QObject):
             file_controller=self._file_controller,
             trajectory_controller=self._trajectory_controller,
             playback_controller=self._playback_controller,
+            engine=lambda: self._engine,
         )
         self._tracking_controller.result_ready.connect(self._on_tracking_completed)
 
@@ -292,6 +298,7 @@ class MainController(QObject):
             show_roi=self._roi_controller.show_roi,
             capture_session=self._capture_analysis_session,
             worker_count=lambda: self._workers,
+            engine=lambda: self._engine,
         )
 
     @property
@@ -398,6 +405,11 @@ class MainController(QObject):
         model.set_detection_params(preset.detection)
         model.set_tracking_params(preset.tracking)
 
+    @property
+    def engine(self) -> ExecutionBackend:
+        """Configured execution engine for preprocessing, detection, and tracking."""
+        return self._engine
+
     def _show_video_export_dialog(self) -> None:
         dialog = VideoExportDialog(self._video_export_controller, self._window)
         dialog.exec()
@@ -421,10 +433,14 @@ class MainController(QObject):
         dialog = PipelineSettingsDialog(
             self._workers,
             self._window,
+            engine=self._engine,
         )
 
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self._workers = clamp_worker_count(dialog.workers())
+            selected_engine = dialog.engine()
+            if isinstance(selected_engine, ExecutionBackend):
+                self._engine = selected_engine
 
     def _refresh_preloading(self) -> None:
         """Update the preload queue according to the playback settings."""

@@ -15,6 +15,8 @@ RefactorNote:
 
 from __future__ import annotations
 
+import queue
+import threading
 from pathlib import Path
 from typing import Any, Final, TextIO
 
@@ -221,6 +223,104 @@ class TableWriter:
         return self.path
 
     def __enter__(self) -> TableWriter:
+        return self
+
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        self.close()
+
+
+class AsyncTableWriter:
+    """Non-blocking background wrapper around ``TableWriter``.
+
+    Queues appended DataFrames onto a bounded FIFO queue drained by a single background
+    consumer thread so Parquet/CSV compression and disk I/O overlap with compute.
+    Any write error raised in the background thread is captured and re-raised on the
+    next ``append()`` or on ``close()``.
+    """
+
+    def __init__(self, path: str | Path, *, max_queue_size: int = 16) -> None:
+        """Initialize the async writer and start its background flush thread.
+
+        Args:
+            path: Destination table file path (``.parquet`` or ``.csv``).
+            max_queue_size: Maximum buffered DataFrames before ``append()`` applies backpressure.
+        """
+        if max_queue_size < 1:
+            raise ValueError("max_queue_size must be >= 1")
+        self._inner = TableWriter(path)
+        self.path = self._inner.path
+        self._queue: queue.Queue[pd.DataFrame | None] = queue.Queue(maxsize=max_queue_size)
+        self._error: BaseException | None = None
+        self._error_lock = threading.Lock()
+        self._n_rows: int = 0
+        self._closed: bool = False
+        self._thread = threading.Thread(
+            target=self._consumer_loop,
+            name=f"AsyncTableWriter-{self.path.name}",
+            daemon=True,
+        )
+        self._thread.start()
+
+    @property
+    def n_rows(self) -> int:
+        """Total number of rows submitted for writing."""
+        return self._n_rows
+
+    def _get_error(self) -> BaseException | None:
+        with self._error_lock:
+            return self._error
+
+    def _set_error(self, exc: BaseException) -> None:
+        with self._error_lock:
+            if self._error is None:
+                self._error = exc
+
+    def _consumer_loop(self) -> None:
+        try:
+            while True:
+                item = self._queue.get()
+                if item is None:
+                    break
+                try:
+                    self._inner.append(item)
+                except BaseException as exc:
+                    self._set_error(exc)
+                    # Drain remaining items until sentinel so producer never blocks on close()
+                    while True:
+                        drained = self._queue.get()
+                        if drained is None:
+                            break
+                    break
+        finally:
+            try:
+                self._inner.close()
+            except BaseException as exc:
+                self._set_error(exc)
+
+    def append(self, df: pd.DataFrame | None) -> None:
+        """Enqueue a batch of rows for background writing."""
+        err = self._get_error()
+        if err is not None:
+            raise err
+        if self._closed:
+            raise ValueError("Cannot append to a closed AsyncTableWriter.")
+        if df is None or len(df) == 0:
+            return
+        self._n_rows += len(df)
+        self._queue.put(df)
+
+    def close(self) -> Path:
+        """Flush all queued batches, join the background thread, and propagate any error."""
+        if not self._closed:
+            self._closed = True
+            self._queue.put(None)
+            self._thread.join()
+        err = self._get_error()
+        if err is not None:
+            raise err
+        return self.path
+
+    def __enter__(self) -> AsyncTableWriter:
         return self
 
     def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:

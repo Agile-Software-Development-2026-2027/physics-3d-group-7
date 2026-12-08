@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from apkit4d.core.frame_range import FrameRange
-from apkit4d.gui.constants import names, texts
+from apkit4d.gui.constants import appearance, names, texts
 from apkit4d.gui.controllers.video_export_controller import (
     DEFAULT_RESOLUTION,
     ENCODERS,
@@ -31,6 +31,7 @@ from apkit4d.gui.controllers.video_export_controller import (
 )
 from apkit4d.gui.views.widgets.frame_slider import FrameSlider
 from apkit4d.gui.views.widgets.frames_selector import FramesSelector
+from apkit4d.gui.views.widgets.scroll_area import ModernScrollArea
 from apkit4d.gui.views.widgets.wheel_guard import install_wheel_guard
 
 
@@ -71,17 +72,13 @@ class VideoExportDialog(QDialog):
         self._completed_output_path: Path | None = None
         self.setObjectName(names.VIDEO_EXPORT_DIALOG)
         self.setWindowTitle(texts.EXPORT_DIALOG_TITLE)
-        self.setMinimumWidth(500)
         self._controller.store_playback_state()
 
         layout = QVBoxLayout(self)
-
-        layout.addWidget(self._build_preview_group())
-        layout.addWidget(self._build_range_group())
-        layout.addWidget(self._build_video_settings_group())
-        layout.addWidget(self._build_output_group())
+        layout.addWidget(self._build_settings_area(), stretch=1)
         layout.addWidget(self._build_progress_section())
         layout.addLayout(self._build_buttons())
+        self._fit_to_screen()
 
         self._sync_from_controller()
         self._connect_controller_signals()
@@ -89,6 +86,39 @@ class VideoExportDialog(QDialog):
         self.finished.connect(lambda _: self._controller.restore_playback())
         self._wheel_guard = install_wheel_guard(self)
         self._request_initial_preview()
+
+    def _build_settings_area(self) -> ModernScrollArea:
+        """
+        Build the preview and the settings inside a scroll area.
+
+        On a small screen the dialog is shorter than its settings: they scroll, while the progress and
+        the buttons below stay visible.
+        """
+        self._settings = QWidget()
+        layout = QVBoxLayout(self._settings)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self._build_preview_group())
+        layout.addWidget(self._build_range_group())
+        layout.addWidget(self._build_video_settings_group())
+        layout.addWidget(self._build_output_group())
+
+        self._settings_area = ModernScrollArea()
+        self._settings_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._settings_area.setWidget(self._settings)
+        return self._settings_area
+
+    def _fit_to_screen(self) -> None:
+        """
+        Open as tall as the settings, when the screen has room for them, or as tall as the screen allows.
+
+        A scroll area asks Qt only for a part of its content, so the dialog would open shorter than its
+        settings even on a large screen.
+        """
+        content = self._settings.sizeHint().height()
+        full_height = self.sizeHint().height() - self._settings_area.sizeHint().height() + content
+        available = self.screen().availableGeometry().height()
+        height = min(full_height, int(available * appearance.DIALOG_SCREEN_SHARE))
+        self.resize(self.sizeHint().width(), height)
 
     def _build_preview_group(self) -> QGroupBox:
         """Build the preview area showing viewport frame screenshots."""
@@ -101,7 +131,17 @@ class VideoExportDialog(QDialog):
         self._preview_label.setFrameShape(QFrame.Shape.Box)  # draw the outline of the preview
         self._preview_label.setFrameShadow(QFrame.Shadow.Plain)
         self._preview_label.setLineWidth(1)
-        layout.addWidget(self._preview_label, alignment=Qt.AlignmentFlag.AlignCenter)
+
+        # the preview arrives after the dialog is open: its room is kept, so the dialog does not grow,
+        # while the outline follows the frame, to show the ratio of the video
+        room = QWidget()
+        width, height = appearance.VIDEO_PREVIEW_SIZE
+        frame = 2 * self._preview_label.frameWidth()
+        room.setMinimumSize(width + frame, height + frame)
+        room_layout = QVBoxLayout(room)
+        room_layout.setContentsMargins(0, 0, 0, 0)
+        room_layout.addWidget(self._preview_label, alignment=Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(room, alignment=Qt.AlignmentFlag.AlignCenter)
         return group
 
     def _build_range_group(self) -> QGroupBox:
@@ -414,8 +454,7 @@ class VideoExportDialog(QDialog):
         bytes_per_line = 3 * w  # three channels RGB
         qimg = QImage(arr.data, w, h, bytes_per_line, QImage.Format.Format_RGB888)
         pixmap = QPixmap.fromImage(qimg).scaled(
-            480,
-            270,
+            *appearance.VIDEO_PREVIEW_SIZE,
             Qt.AspectRatioMode.KeepAspectRatio,
             Qt.TransformationMode.SmoothTransformation,
         )
