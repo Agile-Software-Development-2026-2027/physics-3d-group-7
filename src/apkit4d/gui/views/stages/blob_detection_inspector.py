@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 from apkit4d.core.models import DetectionConfig
 from apkit4d.gui.constants import names, texts
 from apkit4d.gui.theme import DEFAULT_THEME, THEME_COLORS, ThemeColors
+from apkit4d.gui.theme.stylesheet import make_primary
 from apkit4d.gui.views.widgets.v_separator import VSeparator
 from apkit4d.gui.views.widgets.wheel_guard import install_wheel_guard
 
@@ -296,6 +297,7 @@ class BlobDetectionInspector(QWidget):
 
         self._find_blobs_button = QPushButton(texts.INSPECTOR_BUTTON_FIND_BLOBS)
         self._find_blobs_button.setObjectName(names.DETECTION_INSPECTOR_FIND_BLOBS_BUTTON)
+        make_primary(self._find_blobs_button)
         self._find_blobs_button.setToolTip(texts.INSPECTOR_TOOLTIP_FIND_BLOBS)
         self._find_blobs_button.clicked.connect(self.find_blob_clicked.emit)
         form.addRow(self._find_blobs_button)

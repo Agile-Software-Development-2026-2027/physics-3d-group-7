@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 )
 
 from apkit4d.gui.constants import texts
+from apkit4d.gui.theme.stylesheet import make_primary
 
 
 class MultiFilePanel(QWidget):
@@ -36,6 +37,7 @@ class MultiFilePanel(QWidget):
         self.tracking = QCheckBox(texts.MULTI_FILE_TRACKING)
         self.tracking.setChecked(True)
         self.run = QPushButton(texts.MULTI_FILE_RUN)
+        make_primary(self.run)
         self.run.setEnabled(False)
         self.status = QLabel()
         self.status.setWordWrap(True)

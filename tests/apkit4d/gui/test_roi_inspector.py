@@ -255,3 +255,8 @@ class TestRoiInspectorFrames:
 
         panel.set_stages_enabled(True)
         assert selector._start_frame.isEnabled()
+
+
+def test_accept_is_the_main_action(inspector) -> None:
+    primary = [button for button in inspector.findChildren(QPushButton) if button.property("primary")]
+    assert primary == [inspector.findChild(QPushButton, names.ROI_INSPECTOR_ACCEPT_BUTTON)]

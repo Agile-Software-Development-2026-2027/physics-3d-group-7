@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 
 from apkit4d.core.roi import Bounds6D, RegionOfInterest
 from apkit4d.gui.constants import names, texts
+from apkit4d.gui.theme.stylesheet import make_primary
 from apkit4d.gui.views.widgets.frames_selector import FramesSelector
 from apkit4d.gui.views.widgets.v_separator import VSeparator
 from apkit4d.gui.views.widgets.wheel_guard import install_wheel_guard
@@ -122,6 +123,7 @@ class RoiInspector(QWidget):
 
         self._accept_btn = QPushButton(texts.INSPECTOR_BUTTON_ACCEPT_ROI)
         self._accept_btn.setObjectName(names.ROI_INSPECTOR_ACCEPT_BUTTON)
+        make_primary(self._accept_btn)
         self._accept_btn.setToolTip(texts.INSPECTOR_TOOLTIP_ACCEPT_ROI)
         self._accept_btn.clicked.connect(self.accept_roi_clicked.emit)
 

@@ -390,6 +390,15 @@ class TestVideoExportExecution:
         side = appearance.VIDEO_PREVIEW_SIZE[1]
         qtbot.waitUntil(lambda: preview.size().toTuple() == (side + frame, side + frame), timeout=1000)
 
+    def test_dialog_export_is_the_main_action(self, pipeline_controller, mock_playback, qtbot) -> None:
+        controller = VideoExportController(
+            pipeline_controller, playback_controller=mock_playback, view=MockView()
+        )
+        dialog = VideoExportDialog(controller)
+        qtbot.addWidget(dialog)
+        primary = [button for button in dialog.findChildren(QPushButton) if button.property("primary")]
+        assert primary == [dialog.findChild(QPushButton, names.VIDEO_EXPORT_EXPORT_BUTTON)]
+
     def test_dialog_exit_restores_playback_frame(self, pipeline_controller, mock_playback, qtbot) -> None:
         mock_playback.go_to_frame(6)
         controller = VideoExportController(

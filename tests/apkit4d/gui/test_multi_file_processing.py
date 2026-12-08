@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from PySide6.QtCore import QModelIndex, Qt
-from PySide6.QtWidgets import QFileDialog
+from PySide6.QtWidgets import QFileDialog, QPushButton
 
 from apkit4d.core.frame_range import FrameRange
 from apkit4d.core.roi import RegionOfInterest
@@ -13,6 +13,7 @@ from apkit4d.gui.controllers.main_controller import MainController
 from apkit4d.gui.controllers.trajectory_detection import DetectionData
 from apkit4d.gui.models.pipeline_model import PipelineStep
 from apkit4d.gui.views.main_window import MainWindow
+from apkit4d.gui.views.panels.multi_file_panel import MultiFilePanel
 from apkit4d.io.czi import CziInfo
 from apkit4d.io.saved_results import read_saved_results
 from apkit4d.io.session import PrecomputedFrameSource
@@ -345,3 +346,10 @@ def test_multi_file_run_passes_clamped_worker_count(qapp, qtbot, tmp_path, monke
     qtbot.waitUntil(panel.run.isEnabled, timeout=15000)
 
     assert seen_workers == [3]
+
+
+def test_run_is_the_main_action_of_the_multi_file_panel(qtbot) -> None:
+    panel = MultiFilePanel()
+    qtbot.addWidget(panel)
+    primary = [button for button in panel.findChildren(QPushButton) if button.property("primary")]
+    assert primary == [panel.run]
