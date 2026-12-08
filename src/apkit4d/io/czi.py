@@ -1,10 +1,13 @@
+import queue
 import re
 import threading
 import xml.etree.ElementTree as ET
+from collections.abc import Iterable, Iterator
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Any, Protocol
 
 import czifile
 import dask.array as da
@@ -366,6 +369,121 @@ def suggest_z_range(vol: np.ndarray) -> tuple[int, int, np.ndarray]:
         z_min, z_max = 0, n_z - 1
 
     return z_min, z_max, profile
+
+
+class _ReadableFrameSource(Protocol):
+    """Minimal protocol for sequential frame readers supported by ``PrefetchingFrameReader``."""
+
+    def read(self, t: int = 0) -> np.ndarray: ...
+
+
+_PREFETCH_SENTINEL: object = object()
+
+
+class PrefetchingFrameReader:
+    """Asynchronous sequential frame prefetcher backed by a background thread and bounded queue.
+
+    Overlaps CZI disk reads and decompression with downstream CPU/GPU compute by reading
+    up to ``max_prefetch`` frames ahead. Supports early termination via ``close()`` or
+    context-manager exit without deadlocking the producer thread.
+    """
+
+    def __init__(
+        self,
+        source: _ReadableFrameSource,
+        frames: Iterable[int],
+        *,
+        max_prefetch: int = 4,
+    ) -> None:
+        """Initialize the prefetching reader.
+
+        Args:
+            source: Frame source exposing ``read(t) -> np.ndarray`` (e.g. ``CziSource``).
+            frames: Ordered iterable of frame indices to read.
+            max_prefetch: Maximum number of decoded volumes buffered ahead of consumption.
+        """
+        if max_prefetch < 1:
+            raise ValueError("max_prefetch must be >= 1")
+        self._source = source
+        self._frames = list(frames)
+        self._queue: queue.Queue[Any] = queue.Queue(maxsize=max_prefetch)
+        self._stop_event = threading.Event()
+        self._started = False
+        self._closed = False
+        self._thread: threading.Thread | None = None
+
+    def _producer_loop(self) -> None:
+        try:
+            for frame_idx in self._frames:
+                if self._stop_event.is_set():
+                    break
+                volume = self._source.read(frame_idx)
+                while not self._stop_event.is_set():
+                    try:
+                        self._queue.put((frame_idx, volume), timeout=0.05)
+                        break
+                    except queue.Full:
+                        continue
+        except BaseException as exc:
+            while not self._stop_event.is_set():
+                try:
+                    self._queue.put(exc, timeout=0.05)
+                    break
+                except queue.Full:
+                    continue
+        finally:
+            while True:
+                try:
+                    self._queue.put(_PREFETCH_SENTINEL, timeout=0.05)
+                    break
+                except queue.Full:
+                    if self._stop_event.is_set():
+                        # Drain one item so sentinel fits if consumer already stopped
+                        with suppress(queue.Empty):
+                            self._queue.get_nowait()
+
+    def _ensure_started(self) -> None:
+        if not self._started and not self._closed:
+            self._started = True
+            self._thread = threading.Thread(
+                target=self._producer_loop,
+                name="PrefetchingFrameReader",
+                daemon=True,
+            )
+            self._thread.start()
+
+    def __iter__(self) -> Iterator[tuple[int, np.ndarray]]:
+        self._ensure_started()
+        try:
+            while True:
+                item = self._queue.get()
+                if item is _PREFETCH_SENTINEL:
+                    break
+                if isinstance(item, BaseException):
+                    raise item
+                yield item
+        finally:
+            self.close()
+
+    def close(self) -> None:
+        """Stop prefetching early and join the background producer thread."""
+        if self._closed:
+            return
+        self._closed = True
+        self._stop_event.set()
+        if self._thread is not None and self._thread.is_alive():
+            # Drain buffered items so producer can exit immediately
+            while self._thread.is_alive():
+                with suppress(queue.Empty):
+                    self._queue.get_nowait()
+                self._thread.join(timeout=0.05)
+
+    def __enter__(self) -> PrefetchingFrameReader:
+        self._ensure_started()
+        return self
+
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        self.close()
 
 
 def save_cropped_czi() -> Path:

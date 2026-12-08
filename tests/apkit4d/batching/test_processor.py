@@ -271,7 +271,7 @@ class TestBatchProcessor:
             with patch("apkit4d.batching.processor.as_completed", return_value=[future] * 4):
                 processor.process(mock_source, t0=0, t1=3, out_dir=tmp_path)
 
-        mock_cap.assert_called_once_with(3, per_worker_gb=1.2, ram_fraction=0.6)
+        mock_cap.assert_called_once_with(3, per_worker_gb=0.3, ram_fraction=0.6)
 
     def test_batch_processor_runs_sequentially_for_non_file_source(self, tmp_path: Path) -> None:
         """Non-CziSource or non-file sources must not spawn ProcessPoolExecutor workers."""
