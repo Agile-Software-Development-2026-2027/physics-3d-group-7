@@ -247,6 +247,7 @@ class BatchProcessor:
                             pp=self.preproc_params,
                             bp=self.blob_params,
                             roi=roi_used,
+                            backend=self.config.backend,
                         )
                         prepared = _prepare_frame_detections(detections, frame_idx, info.dt_s)
                         active_sink.on_frame_detections(frame_idx, prepared)
@@ -264,6 +265,7 @@ class BatchProcessor:
                             bp_dict,
                             chunk,
                             roi,
+                            backend=self.config.backend,
                         ): chunk
                         for chunk in chunks
                     }
@@ -304,6 +306,7 @@ class BatchProcessor:
                 "workers_used": actual_workers,
                 "worker_capping_reason": reason,
                 "estimated_ram_per_worker_gb": effective_ram_per_worker_gb,
+                "backend": self.config.backend.value,
             }
             return active_sink.finalize(metadata)
         finally:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import logging
 from typing import Any
 
@@ -30,6 +31,28 @@ class _ListFrameSource:
         return self._frames[t]
 
 
+def _call_find_blobs(
+    preproc: NDArray[np.float32],
+    raw: NDArray[Any],
+    det_cfg: Any,
+    voxel_um: tuple[float, float, float],
+    frame_idx: int,
+    backend: str,
+) -> pd.DataFrame:
+    """Invoke ``find_blobs``, forwarding ``backend`` when supported by the installed version."""
+    kwargs: dict[str, Any] = {
+        "image": preproc,
+        "p": det_cfg,
+        "voxel_dim": voxel_um,
+        "intensity": raw,
+        "frame": frame_idx,
+    }
+    if "backend" in inspect.signature(find_blobs).parameters:
+        kwargs["backend"] = backend
+    blobs, _labels, _resp = find_blobs(**kwargs)
+    return blobs
+
+
 def _run_sequential_frames_cpu_ref(
     frames: list[NDArray[Any]],
     voxel_um: tuple[float, float, float],
@@ -42,14 +65,7 @@ def _run_sequential_frames_cpu_ref(
             preprocess(raw, preset.preprocessing, voxel_um, backend="cpu_ref"),
             dtype=np.float32,
         )
-        blobs, _labels, _resp = find_blobs(
-            image=preproc,
-            p=preset.detection,
-            voxel_dim=voxel_um,
-            intensity=raw,
-            frame=frame_idx,
-            backend="cpu_ref",
-        )
+        blobs = _call_find_blobs(preproc, raw, preset.detection, voxel_um, frame_idx, "cpu_ref")
         if not blobs.empty:
             tables.append(blobs)
     if not tables:
@@ -71,14 +87,7 @@ def _run_sequential_frames_cpu_opt(
                 preprocess(raw, preset.preprocessing, voxel_um, backend="cpu_opt"),
                 dtype=np.float32,
             )
-            blobs, _labels, _resp = find_blobs(
-                image=preproc,
-                p=preset.detection,
-                voxel_dim=voxel_um,
-                intensity=raw,
-                frame=frame_idx,
-                backend="cpu_opt",
-            )
+            blobs = _call_find_blobs(preproc, raw, preset.detection, voxel_um, frame_idx, "cpu_opt")
             if not blobs.empty:
                 tables.append(blobs)
     if not tables:

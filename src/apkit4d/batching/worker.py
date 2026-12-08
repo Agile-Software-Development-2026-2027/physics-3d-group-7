@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 import psutil
 
-from apkit4d.core.models import BgMode, DetectionConfig, PreprocessingConfig
+from apkit4d.core.models import BgMode, DetectionConfig, ExecutionBackend, PreprocessingConfig
 from apkit4d.core.roi import RegionOfInterest
 from apkit4d.io.czi import CziSource
 from apkit4d.pipeline.frame_stages import (
@@ -72,6 +72,7 @@ def detect_volume(
     bp: DetectionConfig | dict[str, Any] | None = None,
     roi: RegionOfInterest | dict[str, Any] | Any | None = None,
     include_time: bool = False,
+    backend: ExecutionBackend | str = ExecutionBackend.CPU_FAST,
 ) -> pd.DataFrame:
     """Execute ROI crop -> preprocessing -> blob detection on an already-loaded 3D volume."""
     roi_obj = coerce_roi(roi)
@@ -79,7 +80,7 @@ def detect_volume(
     blob_obj = coerce_blob_params(bp)
 
     cropped = crop_frame(volume, frame=t, voxel_um=voxel_um, roi=roi_obj)
-    preproc = preprocess_frame(cropped, preproc_obj)
+    preproc = preprocess_frame(cropped, preproc_obj, backend=backend)
     result = detect_blobs_in_frame(
         preproc,
         blob_obj,
@@ -87,6 +88,7 @@ def detect_volume(
         include_time=include_time,
         return_labels=False,
         require_normalized=False,
+        backend=backend,
     )
     return result.detections
 
@@ -134,6 +136,7 @@ def detect_frame(
     bp: DetectionConfig | dict[str, Any] | None = None,
     roi: RegionOfInterest | dict[str, Any] | Any | None = None,
     include_time: bool = False,
+    backend: ExecutionBackend | str = ExecutionBackend.CPU_FAST,
 ) -> pd.DataFrame:
     """Execute reading -> ROI crop -> preprocessing -> blob detection on a single frame.
 
@@ -147,6 +150,7 @@ def detect_frame(
         roi: Optional RegionOfInterest (world coordinates, micrometers) or dictionary
             specifying ROI bounds. None processes the whole volume.
         include_time: If True, inserts timestamp 't_s' at column index 1.
+        backend: Execution backend (``ExecutionBackend.CPU_FAST`` or ``ExecutionBackend.CPU_LEGACY``).
 
     Returns:
         DataFrame containing blob detections with DETECTION_COLUMNS.
@@ -164,6 +168,7 @@ def detect_frame(
         bp=bp,
         roi=roi,
         include_time=include_time,
+        backend=backend,
     )
 
 
@@ -177,6 +182,7 @@ def _detect_frames_worker(
     *,
     pp_dict: dict[str, Any] | None = None,
     bp_dict: dict[str, Any] | None = None,
+    backend: ExecutionBackend | str = ExecutionBackend.CPU_FAST,
 ) -> list[pd.DataFrame]:
     """Execute blob detection across a chunk of frames inside a worker process.
 
@@ -194,6 +200,7 @@ def _detect_frames_worker(
         roi: Optional RegionOfInterest bounds specification or dict.
         pp_dict: Backward-compatible alias for pp.
         bp_dict: Backward-compatible alias for bp.
+        backend: Execution backend for preprocessing and detection.
 
     Returns:
         List of detection DataFrames, one per frame.
@@ -216,7 +223,14 @@ def _detect_frames_worker(
     src = CziSource(Path(czi_path), channel=channel)
     try:
         return [
-            detect_frame(src, frame_idx, pp=preproc_params, bp=blob_params, roi=roi_params)
+            detect_frame(
+                src,
+                frame_idx,
+                pp=preproc_params,
+                bp=blob_params,
+                roi=roi_params,
+                backend=backend,
+            )
             for frame_idx in frame_list
         ]
     finally:
