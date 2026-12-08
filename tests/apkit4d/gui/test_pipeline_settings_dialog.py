@@ -1,6 +1,6 @@
 """Tests for the pipeline settings dialog."""
 
-from PySide6.QtWidgets import QComboBox, QDialogButtonBox, QLabel, QSpinBox
+from PySide6.QtWidgets import QComboBox, QDialogButtonBox, QLabel, QPushButton, QSpinBox
 
 from apkit4d.core import system
 from apkit4d.core.models import ExecutionBackend
@@ -64,6 +64,14 @@ def test_pipeline_settings_dialog_restore_defaults_ignores_unpatched_system_cap(
     buttons.button(QDialogButtonBox.StandardButton.RestoreDefaults).click()
 
     assert dialog.workers() == 9
+
+
+def test_ok_is_the_main_action(qtbot) -> None:
+    dialog = PipelineSettingsDialog(workers=2)
+    qtbot.addWidget(dialog)
+    buttons = dialog.findChild(QDialogButtonBox, names.PIPELINE_BUTTONS)
+    primary = [button for button in dialog.findChildren(QPushButton) if button.property("primary")]
+    assert primary == [buttons.button(QDialogButtonBox.StandardButton.Ok)]
 
 
 def test_pipeline_settings_dialog_engine_selector_and_restore_defaults(qtbot, monkeypatch) -> None:
