@@ -2,12 +2,14 @@
 
 import logging
 from functools import partial
+from math import isfinite
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, QSignalBlocker, Signal
 from PySide6.QtWidgets import QMessageBox
 
 from apkit4d.core.frame_range import FrameRange
+from apkit4d.core.models import RoiConfig
 from apkit4d.core.roi import Bounds6D, RegionOfInterest
 from apkit4d.gui.constants import application, texts
 from apkit4d.gui.controllers.file_controller import FileController, FrameSource
@@ -93,6 +95,69 @@ class RoiStageController(QObject):
             self._restore_inspector_to_roi(None)
         else:
             self._apply_roi_to_inspector(roi)
+
+    def apply_preset_roi(self, params: RoiConfig) -> None:
+        """Apply the imported ROI and frame range to the model and UI.
+
+        Args:
+            params: Imported spatial bounds and zero-based, inclusive frame indices.
+                Unset bounds select the full volume or the full frame range.
+
+        Raises:
+            ValueError: If bounds are invalid or require an open recording.
+        """
+        source = self._file_controller.source
+        spatial_bounds = (params.x_min, params.x_max, params.y_min, params.y_max, params.z_min, params.z_max)
+        has_spatial_bounds = any(value is not None for value in spatial_bounds)
+        has_frame_bounds = params.t0 is not None or params.t1 is not None
+        if source is None and (has_spatial_bounds or has_frame_bounds):
+            raise ValueError(texts.PIPELINE_PARAMS_IMPORT_RECORDING)
+
+        # Creating the ROI checks that min <= max on each axis.
+        roi = params.region
+        if has_spatial_bounds and roi is None:
+            raise ValueError(texts.PIPELINE_PARAMS_IMPORT_ROI)
+
+        if roi is not None:
+            for coordinate in roi.bounds:
+                if not isfinite(coordinate):
+                    raise ValueError(texts.PIPELINE_PARAMS_IMPORT_ROI)
+
+        bounds = self.full_volume_bounds
+        # If the recording bounds are known, the imported ROI must fit inside them.
+        if roi is not None and bounds is not None:
+            x_min, x_max, y_min, y_max, z_min, z_max = bounds
+            if not (
+                x_min <= roi.x_min <= roi.x_max <= x_max
+                and y_min <= roi.y_min <= roi.y_max <= y_max
+                and z_min <= roi.z_min <= roi.z_max <= z_max
+            ):
+                raise ValueError(texts.PIPELINE_PARAMS_IMPORT_ROI)
+
+        if has_frame_bounds and (
+            source is None
+            or params.t0 is None
+            or params.t1 is None
+            or not (0 <= params.t0 <= params.t1 < source.info.n_t)
+        ):
+            raise ValueError(texts.PIPELINE_PARAMS_IMPORT_FRAMES)
+
+        # Apply the preset only after both the spatial and temporal bounds pass validation.
+        self.cancel_active_roi_editing()
+        if params != self._pipeline_model.get_roi_params():
+            self._pipeline_model.set_roi_params(params)
+            self._pipeline_model.invalidate_from(PipelineStep.ROI)
+        self.show_roi(roi)
+        if source is not None:
+            frame_range = params.frame_range
+            if self._inspector is not None:
+                selection = frame_range or FrameRange.full(source.info.n_t)
+                # The model already holds the preset. Skip the handler for manual frame edits.
+                with QSignalBlocker(self._inspector):
+                    self._inspector.frames_selector.set_selected_frames(
+                        selection.start_display, selection.end_display
+                    )
+            self._playback_controller.set_frame_range(frame_range)
 
     def cancel_active_roi_editing(self) -> None:
         """Cancel an active DATA_ROI selection/preview if one is currently in progress."""

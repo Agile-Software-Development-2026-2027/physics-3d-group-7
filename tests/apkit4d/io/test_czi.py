@@ -7,7 +7,14 @@ import pytest
 
 from apkit4d.core.frame_range import FrameRange
 from apkit4d.core.roi import RegionOfInterest
-from apkit4d.io.czi import CziInfo, CziSource, _parse_iso, save_cropped_czi, suggest_z_range
+from apkit4d.io.czi import (
+    CziInfo,
+    CziSource,
+    PrefetchingFrameReader,
+    _parse_iso,
+    save_cropped_czi,
+    suggest_z_range,
+)
 
 
 @pytest.fixture
@@ -387,6 +394,46 @@ def test_suggest_z_range_empty_volume():
 
     with pytest.raises(ValueError, match="Volume must not be empty"):
         suggest_z_range(volume)
+
+
+def test_prefetching_frame_reader_order_early_close_and_error():
+    class _FakeSource:
+        def __init__(self, fail_at: int | None = None) -> None:
+            self.fail_at = fail_at
+            self.read_calls: list[int] = []
+
+        def read(self, t: int = 0) -> np.ndarray:
+            self.read_calls.append(t)
+            if self.fail_at is not None and t == self.fail_at:
+                raise RuntimeError(f"read failed at {t}")
+            return np.full((2, 3, 3), t, dtype=np.uint16)
+
+    # Full in-order consumption
+    src = _FakeSource()
+    with PrefetchingFrameReader(src, [0, 1, 2, 3, 4], max_prefetch=2) as reader:
+        out = [(t, int(vol[0, 0, 0])) for t, vol in reader]
+    assert out == [(0, 0), (1, 1), (2, 2), (3, 3), (4, 4)]
+
+    # Early exit does not deadlock the producer thread
+    src_early = _FakeSource()
+    with PrefetchingFrameReader(src_early, range(20), max_prefetch=2) as reader:
+        first_two = []
+        for t, vol in reader:
+            first_two.append((t, int(vol[0, 0, 0])))
+            if len(first_two) == 2:
+                break
+    assert first_two == [(0, 0), (1, 1)]
+
+    # Background read errors propagate cleanly to the consumer
+    src_err = _FakeSource(fail_at=2)
+    with (
+        pytest.raises(RuntimeError, match="read failed at 2"),
+        PrefetchingFrameReader(src_err, [0, 1, 2, 3], max_prefetch=2) as reader,
+    ):
+        list(reader)
+
+    with pytest.raises(ValueError, match="max_prefetch"):
+        PrefetchingFrameReader(src, [0], max_prefetch=0)
 
 
 class _InMemoryVolumeSource:

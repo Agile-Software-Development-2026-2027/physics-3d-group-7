@@ -20,7 +20,12 @@ from apkit4d.analysis.metrics import (
     compute_track_statistics,
     compute_track_statistics_reference,
 )
-from apkit4d.core.models import LinkerType, TrackingConfig
+from apkit4d.core.models import (
+    ExecutionBackend,
+    LinkerType,
+    TrackingConfig,
+    resolve_cpu_backend,
+)
 from apkit4d.tracking.frame_to_frame import (
     link_consecutive_frames,
     link_consecutive_frames_reference,
@@ -113,7 +118,7 @@ class ParticleLinker:
         self,
         config: TrackingConfig | None = None,
         lap_solver: LAPSolver | None = None,
-        backend: TrackingBackend = "cpu_opt",
+        backend: TrackingBackend | ExecutionBackend | str = "cpu_opt",
     ) -> None:
         """Initialize the linker with configuration, LAP solver, and execution backend.
 
@@ -122,17 +127,18 @@ class ParticleLinker:
             lap_solver: Bipartite matching solver callable (used when ``linker_type == LinkerType.LAP``).
                 Defaults to ``solve_sparse_lap`` for ``cpu_opt`` or ``solve_sparse_lap_reference``
                 for ``cpu_ref``.
-            backend: Execution backend (``"cpu_opt"`` exact fast-path default, or ``"cpu_ref"``
-                reference implementation for parity and benchmark comparisons).
+            backend: Execution backend (``"cpu_opt"`` / ``ExecutionBackend.CPU_FAST`` default,
+                or ``"cpu_ref"`` / ``ExecutionBackend.CPU_LEGACY`` reference implementation).
         """
-        if backend not in ("cpu_opt", "cpu_ref"):
-            raise ValueError(f"Unsupported tracking backend '{backend}'; expected 'cpu_opt' or 'cpu_ref'.")
+        resolved_backend = resolve_cpu_backend(backend)
         self.config = config or TrackingConfig()
-        self.backend: TrackingBackend = backend
+        self.backend: TrackingBackend = resolved_backend
         if lap_solver is not None:
             self.lap_solver: LAPSolver = lap_solver
         else:
-            self.lap_solver = solve_sparse_lap_reference if backend == "cpu_ref" else solve_sparse_lap
+            self.lap_solver = (
+                solve_sparse_lap_reference if resolved_backend == "cpu_ref" else solve_sparse_lap
+            )
 
     def link(
         self,

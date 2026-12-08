@@ -23,8 +23,9 @@ from apkit4d.batching.worker import (
     _detect_frames_worker,
     cap_workers,
     detect_frame,
+    estimate_worker_ram_gb,
 )
-from apkit4d.core.models import DetectionConfig, PreprocessingConfig
+from apkit4d.core.models import BgMode, DetectionConfig, PreprocessingConfig
 from apkit4d.core.roi import RegionOfInterest
 from apkit4d.io.czi import CziInfo, CziSource
 
@@ -67,6 +68,25 @@ class TestWorkerHelpers:
         workers, reason = cap_workers(16, per_worker_gb=1.2, ram_fraction=0.6)
         assert workers == 2
         assert "reduced from 16 to 2" in reason
+
+    def test_estimate_worker_ram_gb_scales_with_volume_and_preproc(self) -> None:
+        """Verify dynamic per-worker RAM scales cleanly from small crops to giant volumes."""
+        crop_gb = estimate_worker_ram_gb((21, 150, 150))
+        t3_gb = estimate_worker_ram_gb((95, 512, 512))
+        giant_gb = estimate_worker_ram_gb((200, 1024, 1024))
+
+        assert 0.30 < crop_gb < 0.35
+        assert 0.80 < t3_gb < 1.10
+        assert giant_gb > 5.0
+
+        t3_wide = estimate_worker_ram_gb(
+            (95, 512, 512), preproc=PreprocessingConfig(bg_mode=BgMode.WIDE_GAUSSIAN)
+        )
+        t3_clahe = estimate_worker_ram_gb(
+            (95, 512, 512), preproc=PreprocessingConfig(normalization_enabled=True, clahe_enabled=True)
+        )
+        assert t3_wide > t3_gb
+        assert t3_clahe > t3_wide + 0.5
 
 
 class TestDetectFrame:
