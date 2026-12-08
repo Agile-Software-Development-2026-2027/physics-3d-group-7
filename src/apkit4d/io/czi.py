@@ -19,6 +19,7 @@ from pylibCZIrw import czi as pylibczi
 
 from apkit4d.core.frame_range import FrameRange
 from apkit4d.core.roi import RegionOfInterest
+from apkit4d.gui.constants.application import CZI_SUFFIX
 
 
 @dataclass
@@ -513,7 +514,7 @@ def save_cropped_czi(
     tmp_fd, tmp_name = tempfile.mkstemp(
         dir=dest.parent,
         prefix=f".{dest.stem}_",
-        suffix=".czi",
+        suffix=CZI_SUFFIX,
     )
     os.close(tmp_fd)
     tmp_path = Path(tmp_name)
