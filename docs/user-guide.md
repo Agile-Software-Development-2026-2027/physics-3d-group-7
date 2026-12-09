@@ -17,6 +17,7 @@ The **center panel** lets you drop a file to open and then displays its contents
 > [!TIP]
 > By hovering your mouse cursor on most of the controls, a tooltip will appear with a short description of its functionality.
 
+
 The **right panel** is home to the [pipeline](#running-the-processing-pipeline), consisting of five collapsible sections, each corresponding to a step in the processing pipeline, and each contains a set of controls that allow you to configure the parameters for that specific step. At the bottom end of the panel an interactive summary of the processing is found. This shows the current status of the processing, with estimated time of arrival (ETA) and progress bar.
 
 ![main window](images/user_guide/window_overview.png)
@@ -38,6 +39,10 @@ In the 3D view, you can rotate and zoom the volume by clicking-and-dragging and 
 By clicking on the ▶️ button on a step of the pipeline, you _run_ that step. If that step depends on previous steps being completed you are scheduling the pipeline to run up to that step: the previous steps will start running immediately and in order.
 
 Changing parameters of a step that is required for a later step will invalidate the later steps.
+
+> [!TIP]
+> You can reset most controls to their default value by accessing their context-menu (via right-click).
+> ![Right click menu](images/user_guide/right_click_menu.png)
 
 The steps are color coded to indicate their status:
 

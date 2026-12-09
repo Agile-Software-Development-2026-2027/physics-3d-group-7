@@ -14,6 +14,7 @@ from apkit4d.core.models import DetectionConfig
 from apkit4d.gui.constants import names, texts
 from apkit4d.gui.theme import DEFAULT_THEME, THEME_COLORS, ThemeColors
 from apkit4d.gui.theme.stylesheet import make_primary
+from apkit4d.gui.views.widgets.reset_context_menu import install_reset_context_menu
 from apkit4d.gui.views.widgets.v_separator import VSeparator
 from apkit4d.gui.views.widgets.wheel_guard import install_wheel_guard
 
@@ -162,6 +163,7 @@ class BlobDetectionInspector(QWidget):
         return group, layout
 
     def _build_detection_parameters_section(self):
+        defaults = DetectionConfig()
         group, form = self._create_section(
             texts.INSPECTOR_SECTION_DETECTION_PARAMETERS,
             names.DETECTION_INSPECTOR_DETECTION_PARAMETERS_GROUP,
@@ -170,6 +172,7 @@ class BlobDetectionInspector(QWidget):
         self._diameter_xy = self._create_double_spinbox(
             1, names.DETECTION_INSPECTOR_DIAMETER_XY, minimum=1, maximum=200
         )
+        install_reset_context_menu(self._diameter_xy, defaults.diameter_xy_um, self._diameter_xy.setValue)
         self._add_field(
             form,
             texts.INSPECTOR_LABEL_DIAMETER_XY,
@@ -181,6 +184,7 @@ class BlobDetectionInspector(QWidget):
         self._diameter_z = self._create_double_spinbox(
             1, names.DETECTION_INSPECTOR_DIAMETER_Z, minimum=1, maximum=500
         )
+        install_reset_context_menu(self._diameter_z, defaults.diameter_z_um, self._diameter_z.setValue)
         self._add_field(
             form,
             texts.INSPECTOR_LABEL_DIAMETER_Z,
@@ -191,6 +195,7 @@ class BlobDetectionInspector(QWidget):
 
         self._diameter_z_equals_xy = QCheckBox()
         self._diameter_z_equals_xy.setObjectName(names.DETECTION_INSPECTOR_DIAMETER_Z_EQUALS_XY)
+        install_reset_context_menu(self._diameter_z_equals_xy, False, self._diameter_z_equals_xy.setChecked)
         self._add_field(
             form,
             texts.INSPECTOR_LABEL_DIAMETER_Z_EQUALS_XY,
@@ -210,6 +215,7 @@ class BlobDetectionInspector(QWidget):
             maximum=DetectionConfig.LOG_THRESHOLD_MAX,
             step=0.01,
         )
+        install_reset_context_menu(self._lo_g_threshold, defaults.threshold, self._lo_g_threshold.setValue)
         self._add_field(
             form,
             texts.INSPECTOR_LABEL_LOG_THRESHOLD,
@@ -221,6 +227,7 @@ class BlobDetectionInspector(QWidget):
         self._seed_separation = self._create_double_spinbox(
             0.1, names.DETECTION_INSPECTOR_SEED_SEPARATION, minimum=0.1, maximum=3, step=0.05
         )
+        install_reset_context_menu(self._seed_separation, defaults.split, self._seed_separation.setValue)
         self._add_field(
             form,
             texts.INSPECTOR_LABEL_SEED_SEPARATION,
@@ -232,6 +239,7 @@ class BlobDetectionInspector(QWidget):
         self._boundary = self._create_double_spinbox(
             0.01, names.DETECTION_INSPECTOR_BOUNDARY, minimum=0.01, maximum=0.99, step=0.05
         )
+        install_reset_context_menu(self._boundary, defaults.grow_frac, self._boundary.setValue)
         self._add_field(
             form,
             texts.INSPECTOR_LABEL_BOUNDARY,
@@ -243,6 +251,7 @@ class BlobDetectionInspector(QWidget):
         self._min_volume = self._create_double_spinbox(
             0, names.DETECTION_INSPECTOR_MIN_VOLUME, maximum=10_000_000, step=100
         )
+        install_reset_context_menu(self._min_volume, defaults.min_volume_um3, self._min_volume.setValue)
         self._add_field(
             form,
             texts.INSPECTOR_LABEL_MIN_VOLUME,
@@ -257,6 +266,7 @@ class BlobDetectionInspector(QWidget):
             maximum=1_000_000_000,
             step=1000,
         )
+        install_reset_context_menu(self._max_volume, defaults.max_volume_um3, self._max_volume.setValue)
         self._add_field(
             form,
             texts.INSPECTOR_LABEL_MAX_VOLUME,
@@ -270,6 +280,7 @@ class BlobDetectionInspector(QWidget):
         # execution options
         self._update_on_change = QCheckBox()
         self._update_on_change.setObjectName(names.DETECTION_INSPECTOR_UPDATE_ON_CHANGE)
+        install_reset_context_menu(self._update_on_change, False, self._update_on_change.setChecked)
         self._add_field(
             form,
             texts.INSPECTOR_LABEL_UPDATE_ON_CHANGE,
@@ -287,6 +298,7 @@ class BlobDetectionInspector(QWidget):
 
         self._show_segments = QCheckBox()
         self._show_segments.setObjectName(names.DETECTION_INSPECTOR_SHOW_SEGMENTS)
+        install_reset_context_menu(self._show_segments, False, self._show_segments.setChecked)
         self._add_field(
             form,
             texts.INSPECTOR_LABEL_SHOW_SEGMENTS,

@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 
 from apkit4d.core.models import LinkerType, TrackingConfig
 from apkit4d.gui.constants import names, texts
+from apkit4d.gui.views.widgets.reset_context_menu import install_reset_context_menu
 from apkit4d.gui.views.widgets.segmented_tab_bar import SegmentedTabBar
 from apkit4d.gui.views.widgets.wheel_guard import install_wheel_guard
 
@@ -131,6 +132,7 @@ class TrajectoryLinkingInspector(QWidget):
         self._min_len.setObjectName(names.TRACKING_INSPECTOR_MIN_LEN)
         self._min_len.setRange(2, 1000)
         self._min_len.setValue(config.min_len)
+        install_reset_context_menu(self._min_len, config.min_len, self._min_len.setValue)
         self._min_len.valueChanged.connect(self.min_len_changed.emit)
         self._add_field(form, texts.INSPECTOR_LABEL_MIN_LEN, self._min_len, texts.INSPECTOR_TOOLTIP_MIN_LEN)
 
@@ -138,6 +140,7 @@ class TrajectoryLinkingInspector(QWidget):
         self._max_gap.setObjectName(names.TRACKING_INSPECTOR_MAX_GAP)
         self._max_gap.setRange(0, 100)
         self._max_gap.setValue(config.max_gap)
+        install_reset_context_menu(self._max_gap, config.max_gap, self._max_gap.setValue)
         self._max_gap.valueChanged.connect(self.max_gap_changed.emit)
         self._add_field(form, texts.INSPECTOR_LABEL_MAX_GAP, self._max_gap, texts.INSPECTOR_TOOLTIP_MAX_GAP)
 
@@ -147,6 +150,7 @@ class TrajectoryLinkingInspector(QWidget):
         self._max_speed.setDecimals(2)
         self._max_speed.setSingleStep(10.0)
         self._max_speed.setValue(config.max_speed_um_s)
+        install_reset_context_menu(self._max_speed, config.max_speed_um_s, self._max_speed.setValue)
         self._max_speed.valueChanged.connect(self.max_speed_changed.emit)
         self._add_field(
             form, texts.INSPECTOR_LABEL_MAX_SPEED, self._max_speed, texts.INSPECTOR_TOOLTIP_MAX_SPEED
@@ -166,6 +170,11 @@ class TrajectoryLinkingInspector(QWidget):
         self._greedy_min_len.setObjectName(names.TRACKING_INSPECTOR_GREEDY_MIN_LEN)
         self._greedy_min_len.setRange(2, 1000)
         self._greedy_min_len.setValue(2)
+        install_reset_context_menu(
+            self._greedy_min_len,
+            TrackingConfig.default_for(LinkerType.BROWNIAN).min_len,
+            self._greedy_min_len.setValue,
+        )
         self._greedy_min_len.valueChanged.connect(self.greedy_min_len_changed.emit)
         self._add_field(
             form, texts.INSPECTOR_LABEL_MIN_LEN, self._greedy_min_len, texts.INSPECTOR_TOOLTIP_MIN_LEN
@@ -174,6 +183,9 @@ class TrajectoryLinkingInspector(QWidget):
         self._use_auto_radius = QCheckBox()
         self._use_auto_radius.setObjectName(names.TRACKING_INSPECTOR_AUTO_RADIUS)
         self._use_auto_radius.setChecked(False)
+        install_reset_context_menu(
+            self._use_auto_radius, config.use_auto_radius, self._use_auto_radius.setChecked
+        )
         self._use_auto_radius.toggled.connect(self._on_auto_radius_toggled)
         self._add_field(
             form,
@@ -188,6 +200,7 @@ class TrajectoryLinkingInspector(QWidget):
         self._max_dist.setDecimals(2)
         self._max_dist.setSingleStep(1.0)
         self._max_dist.setValue(config.max_dist_um)
+        install_reset_context_menu(self._max_dist, config.max_dist_um, self._max_dist.setValue)
         self._max_dist.valueChanged.connect(self.max_dist_changed.emit)
         self._add_field(
             form, texts.INSPECTOR_LABEL_MAX_DIST, self._max_dist, texts.INSPECTOR_TOOLTIP_MAX_DIST
@@ -199,6 +212,7 @@ class TrajectoryLinkingInspector(QWidget):
         self._side_fraction.setDecimals(2)
         self._side_fraction.setSingleStep(0.01)
         self._side_fraction.setValue(0.10)
+        install_reset_context_menu(self._side_fraction, config.side_fraction, self._side_fraction.setValue)
         self._side_fraction.valueChanged.connect(self.side_fraction_changed.emit)
         self._add_field(
             form,
@@ -213,6 +227,7 @@ class TrajectoryLinkingInspector(QWidget):
         self._max_angle.setDecimals(1)
         self._max_angle.setSingleStep(5.0)
         self._max_angle.setValue(60.0)
+        install_reset_context_menu(self._max_angle, config.max_angle_deg, self._max_angle.setValue)
         self._max_angle.valueChanged.connect(self.max_angle_changed.emit)
         self._add_field(
             form, texts.INSPECTOR_LABEL_MAX_ANGLE, self._max_angle, texts.INSPECTOR_TOOLTIP_MAX_ANGLE
@@ -224,6 +239,7 @@ class TrajectoryLinkingInspector(QWidget):
         self._inner_fraction.setDecimals(2)
         self._inner_fraction.setSingleStep(0.01)
         self._inner_fraction.setValue(0.10)
+        install_reset_context_menu(self._inner_fraction, config.inner_fraction, self._inner_fraction.setValue)
         self._inner_fraction.valueChanged.connect(self.inner_fraction_changed.emit)
         self._add_field(
             form,

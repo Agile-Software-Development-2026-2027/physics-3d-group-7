@@ -17,6 +17,7 @@ from apkit4d.gui.theme.themes import DEFAULT_THEME, THEME_COLORS
 from apkit4d.gui.views.widgets.accordion import AccordionSection
 from apkit4d.gui.views.widgets.color_button import ColorButton
 from apkit4d.gui.views.widgets.frame_slider import FrameSlider
+from apkit4d.gui.views.widgets.reset_context_menu import install_reset_context_menu
 from apkit4d.visualization.color_mode import TrajectoryColorMode
 
 __all__ = ["AppearanceSection"]
@@ -29,11 +30,14 @@ class AppearanceSection(AccordionSection):
     colormap_chosen = Signal(str)
     opacity_changed = Signal(float)
     background_chosen = Signal(str)
+    background_reset_requested = Signal()
     outline_chosen = Signal(str)
+    outline_reset_requested = Signal()
     trajectory_tail_changed = Signal(int)
     trajectory_color_mode_changed = Signal(object)
     trajectory_colormap_changed = Signal(str)
     trajectory_flat_color_chosen = Signal(str)
+    trajectory_flat_color_reset_requested = Signal()
     blob_size_changed = Signal(float)
     blob_color_chosen = Signal(str)
 
@@ -56,12 +60,18 @@ class AppearanceSection(AccordionSection):
         self._colormap_combo = QComboBox()
         self._colormap_combo.setObjectName(names.COLORMAP_COMBO)
         self._colormap_combo.addItems(list(view_style.COLORMAPS))
+        install_reset_context_menu(
+            self._colormap_combo, view_style.COLORMAPS[0], self._colormap_combo.setCurrentText
+        )
         self._colormap_combo.currentTextChanged.connect(self.colormap_chosen)
 
         self._opacity_slider = FrameSlider(preview=False)
         self._opacity_slider.setObjectName(names.OPACITY_SLIDER)
         self._opacity_slider.setRange(view_style.OPACITY_MIN_PERCENT, view_style.OPACITY_MAX_PERCENT)
         self._opacity_slider.setValue(view_style.OPACITY_DEFAULT_PERCENT)
+        install_reset_context_menu(
+            self._opacity_slider, view_style.OPACITY_DEFAULT_PERCENT, self._opacity_slider.setValue
+        )
         self._opacity_slider.valueChanged.connect(self._on_opacity_moved)
 
         self._opacity_value = QLabel(texts.OPACITY_VALUE.format(percent=view_style.OPACITY_DEFAULT_PERCENT))
@@ -78,10 +88,16 @@ class AppearanceSection(AccordionSection):
 
         self._background_button = ColorButton(texts.DIALOG_BACKGROUND)
         self._background_button.setObjectName(names.BACKGROUND_BUTTON)
+        install_reset_context_menu(
+            self._background_button, None, lambda _default: self.background_reset_requested.emit()
+        )
         self._background_button.color_chosen.connect(self.background_chosen)
 
         self._outline_button = ColorButton(texts.DIALOG_OUTLINE)
         self._outline_button.setObjectName(names.OUTLINE_BUTTON)
+        install_reset_context_menu(
+            self._outline_button, None, lambda _default: self.outline_reset_requested.emit()
+        )
         self._outline_button.color_chosen.connect(self.outline_chosen)
 
         self._add_field(form, texts.BOX_COLORMAP, self._colormap_combo, names.COLORMAP_BOX)
@@ -94,6 +110,11 @@ class AppearanceSection(AccordionSection):
         self._trajectory_tail_spinbox.setRange(view_style.TRAJECTORY_TAIL_MIN, view_style.TRAJECTORY_TAIL_MAX)
         self._trajectory_tail_spinbox.setSpecialValueText(texts.TRAJECTORY_TAIL_ALL)
         self._trajectory_tail_spinbox.setValue(view_style.TRAJECTORY_TAIL_DEFAULT)
+        install_reset_context_menu(
+            self._trajectory_tail_spinbox,
+            view_style.TRAJECTORY_TAIL_DEFAULT,
+            self._trajectory_tail_spinbox.setValue,
+        )
         self._trajectory_tail_spinbox.valueChanged.connect(self.trajectory_tail_changed)
         self._enable_reset_on_empty(
             self._trajectory_tail_spinbox,
@@ -107,16 +128,31 @@ class AppearanceSection(AccordionSection):
             texts.TRAJECTORY_COLOR_TRACK_ID, TrajectoryColorMode.TRACK_ID
         )
         self._trajectory_color_mode_combo.addItem(texts.TRAJECTORY_COLOR_FLAT, TrajectoryColorMode.FLAT)
+        install_reset_context_menu(
+            self._trajectory_color_mode_combo,
+            self._trajectory_color_mode_combo.findData(TrajectoryColorMode.SPEED),
+            self._trajectory_color_mode_combo.setCurrentIndex,
+        )
         self._trajectory_color_mode_combo.currentIndexChanged.connect(self._on_trajectory_color_mode_changed)
 
         self._flat_color_button = ColorButton(texts.FLAT_COLOR_BUTTON)
         self._flat_color_button.setObjectName(names.FLAT_COLOR_BUTTON)
         self._flat_color_button.set_color(view_style.TRAJECTORY_FLAT_COLOR_DEFAULT)
+        install_reset_context_menu(
+            self._flat_color_button,
+            None,
+            lambda _default: self.trajectory_flat_color_reset_requested.emit(),
+        )
         self._flat_color_button.color_chosen.connect(self.trajectory_flat_color_chosen)
 
         self._trajectory_colormap_combo = QComboBox()
         self._trajectory_colormap_combo.setObjectName(names.TRAJECTORY_COLORMAP_COMBO)
         self._trajectory_colormap_combo.addItems(list(view_style.TRAJECTORY_COLORMAPS))
+        install_reset_context_menu(
+            self._trajectory_colormap_combo,
+            view_style.TRAJECTORY_COLORMAPS[0],
+            self._trajectory_colormap_combo.setCurrentText,
+        )
         self._trajectory_colormap_combo.currentTextChanged.connect(self.trajectory_colormap_changed)
 
         self._add_field(
@@ -154,6 +190,9 @@ class AppearanceSection(AccordionSection):
         self._blob_size_spinbox.setSingleStep(view_style.BLOB_SIZE_STEP)
         self._blob_size_spinbox.setDecimals(1)
         self._blob_size_spinbox.setValue(view_style.BLOB_SIZE_DEFAULT)
+        install_reset_context_menu(
+            self._blob_size_spinbox, view_style.BLOB_SIZE_DEFAULT, self._blob_size_spinbox.setValue
+        )
         self._blob_size_spinbox.valueChanged.connect(self.blob_size_changed)
         self._enable_reset_on_empty(
             self._blob_size_spinbox,
@@ -163,6 +202,11 @@ class AppearanceSection(AccordionSection):
         self._blob_color_button = ColorButton(texts.DIALOG_BLOB_COLOR)
         self._blob_color_button.setObjectName(names.BLOB_COLOR_BUTTON)
         self._blob_color_button.set_color(view_style.BLOB_COLOR_DEFAULT)
+        install_reset_context_menu(
+            self._blob_color_button,
+            view_style.BLOB_COLOR_DEFAULT,
+            self.blob_color_chosen.emit,
+        )
         self._blob_color_button.color_chosen.connect(self.blob_color_chosen)
 
         self._add_field(
