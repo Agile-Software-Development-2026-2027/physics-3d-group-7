@@ -29,6 +29,18 @@ dependencies = [
     "imageio-ffmpeg>=0.8.1",
 ]
 
+[project.optional-dependencies]
+gpu-cu12 = ["cupy-cuda12x[ctk]>=14.2.0"]
+gpu-cu13 = ["cupy-cuda13x[ctk]>=14.2.0"]
+
+[tool.uv]
+conflicts = [
+    [
+        { extra = "gpu-cu12" },
+        { extra = "gpu-cu13" },
+    ],
+]
+
 [build-system]
 requires = ["uv_build>=0.13.5,<0.14.0"]
 build-backend = "uv_build"
