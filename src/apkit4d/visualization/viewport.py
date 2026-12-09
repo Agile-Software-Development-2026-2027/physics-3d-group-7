@@ -20,7 +20,6 @@ from apkit4d.visualization.fps_counter import FpsCounter
 from apkit4d.visualization.vis_sub_roi import (
     DEFAULT_OUTSIDE_OPACITY,
     VisSubRoiState,
-    apply_vis_sub_roi_to_trajectories,
     build_sub_roi_blobs_polydata,
     clamp_outside_opacity,
     compute_inside_mask,
@@ -152,6 +151,37 @@ class Viewport(QWidget):
     //VTK::ComputeLighting::Exit
     """
 
+    """
+        now we do the same thing for the trajectories, but we have to use a different hook, 
+        because the trajectories are not rendered with the volume shader, but with the fragment 
+        shader of the lines. so we use the hook VTK::Light::Impl, that is called for each fragment
+        of the lines, and we can modify the final color of the fragment.
+
+        the code we add is in the _TRAJECTORY_SUB_ROI_SNIPPET variable, and it is very similar 
+        to the volume one:
+        -we check if the sub-roi is active
+        -compute the world position of the fragment using the inverse view projection matrix
+        -we check if the world position is inside the sub-roi
+        -apply the outside opacity to the final color if it is not inside the sub-roi
+    """
+    _TRAJECTORY_SUB_ROI_HOOK: str = "//VTK::Light::Impl"
+    _TRAJECTORY_SUB_ROI_SNIPPET: str = """if (u_visRoiEnabled == 1) {
+    vec4 ndc = vec4(
+        (gl_FragCoord.xy - u_vpOrigin) / u_vpSize * 2.0 - 1.0,
+        gl_FragCoord.z * 2.0 - 1.0,
+        1.0
+    );
+    vec4 wp = u_invViewProj * ndc;
+    vec3 worldPos = wp.xyz / wp.w;
+    bool inside = all(greaterThanEqual(worldPos, u_visRoiMin)) &&
+                  all(lessThanEqual(worldPos, u_visRoiMax));
+    if (!inside) {
+        if (u_outsideOpacity <= 0.0) { discard; }
+        fragOutput0.a *= u_outsideOpacity;
+    }
+}
+"""
+
     def __init__(self, parent=None):
         super().__init__(parent)
 
@@ -173,7 +203,6 @@ class Viewport(QWidget):
         self._blobs_inside_mask: np.ndarray | None = None
         self._blob_size = 4.0
         self._blob_color = (255, 0, 0)
-        self._trajectories_source_poly: pv.PolyData | None = None
         self._trajectories_line_width: float = 2.5
 
         # Set the margins to 0 so that we use the entire space
@@ -237,7 +266,19 @@ class Viewport(QWidget):
             bounds=None,
             outside_opacity=DEFAULT_OUTSIDE_OPACITY,
         )
+        # we save the last uniforms used to draw the volume and the trajectories,
+        # so that we don't update them if they are the same
         self._last_volume_sub_roi_uniforms: (
+            tuple[
+                int,
+                int,
+                tuple[float, float, float],
+                tuple[float, float, float],
+                float,
+            ]
+            | None
+        ) = None
+        self._last_trajectories_sub_roi_uniforms: (
             tuple[
                 int,
                 int,
@@ -318,6 +359,7 @@ class Viewport(QWidget):
         render_window = self.plotter.render_window
         if render_window is not None:
             render_window.AddObserver("StartEvent", self._set_volume_quality)
+            render_window.AddObserver("StartEvent", self._sync_trajectories_camera_uniforms)
             render_window.AddObserver("EndEvent", self._on_render_end)
 
         # the wheel events are not here: _stop_wheel_event stops them before they get to this observer,
@@ -1384,14 +1426,24 @@ class Viewport(QWidget):
                 vtk_rgba.Modified()
             self._blobs_poly.Modified()
 
+            # If the mapper input is not the same as the display polydata,
+            # we need to update it as well, i've encountered a bug where
+            # the shape of the array was different and it caused a crash,
+            # so we check for that too
             mapper_input = actor.mapper.GetInput()
             if mapper_input is not None and mapper_input is not self._blobs_poly:
                 mapper_rgba = mapper_input.GetPointData().GetArray("rgba")
-                if mapper_rgba is not None:
+                if mapper_rgba is not None and mapper_input.GetNumberOfPoints() == n_points:
                     mapper_arr = np.asarray(mapper_input.point_data["rgba"])
-                    if not np.shares_memory(mapper_arr, rgba):
+                    if mapper_arr.shape != rgba.shape:
+                        mapper_input.ShallowCopy(self._blobs_poly)
+                    elif not np.shares_memory(mapper_arr, rgba):
                         np.copyto(mapper_arr, rgba)
-                    mapper_rgba.Modified()
+                    updated_rgba = mapper_input.GetPointData().GetArray("rgba")
+                    if updated_rgba is not None:
+                        updated_rgba.Modified()
+                else:
+                    mapper_input.ShallowCopy(self._blobs_poly)
                 mapper_input.Modified()
 
             actor.mapper.Modified()
@@ -1406,6 +1458,11 @@ class Viewport(QWidget):
         )
         self._blobs_poly.shallow_copy(display_poly)
         self._blobs_poly.Modified()
+        # same check as above but if n_points changed
+        mapper_input = actor.mapper.GetInput()
+        if mapper_input is not None and mapper_input is not self._blobs_poly:
+            mapper_input.ShallowCopy(display_poly)
+            mapper_input.Modified()
         actor.mapper.Modified()
         actor.SetVisibility(self._blobs_visible)
 
@@ -1449,6 +1506,12 @@ class Viewport(QWidget):
             self._blobs_poly.shallow_copy(display_poly)
             self._blobs_poly.Modified()
             actor = self.plotter.actors["blobs"]
+            # again, check if the mapper input is not the same as the display polydata,
+            # and if so, update it
+            mapper_input = actor.mapper.GetInput()
+            if mapper_input is not None and mapper_input is not self._blobs_poly:
+                mapper_input.ShallowCopy(display_poly)
+                mapper_input.Modified()
             actor.mapper.Modified()
             actor.SetVisibility(self._blobs_visible)
             self._request_render()
@@ -1494,24 +1557,175 @@ class Viewport(QWidget):
             self.plotter.actors["blobs"].SetVisibility(self._blobs_visible)
             self._request_render()
 
+    def _configure_trajectories_sub_roi_shader(self, actor: pv.Actor) -> None:
+        """Attach the FS-only Visualization Sub-ROI GLSL snippet and default uniforms to tracks."""
+        shader_prop = getattr(actor, "GetShaderProperty", lambda: None)()
+        if shader_prop is not None and hasattr(shader_prop, "AddFragmentShaderReplacement"):
+            # Clear any previous Sub-ROI shader snippet to avoid duplicates
+            # and add the new one, which is a no-op if the snippet is already present
+            shader_prop.ClearFragmentShaderReplacement(self._TRAJECTORY_SUB_ROI_HOOK, False)
+            shader_prop.AddFragmentShaderReplacement(
+                self._TRAJECTORY_SUB_ROI_HOOK,
+                False,
+                self._TRAJECTORY_SUB_ROI_SNIPPET,
+                False,
+            )
+
+        # get the shader uniforms and initialize them to default values,
+        # which will be updated before rendering
+        uniforms = (
+            shader_prop.GetFragmentCustomUniforms()
+            if shader_prop is not None and hasattr(shader_prop, "GetFragmentCustomUniforms")
+            else None
+        )
+        if uniforms is not None:
+            uniforms.SetUniformi("u_visRoiEnabled", 0)
+            uniforms.SetUniform3f("u_visRoiMin", [0.0, 0.0, 0.0])
+            uniforms.SetUniform3f("u_visRoiMax", [0.0, 0.0, 0.0])
+            uniforms.SetUniformf("u_outsideOpacity", 1.0)
+            uniforms.SetUniformMatrix4x4(
+                "u_invViewProj",
+                [
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0,
+                ],
+            )
+            uniforms.SetUniform2f("u_vpOrigin", [0.0, 0.0])
+            uniforms.SetUniform2f("u_vpSize", [1.0, 1.0])
+
+        # reset the uniform cache so the next sync will always update the shader uniforms
+        self._last_trajectories_sub_roi_uniforms = None
+
+    def _sync_trajectories_camera_uniforms(self, _obj: object, _event: str) -> None:
+        """Update inverse view-projection and viewport uniforms before rendering trajectories.
+
+        the idea is to get the current camera projection matrix and the viewport size and origin,
+        and then compute the inverse of the projection matrix, which is needed for the shader to
+        correctly transform the world coordinates of the trajectories into screen space.
+
+        ps. help me i hate optimization and linear algebra, this is Orlando's fault
+        """
+        plotter = getattr(self, "plotter", None)
+        if plotter is None or plotter.render_window is None or plotter.renderer is None:
+            return
+
+        # if no tracks we exit
+        actor = plotter.actors.get("tracks_highlighted")
+        if actor is None:
+            return
+
+        # if the sub_roi is not enabled or the bounds are None we exit
+        state = self._vis_sub_roi_state
+        if not state.enabled or state.bounds is None:
+            return
+
+        renderer = plotter.renderer
+        # guard against zero-sized viewport, which can happen during window
+        # resizing or when the plotter is hidden
+        w, h = renderer.GetSize()
+        if w <= 0 or h <= 0:
+            return
+
+        # fetch the shader property and its fragment custom uniforms, if available
+        shader_prop = getattr(actor, "GetShaderProperty", lambda: None)()
+        uniforms = (
+            shader_prop.GetFragmentCustomUniforms()
+            if shader_prop is not None and hasattr(shader_prop, "GetFragmentCustomUniforms")
+            else None
+        )
+        if uniforms is None:
+            return
+
+        # force VTK to recompute the camera clipping range and get the current
+        # composite projection matrix
+        renderer.ResetCameraClippingRange()
+        mat = plotter.camera.GetCompositeProjectionTransformMatrix(
+            renderer.GetTiledAspectRatio(),
+            -1.0,
+            1.0,
+        )
+        arr = np.array(
+            [[mat.GetElement(r, c) for c in range(4)] for r in range(4)],
+            dtype=np.float64,
+        )
+        try:
+            # computer the matrix the shader needs, im honestly scared of math
+            inv_t = np.linalg.inv(arr).T.astype(np.float32).ravel().tolist()
+        except np.linalg.LinAlgError:
+            return
+
+        # we get the origin of the viwport and set the uniforms for the shader
+        ox, oy = renderer.GetOrigin()
+        uniforms.SetUniformMatrix4x4("u_invViewProj", inv_t)
+        uniforms.SetUniform2f("u_vpOrigin", [float(ox), float(oy)])
+        uniforms.SetUniform2f("u_vpSize", [float(w), float(h)])
+
     def _sync_trajectories_sub_roi(self, *, state: VisSubRoiState | None = None) -> None:
-        """Rebuild display trajectory geometry from immutable source copy without recreating actor."""
-        if (
-            self._trajectories_source_poly is None
-            or self._trajectories_poly is None
-            or "tracks_highlighted" not in self.plotter.actors
-        ):
+        """Transfer the current Sub-ROI state in world coordinates to the trajectories shader."
+
+        takes an optional state argument, when _apply_vis_sub_roi_state calls this function
+        it passes the new state, otherwise it uses the current state of the viewport.
+        so that the already clamped VisSubRoiState is not clamped twice
+        """
+
+        # as always early exits
+
+        actor = self.plotter.actors.get("tracks_highlighted")
+        if actor is None:
+            return
+
+        shader_prop = getattr(actor, "GetShaderProperty", lambda: None)()
+        uniforms = (
+            shader_prop.GetFragmentCustomUniforms()
+            if shader_prop is not None and hasattr(shader_prop, "GetFragmentCustomUniforms")
+            else None
+        )
+        if uniforms is None:
             return
 
         effective = state if state is not None else self._effective_vis_sub_roi_state()
-        display_poly = apply_vis_sub_roi_to_trajectories(
-            self._trajectories_source_poly,
-            effective,
-        )
-        self._trajectories_poly.shallow_copy(display_poly)
-        self._trajectories_poly.Modified()
-        actor = self.plotter.actors["tracks_highlighted"]
-        actor.GetProperty().SetLineWidth(self._trajectories_line_width)
+        active = bool(effective.enabled and effective.bounds is not None)
+        # unpack the 6D bounds into 3D min and max
+        # unlike the volume shader gere we dont need normalized coordinates,
+        # the trajectories are already in world space
+        if active and effective.bounds is not None:
+            x0, x1, y0, y1, z0, z1 = effective.bounds
+            u_min = (float(x0), float(y0), float(z0))
+            u_max = (float(x1), float(y1), float(z1))
+        else:
+            u_min = (0.0, 0.0, 0.0)
+            u_max = (0.0, 0.0, 0.0)
+
+        enabled_i = 1 if active else 0
+        outside_opacity = float(effective.outside_opacity)
+        # by default an actor with opacity < 1.0 is considered translucent,
+        # but we want to force it to be treated as opaque
+        actor.SetForceTranslucent(bool(active and outside_opacity < 1.0))
+
+        # cache the last uniforms
+        uniform_key = (id(actor), enabled_i, u_min, u_max, outside_opacity)
+        if self._last_trajectories_sub_roi_uniforms == uniform_key:
+            return
+
+        uniforms.SetUniformi("u_visRoiEnabled", enabled_i)
+        uniforms.SetUniform3f("u_visRoiMin", [u_min[0], u_min[1], u_min[2]])
+        uniforms.SetUniform3f("u_visRoiMax", [u_max[0], u_max[1], u_max[2]])
+        uniforms.SetUniformf("u_outsideOpacity", outside_opacity)
+        self._last_trajectories_sub_roi_uniforms = uniform_key
 
     def show_trajectories(
         self,
@@ -1524,36 +1738,52 @@ class Viewport(QWidget):
             self.clear_trajectories()
             return
 
-        self._trajectories_source_poly = highlighted.copy(deep=True)
         self._trajectories_line_width = float(line_width)
-        display_poly = apply_vis_sub_roi_to_trajectories(
-            self._trajectories_source_poly,
-            self._effective_vis_sub_roi_state(),
-        )
+        # lightweight wrapper to share highlighted's underlying point/line/color memory buffers
+        # while giving us a separate PolyData wrapper so setting active scalars or adding "rgb"
+        # does not mutate the caller's highlighted object
+        display_poly = pv.PolyData()
+        display_poly.shallow_copy(highlighted)
+        if "rgb" not in display_poly.point_data:
+            if "rgba" not in display_poly.point_data:
+                raise ValueError("Trajectory PolyData must contain 'rgb' or 'rgba' point_data.")
+            rgb = np.ascontiguousarray(np.asarray(display_poly.point_data["rgba"], dtype=np.uint8)[:, :3])
+            display_poly.point_data["rgb"] = rgb
+        display_poly.set_active_scalars("rgb", preference="point")
 
         if self._trajectories_poly is not None and "tracks_highlighted" in self.plotter.actors:
             self._trajectories_poly.shallow_copy(display_poly)
             self._trajectories_poly.Modified()
             actor = self.plotter.actors["tracks_highlighted"]
+            # if the mapper input is not the same as the display polydata,
+            # we need to update it as well
+            mapper_input = actor.mapper.GetInput()
+            if mapper_input is not None and mapper_input is not self._trajectories_poly:
+                mapper_input.ShallowCopy(display_poly)
+                mapper_input.Modified()
+            actor.mapper.Modified()
             actor.GetProperty().SetLineWidth(self._trajectories_line_width)
+            self._sync_trajectories_sub_roi()
             self._request_render()
             return
 
         self._trajectories_poly = display_poly
-        self.plotter.add_mesh(
+        actor = self.plotter.add_mesh(
             self._trajectories_poly,
-            scalars="rgba",
-            rgba=True,
+            scalars="rgb",
+            rgb=True,
             line_width=self._trajectories_line_width,
             show_scalar_bar=False,
             name="tracks_highlighted",
             render=False,
         )
+        self._configure_trajectories_sub_roi_shader(actor)
+        self._sync_trajectories_sub_roi()
         self._request_render()
 
     def clear_trajectories(self) -> None:
         """Remove rendered trajectory polyline actors from the 3D scene."""
-        self._trajectories_source_poly = None
+        self._last_trajectories_sub_roi_uniforms = None
         if "tracks_highlighted" in self.plotter.actors:
             self.plotter.remove_actor("tracks_highlighted", render=False)
             self._trajectories_poly = None
@@ -1574,7 +1804,6 @@ class Viewport(QWidget):
         self._volume_mapper = None
         self._blobs_source_poly = None
         self._blobs_inside_mask = None
-        self._trajectories_source_poly = None
         self._blobs_poly = None
         self._trajectories_poly = None
         self.volume_center = None
@@ -1587,6 +1816,7 @@ class Viewport(QWidget):
             outside_opacity=DEFAULT_OUTSIDE_OPACITY,
         )
         self._last_volume_sub_roi_uniforms = None
+        self._last_trajectories_sub_roi_uniforms = None
         self._disable_roi_box_widget()
         self._disable_vis_sub_roi_box_widget()
         self._scalar_bar_mode = ScalarBarMode.VOLUME

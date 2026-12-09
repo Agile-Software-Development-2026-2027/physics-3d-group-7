@@ -29,6 +29,7 @@ from apkit4d.gui.controllers.video_export_controller import (
     ENCODERS,
     VideoExportController,
 )
+from apkit4d.gui.theme.stylesheet import make_primary
 from apkit4d.gui.views.widgets.frame_slider import FrameSlider
 from apkit4d.gui.views.widgets.frames_selector import FramesSelector
 from apkit4d.gui.views.widgets.scroll_area import ModernScrollArea
@@ -267,6 +268,7 @@ class VideoExportDialog(QDialog):
 
         self._export_button = QPushButton(texts.EXPORT_BUTTON_EXPORT)
         self._export_button.setObjectName(names.VIDEO_EXPORT_EXPORT_BUTTON)
+        make_primary(self._export_button)
         layout.addWidget(self._export_button)
 
         self._open_output_folder_button = QPushButton(texts.EXPORT_BUTTON_OPEN_FOLDER)

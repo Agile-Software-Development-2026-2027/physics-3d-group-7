@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
 
 from apkit4d.core.models import DetectionConfig
 from apkit4d.gui.constants import names, texts
-from apkit4d.gui.theme import DEFAULT_THEME, THEME_COLORS, ThemeColors
+from apkit4d.gui.theme.stylesheet import make_primary, make_warning
 from apkit4d.gui.views.widgets.v_separator import VSeparator
 from apkit4d.gui.views.widgets.wheel_guard import install_wheel_guard
 
@@ -59,7 +59,6 @@ class BlobDetectionInspector(QWidget):
         self._main_layout.setSpacing(12)
 
         self._build_detection_parameters_section()
-        self.apply_theme(THEME_COLORS[DEFAULT_THEME])
         self._wheel_guard = install_wheel_guard(self)
 
     @property
@@ -281,6 +280,7 @@ class BlobDetectionInspector(QWidget):
         self._update_on_change_info.setObjectName("blob_detection_inspector_update_on_change_info")
         self._update_on_change_info.setContentsMargins(10, 0, 10, 0)
         self._update_on_change_info.setWordWrap(True)
+        make_warning(self._update_on_change_info)
         self._update_on_change_info.setVisible(False)
         form.addRow(self._update_on_change_info)
 
@@ -296,12 +296,14 @@ class BlobDetectionInspector(QWidget):
 
         self._find_blobs_button = QPushButton(texts.INSPECTOR_BUTTON_FIND_BLOBS)
         self._find_blobs_button.setObjectName(names.DETECTION_INSPECTOR_FIND_BLOBS_BUTTON)
+        make_primary(self._find_blobs_button)
         self._find_blobs_button.setToolTip(texts.INSPECTOR_TOOLTIP_FIND_BLOBS)
         self._find_blobs_button.clicked.connect(self.find_blob_clicked.emit)
         form.addRow(self._find_blobs_button)
 
         self._find_blob_button_info = QLabel(texts.INSPECTOR_BUTTON_DISABLED_INFO)
         self._find_blob_button_info.setWordWrap(True)
+        make_warning(self._find_blob_button_info)
         self._find_blob_button_info.setContentsMargins(10, 0, 10, 0)
         self._find_blob_button_info.setVisible(False)
         form.addRow(self._find_blob_button_info)
@@ -411,7 +413,3 @@ class BlobDetectionInspector(QWidget):
         ):
             widget.setEnabled(enabled)
         self._diameter_z.setEnabled(enabled and not self._diameter_z_equals_xy.isChecked())
-
-    def apply_theme(self, colors: ThemeColors) -> None:
-        self._update_on_change_info.setStyleSheet(f"color: {colors.danger}")
-        self._find_blob_button_info.setStyleSheet(f"color: {colors.danger}")

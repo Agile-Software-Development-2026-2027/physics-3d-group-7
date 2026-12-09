@@ -5,19 +5,33 @@ Unit tests for the stylesheet of the whole application.
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import QRect, QSize, Qt
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QComboBox, QLabel, QProgressBar, QPushButton, QStyledItemDelegate
+from PySide6.QtWidgets import (
+    QComboBox,
+    QDoubleSpinBox,
+    QLabel,
+    QProgressBar,
+    QPushButton,
+    QSpinBox,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionSpinBox,
+)
 
-from apkit4d.gui.constants import names
+from apkit4d.gui.constants import appearance, names
 from apkit4d.gui.theme import tokens
 from apkit4d.gui.theme.apply import apply_theme, build_palette
-from apkit4d.gui.theme.colors import plain_button_colors
-from apkit4d.gui.theme.stylesheet import build_stylesheet
+from apkit4d.gui.theme.colors import focus_pen, plain_button_colors, primary_button_colors
+from apkit4d.gui.theme.stylesheet import build_stylesheet, make_primary, make_warning
 from apkit4d.gui.theme.themes import DARK_COLORS, LIGHT_COLORS, THEME_COLORS, Theme
+from apkit4d.gui.views.widgets.accordion import AccordionSection
 from apkit4d.gui.views.widgets.color_button import ColorButton
 from apkit4d.gui.views.widgets.icon_button import IconButton
 from apkit4d.gui.views.widgets.icons import Icon
+from apkit4d.gui.views.widgets.number_stepper import NumberStepper
 from apkit4d.gui.views.widgets.scroll_area import ModernScrollArea
+from tests.apkit4d.gui.helper import painted_color
 
 THEMES = pytest.mark.parametrize("theme", [Theme.LIGHT, Theme.DARK], ids=["light", "dark"])
 
@@ -78,6 +92,115 @@ def test_standard_controls_have_the_height_of_the_token(qapp, qtbot) -> None:
         qtbot.addWidget(widget)
         widget.show()
         assert widget.sizeHint().height() == tokens.CONTROL_HEIGHT
+
+
+def test_number_fields_have_the_frame_of_the_fields(qapp, qtbot) -> None:
+    apply_theme(qapp, Theme.DARK)
+    for field in (QSpinBox(), QDoubleSpinBox()):
+        qtbot.addWidget(field)
+        field.show()
+        assert field.height() == tokens.CONTROL_HEIGHT
+        assert painted_color(field, field.width() // 2, 3) == DARK_COLORS.button  # above the number
+
+
+def test_number_fields_have_minus_on_the_left_and_plus_on_the_right(qapp, qtbot) -> None:
+    apply_theme(qapp, Theme.DARK)
+    field = QSpinBox()
+    field.setRange(0, 99999)
+    field.setValue(5)
+    qtbot.addWidget(field)
+    field.resize(field.minimumSizeHint())
+    field.show()
+    option = QStyleOptionSpinBox()
+    field.initStyleOption(option)
+
+    def button(control: QStyle.SubControl) -> QRect:
+        return field.style().subControlRect(QStyle.ComplexControl.CC_SpinBox, option, control, field)
+
+    minus, plus = button(QStyle.SubControl.SC_SpinBoxDown), button(QStyle.SubControl.SC_SpinBoxUp)
+    assert (
+        minus.size() == plus.size() == QSize(appearance.STEPPER_BUTTON_SIZE, appearance.STEPPER_BUTTON_SIZE)
+    )
+    assert minus.right() < field.width() // 2 < plus.left()
+    text = field.lineEdit().geometry()  # even at the smallest width, the number is between the buttons
+    assert minus.right() < text.left() and text.right() < plus.left() + 1
+    assert field.alignment() == Qt.AlignmentFlag.AlignCenter
+
+    qtbot.mouseClick(field, Qt.MouseButton.LeftButton, pos=minus.center())
+    assert field.value() == 4
+    qtbot.mouseClick(field, Qt.MouseButton.LeftButton, pos=plus.center())
+    assert field.value() == 5
+
+
+def test_number_stepper_keeps_its_own_frame(qapp, qtbot) -> None:
+    apply_theme(qapp, Theme.DARK)
+    stepper = NumberStepper(width=148, decimals=0, step=1)
+    qtbot.addWidget(stepper)
+    stepper.show()
+    inner = stepper.findChild(QDoubleSpinBox)
+    # the rule of the number fields skips the field inside: no border of its own between - and the number
+    assert painted_color(stepper, inner.x(), stepper.height() // 2) == DARK_COLORS.button
+
+
+@THEMES
+def test_primary_button_has_the_colors_of_the_play_button(qapp, qtbot, theme: Theme) -> None:
+    apply_theme(qapp, theme)
+    palette = build_palette(THEME_COLORS[theme])
+    plain, primary, disabled = QPushButton("Reset"), QPushButton("Export"), QPushButton("Run")
+    make_primary(primary)
+    make_primary(disabled)
+    disabled.setEnabled(False)
+    for button in (plain, primary, disabled):
+        qtbot.addWidget(button)
+        button.resize(160, tokens.CONTROL_HEIGHT)
+        button.show()
+
+    def background(button: QPushButton) -> str:
+        return painted_color(button, button.width() // 2, 3)  # above the text
+
+    def colors(**state: bool) -> QColor:
+        return primary_button_colors(palette, **state)[0]
+
+    assert background(plain) == THEME_COLORS[theme].button
+    assert background(primary) == colors(enabled=True, down=False, hovered=False).name()
+    assert background(disabled) == colors(enabled=False, down=False, hovered=False).name()
+
+
+@THEMES
+def test_warning_text_has_the_danger_color_of_the_theme(qapp, qtbot, theme: Theme) -> None:
+    apply_theme(qapp, theme)
+    plain, warning = QLabel("Status"), QLabel("Normalize the volume")
+    make_warning(warning)
+    for label in (plain, warning):
+        qtbot.addWidget(label)
+        label.show()
+    # the labels of a section have their own rule, which the warnings must win over
+    section, in_section = AccordionSection("Blob detection"), QLabel("Normalize the volume")
+    make_warning(in_section)
+    section.add_widget(in_section)
+    qtbot.addWidget(section)
+    section.set_expanded(True, animate=False)
+    section.show()
+
+    def ink(label: QLabel) -> str:
+        return label.palette().color(label.foregroundRole()).name()
+
+    assert ink(plain) == THEME_COLORS[theme].window_text
+    assert ink(warning) == THEME_COLORS[theme].danger
+    assert ink(in_section) == THEME_COLORS[theme].danger
+
+
+def test_primary_button_with_the_focus_has_the_ring_of_the_play_button(qapp, qtbot) -> None:
+    apply_theme(qapp, Theme.DARK)
+    button = QPushButton("Export")
+    make_primary(button)
+    qtbot.addWidget(button)
+    button.resize(160, tokens.CONTROL_HEIGHT)
+    button.show()
+    button.setFocus()
+    qtbot.waitUntil(button.hasFocus)
+    ring = focus_pen(build_palette(DARK_COLORS), primary=True).color().name()
+    assert painted_color(button, button.width() // 2, 0) == ring
 
 
 def test_flat_buttons_and_painted_buttons_are_left_alone(qapp, qtbot) -> None:

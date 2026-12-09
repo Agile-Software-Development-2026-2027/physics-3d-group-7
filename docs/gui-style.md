@@ -123,15 +123,16 @@ Rules:
 ## The stylesheet
 
 `build_stylesheet(palette, theme)` returns one stylesheet for the whole application, set by
-`apply_theme`. It is made of parts, one function each: `_buttons`, `_fields`, `_drop_surface`,
-`_group_boxes`, `_feedback` (progress bars), `_scroll_bars`, `_sections` (the collapsible sections of
-the side panels) and `_right_panel`.
+`apply_theme`. It is made of parts, one function each: `_buttons`, `_fields`, `_number_fields`,
+`_drop_surface`, `_group_boxes`, `_feedback` (progress bars), `_scroll_bars`, `_sections` (the
+collapsible sections of the side panels) and `_right_panel`.
 
 It styles two kinds of widgets:
 
-- the **standard Qt controls**, by class: push buttons, drop-down lists, text fields, group boxes,
-  progress bars, scroll bars. Only the exact classes are styled (`.QPushButton`, not `QPushButton`),
-  so a subclass that paints itself is not touched;
+- the **standard Qt controls**, by class: push buttons, drop-down lists, text fields, number fields
+  (with the - and + of the playback bar), group boxes, progress bars, scroll bars. Only the exact
+  classes are styled (`.QPushButton`, not `QPushButton`), so a subclass that paints itself is not
+  touched;
 - the **components with their own look**, by object name: `QFrame#accordion_header_frame`,
   `QPushButton#play_stage_button`, ... The object names are constants in `constants/names/`.
 
@@ -142,8 +143,8 @@ theme without any code in the widget.
 
 Follow these steps, in this order:
 
-1. **Use a standard control** (`QPushButton`, `QComboBox`, `QLineEdit`, `QGroupBox`, ...) when one does
-   the job: it already has the look of the playback bar, nothing to do.
+1. **Use a standard control** (`QPushButton`, `QComboBox`, `QLineEdit`, `QSpinBox`, `QGroupBox`, ...) when
+   one does the job: it already has the look of the playback bar, nothing to do.
 2. **Give the component an object name** from `constants/names/` and **write its rules in
    `stylesheet.py`**, in an existing part or in a new `_part(palette)` added to `build_stylesheet`. Use
    the tokens for the sizes and the palette or `colors.py` for the colors. Do not call `setStyleSheet`
@@ -171,6 +172,18 @@ QFrame#accordion_header_frame[status="running"] {
 }
 ```
 
+The **main action** of a panel or of a dialog, the button that does what it is for ("Export", "OK",
+"Find blobs", "Accept", "Run"), is a push button marked with `make_primary(button)`: the stylesheet
+fills it with the accent color, like the play button of the playback bar. A panel or a dialog has one
+for each separate task it offers, usually just one (the ROI inspector has two: "Accept" for the
+selection and "Save Cropped CZI" for the file); the other buttons stay plain, so the eye goes to the
+main actions first.
+
+A **warning text**, a label that tells the user why something cannot be done (such as "Normalize the
+volume to enable this button" in the blob detection inspector), is marked with `make_warning(label)`:
+the stylesheet gives it the danger color of the theme. The view does not call `setStyleSheet` with a
+color, so the text changes color with the theme like the rest of the interface.
+
 ## Tests
 
 - To test the look of a widget, check the **painted color** with `painted_color(widget, x, y)` of
@@ -183,8 +196,6 @@ QFrame#accordion_header_frame[status="running"] {
 
 - **Widgets that paint themselves** (the buttons and the slider of the playback bar, `NumberStepper`,
   the dividers): the stylesheet skips them, they use the functions of `colors.py`.
-- **Number fields with arrows** (`QSpinBox`, `QDoubleSpinBox`): they keep the look of Qt (Fusion) with
-  the colors of the palette.
 - **The 3D view and the plots**: they are not Qt controls, they follow the theme through
   `theme_changed` and `apply_theme`.
 
@@ -192,10 +203,6 @@ QFrame#accordion_header_frame[status="running"] {
 
 These steps of the unification were left out to keep the pull requests small:
 
-- **Number fields**: replace `QSpinBox` and `QDoubleSpinBox` in the inspectors, the appearance section
-  and the dialogs with `NumberStepper`, which has the - and + buttons of the playback bar.
-- **Primary buttons**: give the main action of a panel or dialog (for example "Find blobs" or "Export")
-  the accent color of the play button, through a property read by the stylesheet.
 - **Labels**: align the labels of the forms of the inspectors in the same way, with the spacing of
   the tokens.
 - **Histograms**: take the colors and fonts of the pyqtgraph plots from the palette and the tokens,
@@ -206,5 +213,3 @@ These steps of the unification were left out to keep the pull requests small:
   controller class from `controllers/video_export_controller.py`, against the rule that views know
   nothing about controllers; the constants could move to `constants/` and the dialog receive what it
   needs.
-- **Warning texts**: the warnings of the blob detection inspector still call `setStyleSheet` with the
-  danger color; they could become a rule of the stylesheet with an object name or a property.

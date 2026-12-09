@@ -4,22 +4,25 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import numpy as np
 import pytest
 from PySide6.QtCore import QObject, Signal
-from PySide6.QtWidgets import QDoubleSpinBox, QFileDialog, QLabel, QPushButton, QWidget
+from PySide6.QtWidgets import QDoubleSpinBox, QFileDialog, QLabel, QMessageBox, QPushButton, QWidget
 
 from apkit4d.core.frame_range import FrameRange
 from apkit4d.core.models import RoiConfig
-from apkit4d.core.roi import RegionOfInterest
+from apkit4d.core.roi import RegionOfInterest, voxel_center_bounds
 from apkit4d.gui.constants import names, texts
 from apkit4d.gui.controllers.pipeline_controller import PipelineController
 from apkit4d.gui.controllers.playback_controller import PlaybackController
 from apkit4d.gui.controllers.roi_controller import RoiStageController
+from apkit4d.gui.controllers.task_runner import wait_for_background_tasks
 from apkit4d.gui.models.pipeline_model import PipelineModel, PipelineStep, StepStatus
 from apkit4d.gui.views.panels.right_panel import RightPanel
 from apkit4d.gui.views.playback.playback_bar import PlaybackBar
 from apkit4d.gui.views.stages import roi_inspector as roi_inspector_module
 from apkit4d.gui.views.stages.roi_inspector import RoiInspector
+from apkit4d.io.czi import CziInfo, CziSource, save_cropped_czi
 from apkit4d.visualization.viewport import RoiMode
 
 
@@ -636,3 +639,228 @@ def test_set_status_text_updates_status_label(inspector) -> None:
     label = inspector.findChild(QLabel, names.ROI_INSPECTOR_STATUS_LABEL)
     assert label is not None
     assert label.text() == "status text"
+
+
+class _ArraySource:
+    def __init__(self, data: np.ndarray, *, voxel_zyx=(2.0, 0.5, 0.5), dt_s: float = 0.5):
+        self._data = data
+        self.info = CziInfo(
+            path="in_memory.czi",
+            n_t=int(data.shape[0]),
+            n_z=int(data.shape[1]),
+            n_y=int(data.shape[2]),
+            n_x=int(data.shape[3]),
+            n_c=1,
+            dtype=str(data.dtype),
+            px_size_x=float(voxel_zyx[2]),
+            px_size_y=float(voxel_zyx[1]),
+            px_size_z=float(voxel_zyx[0]),
+            dt_s=dt_s,
+            dt_source="test",
+        )
+
+    def read(self, t: int) -> np.ndarray:
+        return self._data[t]
+
+
+def test_save_roi_exports_selected_space_and_time_to_new_czi(qtbot, tmp_path, monkeypatch) -> None:
+    data = np.arange(5 * 6 * 8 * 10, dtype=np.uint16).reshape(5, 6, 8, 10)
+    src_path = tmp_path / "recording.czi"
+    save_cropped_czi(_ArraySource(data), src_path)
+
+    czi_source = CziSource(src_path)
+    try:
+        h = _make_harness(qtbot)
+        h.file_controller.source = czi_source
+        h.file_controller.loaded.emit(src_path, czi_source)
+        info = czi_source.info
+        h.vol.volume_bounds_changed.emit(voxel_center_bounds((info.n_z, info.n_y, info.n_x), info.voxel))
+
+        roi = RegionOfInterest(x_min=1.0, x_max=3.0, y_min=1.0, y_max=2.5, z_min=2.0, z_max=6.0)
+        _accept_bounds(h, roi)
+        h.inspector.frames_selector.set_selected_frames(2, 4)  # 1-based -> frames 1..3
+
+        chosen_without_ext = tmp_path / "exported_roi"
+        expected_out = tmp_path / "exported_roi.czi"
+        captured_defaults: list[str] = []
+
+        def fake_choose_path(default_path: str) -> Path:
+            captured_defaults.append(default_path)
+            return chosen_without_ext
+
+        monkeypatch.setattr(h.inspector, "choose_cropped_czi_save_path", fake_choose_path)
+
+        save_btn = h.inspector.findChild(QPushButton, names.ROI_INSPECTOR_SAVE_BUTTON)
+        assert save_btn is not None
+
+        with qtbot.waitSignal(h.controller._save_cropped_czi_runner.succeeded, timeout=5000):
+            save_btn.click()
+
+        wait_for_background_tasks(timeout_s=5.0)
+        qtbot.waitUntil(save_btn.isEnabled, timeout=5000)
+
+        assert captured_defaults == [str(tmp_path / "recording_crop.czi")]
+        assert expected_out.is_file()
+        assert h.inspector._save_cropped_roi_status.text() == texts.STATUS_CZI_SAVED.format(
+            path=expected_out.name
+        )
+
+        slices, _ = roi.to_voxel_slices((6, 8, 10), (2.0, 0.5, 0.5))
+        exported = CziSource(expected_out)
+        try:
+            assert exported.info.n_t == 3
+            assert exported.info.n_z == slices[0].stop - slices[0].start
+            assert exported.info.n_y == slices[1].stop - slices[1].start
+            assert exported.info.n_x == slices[2].stop - slices[2].start
+            assert exported.info.dt_s == 0.5
+            for out_t, src_t in enumerate(range(1, 4)):
+                assert np.array_equal(exported.read(out_t), data[src_t][slices])
+        finally:
+            exported.close()
+    finally:
+        czi_source.close()
+
+
+def test_save_cropped_roi_cancel_and_no_source_are_noops(qtbot, monkeypatch) -> None:
+    called = False
+
+    def fake_choose_path(*_args) -> None:
+        nonlocal called
+        called = True
+        return None
+
+    monkeypatch.setattr(RoiInspector, "choose_cropped_czi_save_path", fake_choose_path)
+
+    h_empty = _make_harness(qtbot, with_source=False)
+    save_btn_empty = h_empty.inspector.findChild(QPushButton, names.ROI_INSPECTOR_SAVE_BUTTON)
+    assert save_btn_empty is not None
+    save_btn_empty.click()
+    assert not called
+
+    h = _make_harness(qtbot)
+
+    save_btn = h.inspector.findChild(QPushButton, names.ROI_INSPECTOR_SAVE_BUTTON)
+    assert save_btn is not None
+    save_btn.click()
+
+    assert called
+    assert h.controller._save_task_id is None
+
+
+def test_save_roi_refuses_overwriting_open_source_file(qtbot, tmp_path, monkeypatch) -> None:
+    data = np.arange(2 * 3 * 4 * 5, dtype=np.uint16).reshape(2, 3, 4, 5)
+    src_path = tmp_path / "open.czi"
+    save_cropped_czi(_ArraySource(data), src_path)
+
+    czi_source = CziSource(src_path)
+    try:
+        h = _make_harness(qtbot)
+        h.file_controller.source = czi_source
+        h.file_controller.loaded.emit(src_path, czi_source)
+
+        monkeypatch.setattr(h.inspector, "choose_cropped_czi_save_path", lambda _default: src_path)
+
+        warnings: list[tuple[str, str]] = []
+
+        def fake_warning(_parent, title, text, *_args):
+            warnings.append((title, text))
+            return QMessageBox.StandardButton.Ok
+
+        monkeypatch.setattr(QMessageBox, "warning", fake_warning)
+
+        save_btn = h.inspector.findChild(QPushButton, names.ROI_INSPECTOR_SAVE_BUTTON)
+        assert save_btn is not None
+        save_btn.click()
+
+        assert warnings == [(texts.ROI_SAVE_DIALOG_TITLE, texts.STATUS_CZI_SAVE_SAME_FILE)]
+        assert h.controller._save_task_id is None
+    finally:
+        czi_source.close()
+
+
+def test_save_roi_prompts_before_overwriting_existing_file(qtbot, tmp_path, monkeypatch) -> None:
+    data = np.arange(2 * 3 * 4 * 5, dtype=np.uint16).reshape(2, 3, 4, 5)
+    src_path = tmp_path / "open.czi"
+    save_cropped_czi(_ArraySource(data), src_path)
+    existing_target = tmp_path / "existing.czi"
+    existing_target.write_bytes(b"original-content")
+
+    czi_source = CziSource(src_path)
+    try:
+        h = _make_harness(qtbot)
+        h.file_controller.source = czi_source
+        h.file_controller.loaded.emit(src_path, czi_source)
+
+        monkeypatch.setattr(h.inspector, "choose_cropped_czi_save_path", lambda _default: existing_target)
+
+        warnings: list[tuple[str, str]] = []
+        reply_choice = QMessageBox.StandardButton.No
+
+        def fake_warning(_parent, title, text, *_args):
+            warnings.append((title, text))
+            return reply_choice
+
+        monkeypatch.setattr(QMessageBox, "warning", fake_warning)
+
+        save_btn = h.inspector.findChild(QPushButton, names.ROI_INSPECTOR_SAVE_BUTTON)
+        assert save_btn is not None
+
+        # Declining overwrite keeps existing file intact
+        save_btn.click()
+        assert warnings == [
+            (
+                texts.ROI_SAVE_DIALOG_TITLE,
+                texts.STATUS_CZI_SAVE_OVERRIDE_FILE.format(file=existing_target.name),
+            )
+        ]
+        assert h.controller._save_task_id is None
+        assert existing_target.read_bytes() == b"original-content"
+
+        # Confirming overwrite writes the exported CZI
+        reply_choice = QMessageBox.StandardButton.Yes
+        with qtbot.waitSignal(h.controller._save_cropped_czi_runner.succeeded, timeout=5000):
+            save_btn.click()
+
+        wait_for_background_tasks(timeout_s=5.0)
+        qtbot.waitUntil(save_btn.isEnabled, timeout=5000)
+
+        reopened = CziSource(existing_target)
+        try:
+            assert reopened.info.n_t == 2
+            assert np.array_equal(reopened.read(0), data[0])
+        finally:
+            reopened.close()
+    finally:
+        czi_source.close()
+
+
+def test_save_roi_reports_background_failure_and_reenables_button(qtbot, tmp_path, monkeypatch) -> None:
+    data = np.arange(2 * 3 * 4 * 5, dtype=np.uint16).reshape(2, 3, 4, 5)
+    broken_source = _ArraySource(data)
+
+    def fail_read(_t: int) -> np.ndarray:
+        raise OSError("disk read error")
+
+    broken_source.read = fail_read  # type: ignore
+
+    h = _make_harness(qtbot)
+    h.file_controller.source = broken_source  # type: ignore[assignment]
+    h.file_controller.loaded.emit(tmp_path / "broken.czi", broken_source)
+
+    target = tmp_path / "failed_out.czi"
+    monkeypatch.setattr(h.inspector, "choose_cropped_czi_save_path", lambda _default: target)
+
+    save_btn = h.inspector.findChild(QPushButton, names.ROI_INSPECTOR_SAVE_BUTTON)
+    assert save_btn is not None
+
+    with qtbot.waitSignal(h.controller._save_cropped_czi_runner.failed, timeout=5000):
+        save_btn.click()
+
+    wait_for_background_tasks(timeout_s=5.0)
+    qtbot.waitUntil(save_btn.isEnabled, timeout=5000)
+
+    assert h.inspector._save_cropped_roi_status.text() == texts.STATUS_CZI_SAVE_FAILED.format(
+        reason="disk read error"
+    )
+    assert not h.inspector._save_cropped_roi_status.isHidden()
+    assert not target.exists()
