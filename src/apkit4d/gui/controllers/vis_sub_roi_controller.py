@@ -149,6 +149,7 @@ class VisSubRoiController(QObject):
         #  UI updates when the pipeline is dirty
         self._last_available: bool = False
         self._handles_visible: bool = False
+        self._interaction_ended_handled: bool = False
 
         self._connect_signals()
         self._sync_availability(force_ui_sync=True)
@@ -165,13 +166,11 @@ class VisSubRoiController(QObject):
 
     def stop_interaction(self) -> None:
         """Exit active 3D selection/box editing on the viewport without altering effect state."""
-        self._handles_visible = False
+        self._interaction_ended_handled = False
         if self._vis_view is not None:
             self._vis_view.stop_vis_sub_roi_interaction()
-        if self._section is not None:
-            self._section.set_handles_visible(False)
-            if self.is_available:
-                self._section.set_status_text(texts.STATUS_VIS_SUB_ROI_INACTIVE)
+        if not self._interaction_ended_handled:
+            self._on_viewport_interaction_ended()
 
     def _connect_signals(self) -> None:
         """
@@ -305,11 +304,6 @@ class VisSubRoiController(QObject):
             # if we want to maintain the opacity use clear_vis_sub_roi()
             self._vis_view.reset_vis_sub_roi_state()
 
-        if self._section is not None:
-            self._section.set_volume_bounds(typed_bounds)
-            if self._vis_view is not None and self._vis_view.vis_sub_roi_state.bounds is not None:
-                self._section.set_sub_roi_bounds(self._vis_view.vis_sub_roi_state.bounds)
-
         self._sync_availability(force_ui_sync=True)
 
     def _on_select_region_clicked(self) -> None:
@@ -374,6 +368,8 @@ class VisSubRoiController(QObject):
             bounds=typed_bounds,
             outside_opacity=current.outside_opacity,
         )
+        if updated == current:
+            return
         self._vis_view.set_vis_sub_roi_state(updated)
 
         resolved_bounds = self._vis_view.vis_sub_roi_state.bounds
@@ -383,16 +379,19 @@ class VisSubRoiController(QObject):
 
         show_handles = self._handles_visible and has_bounds
         if self._section is not None:
-            self._section.set_sub_roi_enabled(True)
-            if has_bounds:
+            if not was_enabled:
+                self._section.set_sub_roi_enabled(True)
+            if has_bounds and resolved_bounds != typed_bounds:
                 self._section.set_sub_roi_bounds(resolved_bounds)
-            self._section.set_handles_toggle_enabled(has_bounds)
-            self._section.set_handles_visible(show_handles)
+            if not was_enabled or current.bounds is None or not has_bounds:
+                self._section.set_handles_toggle_enabled(has_bounds)
+                self._section.set_handles_visible(show_handles)
 
-        if show_handles:
-            self._vis_view.show_vis_sub_roi_box(resolved_bounds)
-        elif has_bounds:
-            self._vis_view.set_vis_sub_roi_handles_visible(False, resolved_bounds)
+        if not was_enabled or resolved_bounds != current.bounds:
+            if show_handles:
+                self._vis_view.show_vis_sub_roi_box(resolved_bounds)
+            elif has_bounds:
+                self._vis_view.set_vis_sub_roi_handles_visible(False, resolved_bounds)
 
     def _on_outside_opacity_changed(self, opacity: float) -> None:
         if self._vis_view is None:
@@ -440,6 +439,7 @@ class VisSubRoiController(QObject):
             self._section.set_handles_visible(True)
 
     def _on_viewport_interaction_ended(self) -> None:
+        self._interaction_ended_handled = True
         self._handles_visible = False
         if self._section is not None:
             self._section.set_handles_visible(False)
