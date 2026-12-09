@@ -11,13 +11,14 @@ from PySide6.QtWidgets import QComboBox, QLabel, QProgressBar, QPushButton, QSty
 from apkit4d.gui.constants import names
 from apkit4d.gui.theme import tokens
 from apkit4d.gui.theme.apply import apply_theme, build_palette
-from apkit4d.gui.theme.colors import plain_button_colors
-from apkit4d.gui.theme.stylesheet import build_stylesheet
+from apkit4d.gui.theme.colors import focus_pen, plain_button_colors, primary_button_colors
+from apkit4d.gui.theme.stylesheet import build_stylesheet, make_primary
 from apkit4d.gui.theme.themes import DARK_COLORS, LIGHT_COLORS, THEME_COLORS, Theme
 from apkit4d.gui.views.widgets.color_button import ColorButton
 from apkit4d.gui.views.widgets.icon_button import IconButton
 from apkit4d.gui.views.widgets.icons import Icon
 from apkit4d.gui.views.widgets.scroll_area import ModernScrollArea
+from tests.apkit4d.gui.helper import painted_color
 
 THEMES = pytest.mark.parametrize("theme", [Theme.LIGHT, Theme.DARK], ids=["light", "dark"])
 
@@ -78,6 +79,43 @@ def test_standard_controls_have_the_height_of_the_token(qapp, qtbot) -> None:
         qtbot.addWidget(widget)
         widget.show()
         assert widget.sizeHint().height() == tokens.CONTROL_HEIGHT
+
+
+@THEMES
+def test_primary_button_has_the_colors_of_the_play_button(qapp, qtbot, theme: Theme) -> None:
+    apply_theme(qapp, theme)
+    palette = build_palette(THEME_COLORS[theme])
+    plain, primary, disabled = QPushButton("Reset"), QPushButton("Export"), QPushButton("Run")
+    make_primary(primary)
+    make_primary(disabled)
+    disabled.setEnabled(False)
+    for button in (plain, primary, disabled):
+        qtbot.addWidget(button)
+        button.resize(160, tokens.CONTROL_HEIGHT)
+        button.show()
+
+    def background(button: QPushButton) -> str:
+        return painted_color(button, button.width() // 2, 3)  # above the text
+
+    def colors(**state: bool) -> QColor:
+        return primary_button_colors(palette, **state)[0]
+
+    assert background(plain) == THEME_COLORS[theme].button
+    assert background(primary) == colors(enabled=True, down=False, hovered=False).name()
+    assert background(disabled) == colors(enabled=False, down=False, hovered=False).name()
+
+
+def test_primary_button_with_the_focus_has_the_ring_of_the_play_button(qapp, qtbot) -> None:
+    apply_theme(qapp, Theme.DARK)
+    button = QPushButton("Export")
+    make_primary(button)
+    qtbot.addWidget(button)
+    button.resize(160, tokens.CONTROL_HEIGHT)
+    button.show()
+    button.setFocus()
+    qtbot.waitUntil(button.hasFocus)
+    ring = focus_pen(build_palette(DARK_COLORS), primary=True).color().name()
+    assert painted_color(button, button.width() // 2, 0) == ring
 
 
 def test_flat_buttons_and_painted_buttons_are_left_alone(qapp, qtbot) -> None:

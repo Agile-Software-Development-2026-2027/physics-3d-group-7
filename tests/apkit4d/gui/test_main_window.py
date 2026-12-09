@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -7,6 +8,7 @@ from PySide6.QtCore import QEvent, QMimeData, QPoint, QPointF, Qt, QUrl
 from PySide6.QtGui import QAction, QDragEnterEvent, QDragLeaveEvent, QDropEvent
 from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QLabel, QScrollArea, QWidget
 
+from apkit4d.core.frame_range import FrameRange
 from apkit4d.core.models import DetectionConfig, TrackingConfig
 from apkit4d.core.system import default_worker_count, physical_core_count
 from apkit4d.gui import app as gui_app
@@ -230,6 +232,71 @@ def test_layer_actions_are_disabled_without_a_loaded_file(window, name):
 
     window.set_current_file(None)
     assert not action.isEnabled()
+
+
+def test_export_pipeline_parameters(window, qapp, tmp_path, monkeypatch):
+    from apkit4d.gui.controllers import main_controller
+
+    path = tmp_path / "pipeline.json"
+    dialog = MagicMock()
+    dialog.exec.return_value = QDialog.DialogCode.Accepted
+    dialog.selectedFiles.return_value = [str(path)]
+    monkeypatch.setattr(main_controller, "QFileDialog", MagicMock(return_value=dialog))
+    controller = MainController(window, qapp, window, view=MagicMock())
+    model = controller.pipeline_model
+    model.update_step_params(PipelineStep.ROI, x_min=1.0, x_max=9.0, t0=2, t1=5)
+    model.update_step_params(PipelineStep.PREPROCESSING, denoise_xy_scale_um=1.5)
+    model.update_step_params(PipelineStep.DETECTION, threshold=0.2)
+    model.update_step_params(PipelineStep.TRACKING, max_dist_um=24.0)
+
+    window.findChild(QAction, names.EXPORT_PIPELINE_PARAMS_ACTION).trigger()
+
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data == {
+        step.value: model.get_step_params(step)
+        for step in (
+            PipelineStep.ROI,
+            PipelineStep.PREPROCESSING,
+            PipelineStep.DETECTION,
+            PipelineStep.TRACKING,
+        )
+    }
+
+
+@pytest.mark.parametrize("valid", [True, False])
+def test_import_pipeline_parameters(window, qapp, tmp_path, monkeypatch, valid):
+    from apkit4d.gui.controllers import main_controller
+
+    controller = MainController(window, qapp, window, view=MagicMock())
+    source = MagicMock()
+    source.info.n_t = 10
+    controller.file_controller._source = source
+    model = controller.pipeline_model
+    inspector = window.right_panel.roi_inspector
+    inspector.frames_selector.set_frame_range(FrameRange.full(10), True)
+
+    original = model.capture_params()
+    data = original.model_dump(mode="json")
+    data["roi"].update(t0=2, t1=5)
+    data["preprocessing"]["denoise_xy_scale_um"] = 1.5
+    data["detection"]["threshold"] = 0.2
+    data["tracking"]["max_dist_um"] = 24.0 if valid else -1.0
+    path = tmp_path / "pipeline.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: (str(path), ""))
+    warning = MagicMock()
+    monkeypatch.setattr(main_controller.QMessageBox, "warning", warning)
+
+    window.findChild(QAction, names.IMPORT_PIPELINE_PARAMS_ACTION).trigger()
+
+    if valid:
+        warning.assert_not_called()
+        assert model.capture_params().model_dump(mode="json") == data
+        assert inspector.frames_selector.selected_frames == FrameRange(2, 5)
+    else:
+        warning.assert_called_once()
+        assert model.capture_params() == original
+        assert inspector.frames_selector.selected_frames == FrameRange.full(10)
 
 
 def test_export_video_action_opens_dialog(window, qapp, monkeypatch):

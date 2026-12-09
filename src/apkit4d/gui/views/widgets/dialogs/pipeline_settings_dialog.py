@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 from apkit4d.core.models import ExecutionBackend
 from apkit4d.core.system import default_worker_count, physical_core_count
 from apkit4d.gui.constants import names, texts
+from apkit4d.gui.theme.stylesheet import make_primary
 from apkit4d.gui.views.widgets.wheel_guard import install_wheel_guard
 
 
@@ -76,6 +77,7 @@ class PipelineSettingsDialog(QDialog):
             | QDialogButtonBox.StandardButton.RestoreDefaults
         )
         buttons.setObjectName(names.PIPELINE_BUTTONS)
+        make_primary(buttons.button(QDialogButtonBox.StandardButton.Ok))
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         buttons.button(QDialogButtonBox.StandardButton.RestoreDefaults).clicked.connect(
