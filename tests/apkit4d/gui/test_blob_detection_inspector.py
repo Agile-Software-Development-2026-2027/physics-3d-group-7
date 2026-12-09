@@ -9,7 +9,8 @@ from PySide6.QtWidgets import (
 
 from apkit4d.core.models import DetectionConfig
 from apkit4d.gui.constants import names, texts
-from apkit4d.gui.theme.themes import DARK_COLORS, LIGHT_COLORS
+from apkit4d.gui.theme.apply import apply_theme
+from apkit4d.gui.theme.themes import DARK_COLORS, LIGHT_COLORS, Theme
 from apkit4d.gui.views.stages import StageInspectorView
 from apkit4d.gui.views.stages.blob_detection_inspector import BlobDetectionInspector
 from tests.apkit4d.gui.helper import find_widget
@@ -69,20 +70,25 @@ def test_reset_button_emits_signal(qtbot, inspector):
         reset_btn.click()
 
 
-def test_normalization_warning_hidden_by_default_and_red_when_disabled(inspector):
+def test_normalization_warning_hidden_by_default_and_red_when_disabled(qapp, inspector):
+    def ink(label: QLabel) -> str:
+        return label.palette().color(label.foregroundRole()).name()
+
     assert inspector._update_on_change_info.isHidden()
     assert inspector._find_blob_button_info.isHidden()
-    assert DARK_COLORS.danger in inspector._update_on_change_info.styleSheet()
-    assert DARK_COLORS.danger in inspector._find_blob_button_info.styleSheet()
 
+    apply_theme(qapp, Theme.DARK)
+    inspector.show()
     inspector.disable_update_on_change(True)
     inspector.disable_find_blob(True)
     assert not inspector._update_on_change_info.isHidden()
     assert not inspector._find_blob_button_info.isHidden()
+    assert ink(inspector._update_on_change_info) == DARK_COLORS.danger
+    assert ink(inspector._find_blob_button_info) == DARK_COLORS.danger
 
-    inspector.apply_theme(LIGHT_COLORS)
-    assert LIGHT_COLORS.danger in inspector._update_on_change_info.styleSheet()
-    assert LIGHT_COLORS.danger in inspector._find_blob_button_info.styleSheet()
+    apply_theme(qapp, Theme.LIGHT)  # the warnings follow the theme without being told
+    assert ink(inspector._update_on_change_info) == LIGHT_COLORS.danger
+    assert ink(inspector._find_blob_button_info) == LIGHT_COLORS.danger
 
     inspector.disable_update_on_change(False)
     inspector.disable_find_blob(False)

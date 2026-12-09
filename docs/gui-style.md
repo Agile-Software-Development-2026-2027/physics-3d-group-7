@@ -179,6 +179,11 @@ for each separate task it offers, usually just one (the ROI inspector has two: "
 selection and "Save Cropped CZI" for the file); the other buttons stay plain, so the eye goes to the
 main actions first.
 
+A **warning text**, a label that tells the user why something cannot be done (such as "Normalize the
+volume to enable this button" in the blob detection inspector), is marked with `make_warning(label)`:
+the stylesheet gives it the danger color of the theme. The view does not call `setStyleSheet` with a
+color, so the text changes color with the theme like the rest of the interface.
+
 ## Tests
 
 - To test the look of a widget, check the **painted color** with `painted_color(widget, x, y)` of
@@ -208,5 +213,3 @@ These steps of the unification were left out to keep the pull requests small:
   controller class from `controllers/video_export_controller.py`, against the rule that views know
   nothing about controllers; the constants could move to `constants/` and the dialog receive what it
   needs.
-- **Warning texts**: the warnings of the blob detection inspector still call `setStyleSheet` with the
-  danger color; they could become a rule of the stylesheet with an object name or a property.
