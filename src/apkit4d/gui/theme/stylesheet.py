@@ -35,7 +35,7 @@ import tempfile
 from pathlib import Path
 
 from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import QPushButton, QWidget
+from PySide6.QtWidgets import QLabel, QPushButton, QWidget
 
 from apkit4d.gui.constants import appearance, names
 from apkit4d.gui.models.pipeline_model import StepStatus
@@ -161,6 +161,17 @@ def make_primary(button: QPushButton) -> None:
         button: Push button of the main action. A panel or a dialog has at most one.
     """
     set_style_property(button, "primary", True)
+
+
+def make_warning(label: QLabel) -> None:
+    """
+    Give ``label`` the look of a warning: its text takes the danger color of the theme, and changes
+    with the theme like the rest of the stylesheet.
+
+    Args:
+        label: Label that tells the user why something cannot be done.
+    """
+    set_style_property(label, "warning", True)
 
 
 def _selectors(widgets: tuple[str, ...], state: str = "") -> str:
@@ -414,6 +425,18 @@ QToolTip {{
 """
 
 
+def _warnings(theme: Theme) -> str:
+    """The texts marked with ``make_warning``: the danger color of the theme, which is not in the palette."""
+    # inside a section the labels get the text color from a rule with the object name of the content
+    # area, which wins over a rule without one: the warnings repeat that object name to win over it
+    in_section = f'QFrame#{names.ACCORDION_CONTENT_AREA} QLabel[warning="true"]'
+    return f"""
+.QLabel[warning="true"], {in_section} {{
+    color: {THEME_COLORS[theme].danger};
+}}
+"""
+
+
 def _scroll_bars(palette: QPalette) -> str:
     """Slim scroll bars without arrows, whose handle takes the accent color under the mouse."""
     return f"""
@@ -635,5 +658,6 @@ def build_stylesheet(palette: QPalette, theme: Theme) -> str:
         _feedback(palette),
         _segmented_tabs(palette),
         _primary_buttons(palette),
+        _warnings(theme),
     )
     return "".join(parts) + _scroll_bars(palette) + _sections(palette, theme) + _right_panel(palette)
