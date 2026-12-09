@@ -26,6 +26,7 @@ development-commands
 cli-benchmarking
 gui-style
 gui-library-choice
+gui-background-work
 cli-library-evaluation
 coverage
 ```
