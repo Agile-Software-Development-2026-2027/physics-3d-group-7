@@ -31,7 +31,7 @@ INSPECTOR_TOOLTIP_SAVE_CZI: str = (
     "Save the current CZI file as a new CZI file cropped to the active ROI and selected frame range."
 )
 ROI_SAVE_DIALOG_TITLE: str = "Save CZI with ROI and Frame Range"
-STATUS_SAVING_CZI: str = "Saving cropped CZI to {name}: {progress}%"
+STATUS_SAVING_CZI: str = "Saving cropped CZI to '{name}': {progress}%"
 STATUS_CZI_SAVED: str = "Saved cropped CZI to '{path}'"
 STATUS_CZI_SAVE_FAILED: str = "Failed to save CZI: {reason}"
 STATUS_CZI_SAVE_SAME_FILE: str = "Cannot overwrite the currently open CZI file."
