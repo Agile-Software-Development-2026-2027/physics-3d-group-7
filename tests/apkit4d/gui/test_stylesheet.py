@@ -12,7 +12,7 @@ from apkit4d.gui.constants import names
 from apkit4d.gui.theme import tokens
 from apkit4d.gui.theme.apply import apply_theme, build_palette
 from apkit4d.gui.theme.colors import focus_pen, plain_button_colors, primary_button_colors
-from apkit4d.gui.theme.stylesheet import build_stylesheet, make_primary
+from apkit4d.gui.theme.stylesheet import build_stylesheet, make_primary, make_warning
 from apkit4d.gui.theme.themes import DARK_COLORS, LIGHT_COLORS, THEME_COLORS, Theme
 from apkit4d.gui.views.widgets.color_button import ColorButton
 from apkit4d.gui.views.widgets.icon_button import IconButton
@@ -103,6 +103,22 @@ def test_primary_button_has_the_colors_of_the_play_button(qapp, qtbot, theme: Th
     assert background(plain) == THEME_COLORS[theme].button
     assert background(primary) == colors(enabled=True, down=False, hovered=False).name()
     assert background(disabled) == colors(enabled=False, down=False, hovered=False).name()
+
+
+@THEMES
+def test_warning_text_has_the_danger_color_of_the_theme(qapp, qtbot, theme: Theme) -> None:
+    apply_theme(qapp, theme)
+    plain, warning = QLabel("Status"), QLabel("Normalize the volume")
+    make_warning(warning)
+    for label in (plain, warning):
+        qtbot.addWidget(label)
+        label.show()
+
+    def ink(label: QLabel) -> str:
+        return label.palette().color(label.foregroundRole()).name()
+
+    assert ink(plain) == THEME_COLORS[theme].window_text
+    assert ink(warning) == THEME_COLORS[theme].danger
 
 
 def test_primary_button_with_the_focus_has_the_ring_of_the_play_button(qapp, qtbot) -> None:

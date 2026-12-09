@@ -35,7 +35,7 @@ import tempfile
 from pathlib import Path
 
 from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import QPushButton, QWidget
+from PySide6.QtWidgets import QLabel, QPushButton, QWidget
 
 from apkit4d.gui.constants import names
 from apkit4d.gui.models.pipeline_model import StepStatus
@@ -134,6 +134,17 @@ def make_primary(button: QPushButton) -> None:
         button: Push button of the main action. A panel or a dialog has at most one.
     """
     set_style_property(button, "primary", True)
+
+
+def make_warning(label: QLabel) -> None:
+    """
+    Give ``label`` the look of a warning: its text takes the danger color of the theme, and changes
+    with the theme like the rest of the stylesheet.
+
+    Args:
+        label: Label that tells the user why something cannot be done.
+    """
+    set_style_property(label, "warning", True)
 
 
 def _selectors(widgets: tuple[str, ...], state: str = "") -> str:
@@ -330,6 +341,15 @@ QToolTip {{
     color: {_css(palette.color(ColorRole.ToolTipText))};
     border: {BORDER_WIDTH}px solid {_css(mix(window, ink, tokens.BORDER_MIX))};
     padding: {tokens.SPACING // 2}px {tokens.SPACING}px;
+}}
+"""
+
+
+def _warnings(theme: Theme) -> str:
+    """The texts marked with ``make_warning``: the danger color of the theme, which is not in the palette."""
+    return f"""
+.QLabel[warning="true"] {{
+    color: {THEME_COLORS[theme].danger};
 }}
 """
 
@@ -554,5 +574,6 @@ def build_stylesheet(palette: QPalette, theme: Theme) -> str:
         _feedback(palette),
         _segmented_tabs(palette),
         _primary_buttons(palette),
+        _warnings(theme),
     )
     return "".join(parts) + _scroll_bars(palette) + _sections(palette, theme) + _right_panel(palette)
