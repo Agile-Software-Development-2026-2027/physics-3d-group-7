@@ -24,7 +24,7 @@ The **right panel** is home to the [pipeline](#running-the-processing-pipeline),
 
 ## Loading a CZI file
 
-You can load a CZI file by either dragging and dropping it into the center panel or by using the **File > Open...** menu in the menu bar. Once the file is loaded, you will see its contents displayed in the 3D view and the histograms populated.
+You can load a CZI file by either dragging and dropping it into the center panel or by using the **File > Open...** menu in the menu bar. Once the file is loaded, you will see its contents displayed in the 3D view and at least the histogram of the _Raw ROI Intensities_ populated (the histogram of the _Preprocessed ROI intensities in [0, 1]_ is populated only if normalization is enabled under the _Preprocessing_ step of the pipeline. The histogram of the _LoG response of the candidates_ is populated only after carrying out blob detection on the current frame).
 
 ![loading a CZI file](images/user_guide/loading_a_czi.png)
 
@@ -41,7 +41,7 @@ By clicking on the ▶️ button on a step of the pipeline, you _run_ that step.
 Changing parameters of a step that is required for a later step will invalidate the later steps.
 
 > [!TIP]
-> You can reset most controls to their default value by accessing their context-menu (via right-click).
+> You can reset most controls to their default value by accessing their context-menu by right-clicking on them.
 > ![Right click menu](images/user_guide/right_click_menu.png)
 
 The steps are color coded to indicate their status:
@@ -68,7 +68,7 @@ Other than selecting a ROI, you can also crop a range of frames to process. The 
 
 #### Save a cropped CZI
 
-After selecting a region of interest and/or cropping the frame range, you can choose to save the result of such operations as a new `.czi` file via the _Save Cropped CZI_ button. The new `.czi` file will contain only the selected region of the original volume and the selected frame range.
+After selecting a region of interest and/or cropping the frame range, you can choose to save the results of such operations as a new `.czi` file via the _Save Cropped CZI_ button. The new `.czi` file will contain only the selected region of the original volume and the selected frame range.
 
 ### Preprocessing
 
