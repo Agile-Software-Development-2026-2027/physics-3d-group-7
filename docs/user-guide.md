@@ -9,7 +9,7 @@ Right after starting the ApKit4D GUI, you will see the **main window**, which co
 The **left panel** hosts three collapsible sections:
 
 1. _Appearance_: enables you to manipulate the visual appearance of the 3D view and the window in general;
-2. _Visualization Sub-ROI_: to select a sub-region of interest (ROI) in the 3D view after the processing has completed, thus allowing you to focus on a specific region of the results at a time;
+2. _Visualization Sub-ROI_: to select a [sub-region of interest](#the-visualization-sub-roi) (ROI) in the 3D view;
 3. _Histograms_: hosts three interactive histograms. During playback, the histograms are updated at each time frame.
 
 The **center panel** lets you drop a file to open and then displays its contents in an interactive **3D view**. Right under it there are the controls for the playback of the 4D recording, which allow you to play, pause, and navigate through the time dimension. Here you can move through time frames, adjust the playback speed by updating the frame per seconds (FPS) value, and change the palyback step which allows you to jump every n-th frame.
@@ -124,11 +124,9 @@ Here you can also reduce the frame range further, by discarding the results for 
 
 ## The Visualization Sub-ROI
 
-The [ROI](#selecting-a-region-of-interest-roi-and-cropping-a-range-of-frames) excludes a portion of the original volume, ignores it, discards it. Only what remains is considered for processing.
+The [ROI](#selecting-a-region-of-interest-roi-and-cropping-a-range-of-frames) selectable at the beginning of the [pipeline](#running-the-processing-pipeline) excludes a portion of the original volume, ignores it, discards it. Only what remains is considered for processing and [saving](#save-a-cropped-czi).
 
-The **Visualization Sub-ROI** applies the same concepts but limits it to visualization: the volume outside the Sub-ROI is not discarded, and preprocessing results are still saved for it.
-
-The Sub-ROI is helpful to focus further on a specific region of the preexisting ROI. The Sub-ROI is retained when [exporting a video](#exporting-a-recording-as-a-video).
+The **Visualization Sub-ROI** applies the same concepts but limits it to visualization: the volume outside the Sub-ROI is not discarded, and preprocessing results are still saved for it. Instead, you can adjust the opacity of the objects outside of the sub-ROI, so that you can focus further on a specific region of the preexisting ROI. The Sub-ROI is retained when [exporting a video](#exporting-a-recording-as-a-video).
 
 ![Visualization Sub-ROI](images/user_guide/sub_roi.png)
 
