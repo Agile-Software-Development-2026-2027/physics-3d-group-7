@@ -10,6 +10,7 @@ from typing import ClassVar, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field
 
 from apkit4d.core.frame_range import FrameRange
+from apkit4d.core.gpu import DEFAULT_VRAM_CAP_FRACTION, GpuMultiInstancePolicy
 from apkit4d.core.roi import RegionOfInterest
 from apkit4d.core.system import default_worker_count
 from apkit4d.tracking.motion import compute_radius_from_side, compute_search_gate
@@ -18,19 +19,20 @@ from apkit4d.tracking.motion import compute_radius_from_side, compute_search_gat
 class ExecutionBackend(StrEnum):
     """Execution backend for preprocessing, detection, and tracking."""
 
+    AUTO = "auto"
     CPU_FAST = "cpu-fast"
     CPU_LEGACY = "cpu-legacy"
     GPU = "gpu"
 
     def to_cpu_backend(self) -> Literal["cpu_opt", "cpu_ref"]:
         """Resolve public engine enum to internal CPU backend identifier."""
-        if self == ExecutionBackend.CPU_FAST:
+        if self in (ExecutionBackend.CPU_FAST, ExecutionBackend.AUTO):
             return "cpu_opt"
         if self == ExecutionBackend.CPU_LEGACY:
             return "cpu_ref"
         raise NotImplementedError(
             "GPU execution backend is not yet available (scheduled for Plan 03). "
-            "Use 'cpu-fast' or 'cpu-legacy'."
+            "Use 'auto', 'cpu-fast', or 'cpu-legacy'."
         )
 
 
@@ -38,14 +40,14 @@ def resolve_cpu_backend(backend: ExecutionBackend | str) -> Literal["cpu_opt", "
     """Normalize an ``ExecutionBackend`` or backend string to ``'cpu_opt'`` or ``'cpu_ref'``."""
     if isinstance(backend, ExecutionBackend):
         return backend.to_cpu_backend()
-    if backend in ("cpu_opt", "cpu-fast"):
+    if backend in ("cpu_opt", "cpu-fast", "auto"):
         return "cpu_opt"
     if backend in ("cpu_ref", "cpu-legacy"):
         return "cpu_ref"
     if backend == "gpu":
         return ExecutionBackend.GPU.to_cpu_backend()
     raise ValueError(
-        f"Unsupported execution backend '{backend}'; expected 'cpu-fast', 'cpu-legacy', or 'gpu'."
+        f"Unsupported execution backend '{backend}'; expected 'auto', 'cpu-fast', 'cpu-legacy', or 'gpu'."
     )
 
 
@@ -287,7 +289,22 @@ class BatchConfig(BaseModel):
     )
     backend: ExecutionBackend = Field(
         default=ExecutionBackend.CPU_FAST,
-        description="Execution backend ('cpu-fast', 'cpu-legacy', or 'gpu').",
+        description="Execution backend ('auto', 'cpu-fast', 'cpu-legacy', or 'gpu').",
+    )
+    gpu_device_id: int = Field(
+        default=0,
+        ge=0,
+        description="CUDA device index when GPU execution is active.",
+    )
+    gpu_mem_fraction: float = Field(
+        default=DEFAULT_VRAM_CAP_FRACTION,
+        gt=0.0,
+        le=1.0,
+        description="Maximum fraction of GPU VRAM allowed for CuPy.",
+    )
+    gpu_multi_instance_policy: GpuMultiInstancePolicy = Field(
+        default=GpuMultiInstancePolicy.COORDINATE,
+        description="Policy when multiple apkit4d processes share a GPU ('coordinate' or 'fallback-cpu').",
     )
 
 

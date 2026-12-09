@@ -490,6 +490,36 @@ class TestGpuFallbackWrapper:
         with pytest.raises(ValueError, match="invalid kernel argument"):
             gpu.run_with_gpu_fallback(gpu_fn=_bug, cpu_fn=lambda: 0)
 
+    def test_build_gpu_telemetry(self) -> None:
+        fake_cp = _make_fake_cupy()
+        avail = gpu.probe_gpu_availability(cupy_module=fake_cp)
+        payload = gpu.build_gpu_telemetry(
+            requested_backend="auto",
+            effective_backend="cpu-fast",
+            gpu_device_id=0,
+            gpu_mem_fraction=0.65,
+            gpu_multi_instance_policy=gpu.GpuMultiInstancePolicy.FALLBACK_CPU,
+            fallback_reason="OOM on full frame",
+            gpu_availability=avail,
+        )
+        assert payload["requested_backend"] == "auto"
+        assert payload["effective_backend"] == "cpu-fast"
+        assert payload["gpu_available"] is True
+        assert payload["gpu_mem_fraction"] == 0.65
+        assert payload["gpu_multi_instance_policy"] == "fallback-cpu"
+        assert payload["gpu_device"]["name"] == "NVIDIA GeForce RTX 4080 Laptop GPU"
+        assert payload["execution_fallback"] == "OOM on full frame"
+
+        unavail = gpu.GpuAvailability(available=False, devices=(), reason="No GPU")
+        payload_cpu = gpu.build_gpu_telemetry(
+            requested_backend="cpu-fast",
+            effective_backend="cpu-fast",
+            gpu_availability=unavail,
+        )
+        assert payload_cpu["gpu_available"] is False
+        assert payload_cpu["gpu_device"] is None
+        assert payload_cpu["gpu_unavailable_reason"] == "No GPU"
+
 
 @pytest.mark.gpu
 def test_real_gpu_discovery_and_guard() -> None:

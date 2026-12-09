@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox
 
+from apkit4d.core.gpu import DEFAULT_VRAM_CAP_FRACTION, GpuMultiInstancePolicy
 from apkit4d.core.models import ExecutionBackend
 from apkit4d.core.system import clamp_worker_count, default_worker_count
 from apkit4d.gui.constants import texts
@@ -105,6 +106,9 @@ class MainController(QObject):
         self._frame_loading_config = FrameLoadingConfig()
         self._workers: int = default_worker_count()
         self._engine: ExecutionBackend = ExecutionBackend.CPU_FAST
+        self._gpu_device_id: int = 0
+        self._gpu_mem_fraction: float = DEFAULT_VRAM_CAP_FRACTION
+        self._gpu_multi_instance_policy: GpuMultiInstancePolicy = GpuMultiInstancePolicy.COORDINATE
         self._file_controller = FileController(window, open_source, self)
         self._playback_controller = PlaybackController(window.playback_bar, self)
         self._theme_controller = ThemeController(app, self)
@@ -434,6 +438,9 @@ class MainController(QObject):
             self._workers,
             self._window,
             engine=self._engine,
+            gpu_device_id=self._gpu_device_id,
+            gpu_mem_fraction=self._gpu_mem_fraction,
+            gpu_multi_instance_policy=self._gpu_multi_instance_policy,
         )
 
         if dialog.exec() == QDialog.DialogCode.Accepted:
@@ -441,6 +448,9 @@ class MainController(QObject):
             selected_engine = dialog.engine()
             if isinstance(selected_engine, ExecutionBackend):
                 self._engine = selected_engine
+            self._gpu_device_id = dialog.gpu_device_id()
+            self._gpu_mem_fraction = dialog.gpu_mem_fraction()
+            self._gpu_multi_instance_policy = dialog.gpu_multi_instance_policy()
 
     def _refresh_preloading(self) -> None:
         """Update the preload queue according to the playback settings."""

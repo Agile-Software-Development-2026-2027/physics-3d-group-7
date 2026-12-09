@@ -885,3 +885,34 @@ def run_with_gpu_fallback[T](
             tiled=False,
             fallback_reason=reason,
         )
+
+
+def build_gpu_telemetry(
+    *,
+    requested_backend: str,
+    effective_backend: str,
+    gpu_device_id: int = 0,
+    gpu_mem_fraction: float = DEFAULT_VRAM_CAP_FRACTION,
+    gpu_multi_instance_policy: GpuMultiInstancePolicy = GpuMultiInstancePolicy.COORDINATE,
+    fallback_reason: str | None = None,
+    gpu_availability: GpuAvailability | None = None,
+) -> dict[str, Any]:
+    """Build a JSON-serializable execution and GPU telemetry payload for param logs."""
+    availability = gpu_availability if gpu_availability is not None else probe_gpu_availability()
+    selected_device: GpuInfo | None = None
+    for device in availability.devices:
+        if device.device_id == gpu_device_id:
+            selected_device = device
+            break
+
+    return {
+        "requested_backend": requested_backend,
+        "effective_backend": effective_backend,
+        "gpu_available": availability.available,
+        "gpu_unavailable_reason": availability.reason,
+        "gpu_device_id": gpu_device_id,
+        "gpu_mem_fraction": gpu_mem_fraction,
+        "gpu_multi_instance_policy": gpu_multi_instance_policy.value,
+        "gpu_device": selected_device.to_telemetry_dict() if selected_device is not None else None,
+        "execution_fallback": fallback_reason,
+    }

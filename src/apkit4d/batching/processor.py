@@ -30,7 +30,8 @@ from apkit4d.batching.worker import (
     detect_volume,
     estimate_worker_ram_gb,
 )
-from apkit4d.core.models import BatchConfig, DetectionConfig, PreprocessingConfig
+from apkit4d.core.gpu import build_gpu_telemetry
+from apkit4d.core.models import BatchConfig, DetectionConfig, ExecutionBackend, PreprocessingConfig
 from apkit4d.core.system import clamp_worker_count, default_worker_count
 from apkit4d.io.czi import CziSource, PrefetchingFrameReader
 from apkit4d.io.table import table_path
@@ -286,6 +287,21 @@ class BatchProcessor:
             elapsed_seconds = time.time() - time_start
             info_dict = asdict(info) if is_dataclass(info) else info.__dict__
 
+            effective_backend = (
+                ExecutionBackend.CPU_LEGACY.value
+                if self.config.backend == ExecutionBackend.CPU_LEGACY
+                else ExecutionBackend.CPU_FAST.value
+            )
+            execution_fallback: str | None = None
+            execution_telemetry = build_gpu_telemetry(
+                requested_backend=self.config.backend.value,
+                effective_backend=effective_backend,
+                gpu_device_id=self.config.gpu_device_id,
+                gpu_mem_fraction=self.config.gpu_mem_fraction,
+                gpu_multi_instance_policy=self.config.gpu_multi_instance_policy,
+                fallback_reason=execution_fallback,
+            )
+
             metadata: dict[str, Any] = {
                 "czi": str(file_path),
                 "channel": resolved_channel,
@@ -307,6 +323,8 @@ class BatchProcessor:
                 "worker_capping_reason": reason,
                 "estimated_ram_per_worker_gb": effective_ram_per_worker_gb,
                 "backend": self.config.backend.value,
+                "execution_fallback": execution_fallback,
+                "execution_telemetry": execution_telemetry,
             }
             return active_sink.finalize(metadata)
         finally:
