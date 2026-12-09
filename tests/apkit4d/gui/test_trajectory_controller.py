@@ -324,7 +324,7 @@ def test_flat_color_follows_outline_and_theme_until_user_chooses(qtbot, qapp) ->
         light_rgb = QColor(LIGHT_COLORS.text)
         assert vp._trajectories_poly is not None
         np.testing.assert_array_equal(
-            vp._trajectories_poly.point_data["rgba"][0, :3],
+            vp._trajectories_poly.point_data["rgb"][0],
             (light_rgb.red(), light_rgb.green(), light_rgb.blue()),
         )
 
@@ -339,7 +339,7 @@ def test_flat_color_follows_outline_and_theme_until_user_chooses(qtbot, qapp) ->
         assert trajectory_controller.config.flat_color == "#12ab34"
         assert window.left_panel.appearance_section.trajectory_flat_color == "#12ab34"
         np.testing.assert_array_equal(
-            vp._trajectories_poly.point_data["rgba"][0, :3],
+            vp._trajectories_poly.point_data["rgb"][0],
             (0x12, 0xAB, 0x34),
         )
     finally:
