@@ -353,3 +353,16 @@ def test_run_is_the_main_action_of_the_multi_file_panel(qtbot) -> None:
     qtbot.addWidget(panel)
     primary = [button for button in panel.findChildren(QPushButton) if button.property("primary")]
     assert primary == [panel.run]
+
+
+def test_multi_file_panel_has_the_controls_beside_the_recordings(qtbot) -> None:
+    panel = MultiFilePanel()
+    qtbot.addWidget(panel)
+    panel.resize(1400, 180)  # as wide as the window, as high as the dock when it opens
+    panel.show()
+
+    recordings = panel.recordings.geometry()
+    for control in (panel.settings_mode, panel.tracking, panel.remove, panel.run):
+        assert control.mapTo(panel, control.rect().topLeft()).x() > recordings.right()
+        assert control.width() < panel.width() // 4  # the controls do not stretch with the window
+    assert panel.minimumSizeHint().height() <= panel.height()  # nothing is cropped
