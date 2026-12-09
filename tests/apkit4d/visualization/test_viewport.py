@@ -1,10 +1,11 @@
 import gc
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 
 import numpy as np
 import pandas as pd
 import pytest
 import pyvista as pv
+from vtkmodules.vtkCommonCore import reference
 
 from apkit4d.core.roi import RegionOfInterest
 from apkit4d.visualization.data_mapper import (
@@ -1459,6 +1460,83 @@ class TestViewportBlobsAndTrajectoriesSubRoi:
         )
         assert "rgba" not in src_poly.point_data
 
+    def test_blobs_sub_roi_syncs_mapper_input_when_blob_count_changes_across_frames(self, viewport):
+        frame_a = pv.PolyData(
+            np.array(
+                [
+                    [2.0, 2.0, 2.0],
+                    [3.0, 3.0, 3.0],
+                    [8.0, 8.0, 8.0],
+                ],
+                dtype=np.float32,
+            )
+        )
+        frame_b = pv.PolyData(
+            np.array(
+                [
+                    [2.0, 2.0, 2.0],
+                    [2.5, 2.5, 2.5],
+                    [3.0, 3.0, 3.0],
+                    [7.5, 7.5, 7.5],
+                    [8.0, 8.0, 8.0],
+                ],
+                dtype=np.float32,
+            )
+        )
+        frame_c = pv.PolyData(
+            np.array(
+                [
+                    [2.0, 2.0, 2.0],
+                    [9.0, 9.0, 9.0],
+                ],
+                dtype=np.float32,
+            )
+        )
+
+        viewport.show_blobs(frame_a)
+        actor = viewport.plotter.actors["blobs"]
+        assert actor.mapper.GetInput().GetNumberOfPoints() == 3
+
+        # Frame switch with more blobs (3 -> 5) must also update mapper_input
+        viewport.show_blobs(frame_b)
+        assert viewport.plotter.actors["blobs"] is actor
+        assert viewport._blobs_poly is not None
+        assert viewport._blobs_poly.n_points == 5
+        assert actor.mapper.GetInput().GetNumberOfPoints() == 5
+
+        # Updating Sub-ROI bounds and opacity must not crash and must update both poly and mapper_input
+        viewport.set_vis_sub_roi_bounds((1.0, 4.0, 1.0, 4.0, 1.0, 4.0))
+        viewport.set_vis_sub_roi_outside_opacity(0.2)
+        viewport.set_vis_sub_roi_enabled(True)
+
+        expected_out = round(0.2 * 255)
+        expected_alpha_b = np.array([255, 255, 255, expected_out, expected_out], dtype=np.uint8)
+        np.testing.assert_array_equal(viewport._blobs_poly.point_data["rgba"][:, 3], expected_alpha_b)
+        np.testing.assert_array_equal(actor.mapper.GetInput().point_data["rgba"][:, 3], expected_alpha_b)
+
+        # Frame switch with fewer blobs (5 -> 2) followed by Sub-ROI drag update
+        viewport.show_blobs(frame_c)
+        assert actor.mapper.GetInput().GetNumberOfPoints() == 2
+        viewport.set_vis_sub_roi_bounds((1.0, 5.0, 1.0, 5.0, 1.0, 5.0))
+        viewport.set_vis_sub_roi_outside_opacity(0.0)
+
+        expected_alpha_c = np.array([255, 0], dtype=np.uint8)
+        np.testing.assert_array_equal(viewport._blobs_poly.point_data["rgba"][:, 3], expected_alpha_c)
+        np.testing.assert_array_equal(actor.mapper.GetInput().point_data["rgba"][:, 3], expected_alpha_c)
+
+    @staticmethod
+    def _read_sub_roi_uniforms(actor) -> tuple[int, list[float], list[float], float]:
+        uniforms = actor.GetShaderProperty().GetFragmentCustomUniforms()
+        enabled = reference(0)
+        u_min = [0.0, 0.0, 0.0]
+        u_max = [0.0, 0.0, 0.0]
+        outside_opacity = reference(0.0)
+        assert uniforms.GetUniformi("u_visRoiEnabled", enabled)
+        assert uniforms.GetUniform3f("u_visRoiMin", u_min)
+        assert uniforms.GetUniform3f("u_visRoiMax", u_max)
+        assert uniforms.GetUniformf("u_outsideOpacity", outside_opacity)
+        return int(enabled.get()), u_min, u_max, float(outside_opacity.get())
+
     def test_trajectories_sub_roi_splits_reuses_actor_preserves_line_width_rgb_and_restores(self, viewport):
         prepared, src_poly = self._sample_trajectories(
             color_mode=TrajectoryColorMode.SPEED,
@@ -1472,42 +1550,57 @@ class TestViewportBlobsAndTrajectoriesSubRoi:
         viewport.show_trajectories(src_poly, line_width=4.25)
         tracks_actor = viewport.plotter.actors["tracks_highlighted"]
         assert len(viewport.plotter.scalar_bars) == 0
+        assert tracks_actor.GetShaderProperty().GetNumberOfShaderReplacements() >= 1
+        assert tracks_actor.GetForceTranslucent() is False
         assert viewport._trajectories_poly is not None
         assert viewport._trajectories_poly.n_points == src_poly.n_points
         assert viewport._trajectories_poly.n_cells == src_poly.n_cells
-        np.testing.assert_array_equal(viewport._trajectories_poly.point_data["rgba"][:, :3], src_rgb_before)
-        np.testing.assert_array_equal(
-            viewport._trajectories_poly.point_data["rgba"][:, 3],
-            np.full(src_poly.n_points, 255, dtype=np.uint8),
-        )
+        np.testing.assert_array_equal(viewport._trajectories_poly.lines, src_lines_before)
+        np.testing.assert_array_equal(viewport._trajectories_poly.point_data["rgb"], src_rgb_before)
+        en, u_min, u_max, out_op = self._read_sub_roi_uniforms(tracks_actor)
+        assert en == 0
+        assert u_min == pytest.approx([0.0, 0.0, 0.0])
+        assert u_max == pytest.approx([0.0, 0.0, 0.0])
+        assert out_op == pytest.approx(DEFAULT_OUTSIDE_OPACITY)
 
-        # Enable Sub-ROI: Track 1 crosses x=1 and x=5 (3 segments), Track 2 inside, Track 3 outside
+        # Enable Sub-ROI: GPU shader uniforms update without splitting geometry or recreating actor
         viewport.set_vis_sub_roi_bounds((1.0, 5.0, 1.0, 5.0, 1.0, 5.0))
         viewport.set_vis_sub_roi_outside_opacity(0.01)
         viewport.set_vis_sub_roi_enabled(True)
 
         assert viewport.plotter.actors["tracks_highlighted"] is tracks_actor
         assert tracks_actor.GetProperty().GetLineWidth() == pytest.approx(4.25)
-        assert viewport._trajectories_poly.n_cells == 5  # 3 (Track 1) + 1 (Track 2) + 1 (Track 3)
-
-        tids = viewport._trajectories_poly.point_data["track_id"]
-        alphas = viewport._trajectories_poly.point_data["rgba"][:, 3]
-        assert np.all(alphas[tids == 2] == 255)
-        assert np.all(alphas[tids == 3] == 3)
-        assert set(alphas[tids == 1].tolist()) == {3, 255}
-
-        # Disabling restores exact original unsplit geometry, RGB, and full opacity
-        viewport.set_vis_sub_roi_enabled(False)
-        assert viewport.plotter.actors["tracks_highlighted"] is tracks_actor
-        assert tracks_actor.GetProperty().GetLineWidth() == pytest.approx(4.25)
+        assert tracks_actor.GetForceTranslucent() is True
         assert viewport._trajectories_poly.n_points == src_poly.n_points
         assert viewport._trajectories_poly.n_cells == src_poly.n_cells
         np.testing.assert_array_equal(viewport._trajectories_poly.lines, src_lines_before)
-        np.testing.assert_array_equal(viewport._trajectories_poly.point_data["rgba"][:, :3], src_rgb_before)
-        np.testing.assert_array_equal(
-            viewport._trajectories_poly.point_data["rgba"][:, 3],
-            np.full(src_poly.n_points, 255, dtype=np.uint8),
-        )
+        np.testing.assert_array_equal(viewport._trajectories_poly.point_data["rgb"], src_rgb_before)
+        en, u_min, u_max, out_op = self._read_sub_roi_uniforms(tracks_actor)
+        assert en == 1
+        assert u_min == pytest.approx([1.0, 1.0, 1.0])
+        assert u_max == pytest.approx([5.0, 5.0, 5.0])
+        assert out_op == pytest.approx(0.01)
+
+        # outside_opacity == 1.0 returns actor to opaque pass while staying enabled
+        viewport.set_vis_sub_roi_outside_opacity(1.0)
+        assert tracks_actor.GetForceTranslucent() is False
+        en, _, _, out_op = self._read_sub_roi_uniforms(tracks_actor)
+        assert en == 1
+        assert out_op == pytest.approx(1.0)
+
+        # Disabling keeps original geometry, RGB, and turns off translucency and shader attenuation
+        viewport.set_vis_sub_roi_outside_opacity(0.01)
+        assert tracks_actor.GetForceTranslucent() is True
+        viewport.set_vis_sub_roi_enabled(False)
+        assert viewport.plotter.actors["tracks_highlighted"] is tracks_actor
+        assert tracks_actor.GetProperty().GetLineWidth() == pytest.approx(4.25)
+        assert tracks_actor.GetForceTranslucent() is False
+        assert viewport._trajectories_poly.n_points == src_poly.n_points
+        assert viewport._trajectories_poly.n_cells == src_poly.n_cells
+        np.testing.assert_array_equal(viewport._trajectories_poly.lines, src_lines_before)
+        np.testing.assert_array_equal(viewport._trajectories_poly.point_data["rgb"], src_rgb_before)
+        en, _, _, _ = self._read_sub_roi_uniforms(tracks_actor)
+        assert en == 0
 
         # Source PolyData and PreparedTrajectories are never mutated
         assert "rgba" not in src_poly.point_data
@@ -1533,19 +1626,204 @@ class TestViewportBlobsAndTrajectoriesSubRoi:
             np.array([255, 255, expected_out_alpha], dtype=np.uint8),
         )
         assert viewport._trajectories_poly is not None
-        assert viewport._trajectories_poly.n_cells == 5
-        assert viewport.plotter.actors["tracks_highlighted"].GetProperty().GetLineWidth() == pytest.approx(
-            3.5
-        )
+        assert viewport._trajectories_poly.n_points == tracks_poly.n_points
+        assert viewport._trajectories_poly.n_cells == tracks_poly.n_cells
+        tracks_actor = viewport.plotter.actors["tracks_highlighted"]
+        assert tracks_actor.GetProperty().GetLineWidth() == pytest.approx(3.5)
+        assert tracks_actor.GetShaderProperty().GetNumberOfShaderReplacements() >= 1
+        assert tracks_actor.GetForceTranslucent() is True
+        en, u_min, u_max, out_op = self._read_sub_roi_uniforms(tracks_actor)
+        assert en == 1
+        assert u_min == pytest.approx([1.0, 1.0, 1.0])
+        assert u_max == pytest.approx([5.0, 5.0, 5.0])
+        assert out_op == pytest.approx(0.2)
 
         viewport.clear()
         assert viewport._blobs_source_poly is None
-        assert viewport._trajectories_source_poly is None
+        assert viewport._trajectories_poly is None
         assert viewport.vis_sub_roi_state == VisSubRoiState(
             enabled=False,
             bounds=None,
             outside_opacity=DEFAULT_OUTSIDE_OPACITY,
         )
+
+    @staticmethod
+    def _make_red_line() -> pv.PolyData:
+        pts = np.array([[-5.0, 0.0, 0.0], [5.0, 0.0, 0.0]], dtype=np.float32)
+        poly = pv.PolyData(pts, lines=np.array([2, 0, 1], dtype=np.int64))
+        poly.point_data["rgb"] = np.array([[255, 0, 0], [255, 0, 0]], dtype=np.uint8)
+        return poly
+
+    @staticmethod
+    def _read_inv_view_proj(actor) -> list[float]:
+        uniforms = actor.GetShaderProperty().GetFragmentCustomUniforms()
+        mat = [0.0] * 16
+        assert uniforms.GetUniformMatrix4x4("u_invViewProj", mat)
+        return mat
+
+    @staticmethod
+    def _sample_max_red_at_world(
+        viewport: Viewport,
+        image: np.ndarray,
+        world_xyz: tuple[float, float, float],
+        radius: int = 2,
+    ) -> int:
+        renderer = viewport.plotter.renderer
+        rw, rh = renderer.GetSize()
+        renderer.SetWorldPoint(world_xyz[0], world_xyz[1], world_xyz[2], 1.0)
+        renderer.WorldToDisplay()
+        dx, dy, _ = renderer.GetDisplayPoint()
+        img_h, img_w = image.shape[:2]
+        col = int(round((dx / rw) * img_w))
+        row = int(round((1.0 - dy / rh) * img_h))
+        r0, r1 = max(0, row - radius), min(img_h, row + radius + 1)
+        c0, c1 = max(0, col - radius), min(img_w, col + radius + 1)
+        return int(image[r0:r1, c0:c1, 0].max())
+
+    @staticmethod
+    @contextmanager
+    def _offscreen_plotter_context(viewport: Viewport, monkeypatch):
+        """Use a pure VTK offscreen Plotter so GPU shader tests work under QT_QPA_PLATFORM=offscreen."""
+        qt_plotter = viewport.plotter
+        off_plotter = pv.Plotter(off_screen=True, window_size=(200, 200))
+        off_plotter.render_window.AddObserver("StartEvent", viewport._sync_trajectories_camera_uniforms)
+        monkeypatch.setattr(viewport, "plotter", off_plotter)
+        monkeypatch.setattr(viewport, "_request_render", lambda: None)
+        try:
+            yield off_plotter
+        finally:
+            off_plotter.close()
+            monkeypatch.setattr(viewport, "plotter", qt_plotter)
+
+    @staticmethod
+    def _render_offscreen(viewport: Viewport) -> np.ndarray:
+        viewport.plotter.render()
+        img = viewport.plotter.screenshot(return_img=True)
+        assert img is not None
+        return np.asarray(img)
+
+    def test_trajectories_gpu_shader_attenuates_outside_across_line_widths_and_opacities(
+        self, viewport, monkeypatch
+    ):
+        with self._offscreen_plotter_context(viewport, monkeypatch):
+            viewport.set_background("black")
+
+            line_poly = self._make_red_line()
+            viewport.show_trajectories(line_poly, line_width=2.5)
+            actor = viewport.plotter.actors["tracks_highlighted"]
+
+            cam = viewport.plotter.camera
+            cam.SetPosition(0.0, 0.0, 25.0)
+            cam.SetFocalPoint(0.0, 0.0, 0.0)
+            cam.SetViewUp(0.0, 1.0, 0.0)
+
+            inside_pt = (0.0, 0.0, 0.0)
+            outside_pt = (4.0, 0.0, 0.0)
+            roi_bounds = (-2.0, 2.0, -2.0, 2.0, -2.0, 2.0)
+
+            for width in (2.5, 1.0):
+                viewport.show_trajectories(line_poly, line_width=width)
+                assert viewport.plotter.actors["tracks_highlighted"] is actor
+                assert actor.GetProperty().GetLineWidth() == pytest.approx(width)
+
+                # 1) Disabled: inside and outside both full red
+                viewport.set_vis_sub_roi_bounds(roi_bounds)
+                viewport.set_vis_sub_roi_enabled(False)
+                img = self._render_offscreen(viewport)
+                r_in = self._sample_max_red_at_world(viewport, img, inside_pt)
+                r_out = self._sample_max_red_at_world(viewport, img, outside_pt)
+                assert r_in >= 150
+                assert r_out >= 150
+                assert abs(r_out - r_in) <= 5
+
+                # 2) Enabled with outside_opacity=0.0: outside discarded (black)
+                viewport.set_vis_sub_roi_outside_opacity(0.0)
+                viewport.set_vis_sub_roi_enabled(True)
+                assert actor.GetForceTranslucent() == 1
+                img = self._render_offscreen(viewport)
+                r_in = self._sample_max_red_at_world(viewport, img, inside_pt)
+                r_out = self._sample_max_red_at_world(viewport, img, outside_pt)
+                assert r_in >= 150
+                assert r_out == 0
+
+                # 3) Enabled with outside_opacity=0.25: outside attenuated (0 < R_out < R_in)
+                viewport.set_vis_sub_roi_outside_opacity(0.25)
+                assert actor.GetForceTranslucent() == 1
+                img = self._render_offscreen(viewport)
+                r_in = self._sample_max_red_at_world(viewport, img, inside_pt)
+                r_out = self._sample_max_red_at_world(viewport, img, outside_pt)
+                assert r_in >= 150
+                assert 0 < r_out < r_in
+
+                # 4) Enabled with outside_opacity=1.0: opaque pass restored, inside & outside full red
+                viewport.set_vis_sub_roi_outside_opacity(1.0)
+                assert actor.GetForceTranslucent() == 0
+                img = self._render_offscreen(viewport)
+                r_in = self._sample_max_red_at_world(viewport, img, inside_pt)
+                r_out = self._sample_max_red_at_world(viewport, img, outside_pt)
+                assert r_in >= 150
+                assert r_out >= 150
+                assert abs(r_out - r_in) <= 5
+
+    def test_trajectories_camera_change_updates_inv_view_proj_and_handles_no_op_guards(
+        self, viewport, monkeypatch
+    ):
+        with self._offscreen_plotter_context(viewport, monkeypatch):
+            # No-op when there is no trajectory actor
+            viewport._sync_trajectories_camera_uniforms(None, "StartEvent")
+
+            viewport.set_background("black")
+
+            line_poly = self._make_red_line()
+            viewport.show_trajectories(line_poly, line_width=2.5)
+            actor = viewport.plotter.actors["tracks_highlighted"]
+
+            # No-op when Sub-ROI is disabled: u_invViewProj stays identity
+            identity = [
+                1.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1.0,
+            ]
+            cam = viewport.plotter.camera
+            cam.SetPosition(0.0, 0.0, 25.0)
+            cam.SetFocalPoint(0.0, 0.0, 0.0)
+            cam.SetViewUp(0.0, 1.0, 0.0)
+            viewport._sync_trajectories_camera_uniforms(None, "StartEvent")
+            assert self._read_inv_view_proj(actor) == pytest.approx(identity)
+
+            # Enable Sub-ROI and render from frontal camera (triggers StartEvent)
+            viewport.set_vis_sub_roi_bounds((-2.0, 2.0, -2.0, 2.0, -2.0, 2.0))
+            viewport.set_vis_sub_roi_outside_opacity(0.0)
+            viewport.set_vis_sub_roi_enabled(True)
+            self._render_offscreen(viewport)
+            mat_front = self._read_inv_view_proj(actor)
+            assert not np.allclose(mat_front, identity)
+
+            # Oblique camera: StartEvent updates u_invViewProj and keeps world clipping accurate
+            cam.SetPosition(15.0, 12.0, 18.0)
+            cam.SetFocalPoint(0.0, 0.0, 0.0)
+            cam.SetViewUp(0.0, 0.0, 1.0)
+            img_oblique = self._render_offscreen(viewport)
+            mat_oblique = self._read_inv_view_proj(actor)
+            assert not np.allclose(mat_front, mat_oblique)
+
+            r_in = self._sample_max_red_at_world(viewport, img_oblique, (0.0, 0.0, 0.0))
+            r_out = self._sample_max_red_at_world(viewport, img_oblique, (4.0, 0.0, 0.0))
+            assert r_in >= 200
+            assert r_out == 0
 
 
 class TestViewportVisSubRoiInteraction:
