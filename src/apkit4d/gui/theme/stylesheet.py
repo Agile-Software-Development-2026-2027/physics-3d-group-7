@@ -427,8 +427,11 @@ QToolTip {{
 
 def _warnings(theme: Theme) -> str:
     """The texts marked with ``make_warning``: the danger color of the theme, which is not in the palette."""
+    # inside a section the labels get the text color from a rule with the object name of the content
+    # area, which wins over a rule without one: the warnings repeat that object name to win over it
+    in_section = f'QFrame#{names.ACCORDION_CONTENT_AREA} QLabel[warning="true"]'
     return f"""
-.QLabel[warning="true"] {{
+.QLabel[warning="true"], {in_section} {{
     color: {THEME_COLORS[theme].danger};
 }}
 """
