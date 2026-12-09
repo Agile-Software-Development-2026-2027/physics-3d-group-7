@@ -172,6 +172,13 @@ QFrame#accordion_header_frame[status="running"] {
 }
 ```
 
+The **main action** of a panel or of a dialog, the button that does what it is for ("Export", "OK",
+"Find blobs", "Accept", "Run"), is a push button marked with `make_primary(button)`: the stylesheet
+fills it with the accent color, like the play button of the playback bar. A panel or a dialog has one
+for each separate task it offers, usually just one (the ROI inspector has two: "Accept" for the
+selection and "Save Cropped CZI" for the file); the other buttons stay plain, so the eye goes to the
+main actions first.
+
 ## Tests
 
 - To test the look of a widget, check the **painted color** with `painted_color(widget, x, y)` of
@@ -191,8 +198,6 @@ QFrame#accordion_header_frame[status="running"] {
 
 These steps of the unification were left out to keep the pull requests small:
 
-- **Primary buttons**: give the main action of a panel or dialog (for example "Find blobs" or "Export")
-  the accent color of the play button, through a property read by the stylesheet.
 - **Labels**: align the labels of the forms of the inspectors in the same way, with the spacing of
   the tokens.
 - **Histograms**: take the colors and fonts of the pyqtgraph plots from the palette and the tokens,

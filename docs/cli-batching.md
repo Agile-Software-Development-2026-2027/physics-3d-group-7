@@ -19,7 +19,22 @@ It applies the same batch behavior even if the directory contains only one recor
 
 The `--params` option accepts a JSON file containing processing settings.
 
-Example:
+Generate a complete configuration with the default parameter values, edit it, and
+pass it to the pipeline:
+
+```bash
+apkit4d pipeline --default-params
+apkit4d pipeline recording.czi --params params.json
+```
+
+Use `--params-output` to choose another file name or path.
+
+```bash
+apkit4d pipeline --default-params --params-output my-settings.json
+```
+
+Example of a shorter configuration:
+
 
 ```json
 {

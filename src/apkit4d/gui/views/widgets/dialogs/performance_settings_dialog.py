@@ -18,6 +18,7 @@ from apkit4d.gui.models.frame_loading_config import (
     FrameLoadingConfig,
     FrameLoadingMode,
 )
+from apkit4d.gui.theme.stylesheet import make_primary
 from apkit4d.gui.views.widgets.wheel_guard import install_wheel_guard
 
 
@@ -115,6 +116,7 @@ class PerformanceSettingsDialog(QDialog):
             | QDialogButtonBox.StandardButton.RestoreDefaults
         )
         buttons.setObjectName(names.PERFORMANCE_BUTTONS)
+        make_primary(buttons.button(QDialogButtonBox.StandardButton.Ok))
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         buttons.button(QDialogButtonBox.StandardButton.RestoreDefaults).clicked.connect(

@@ -27,7 +27,10 @@ def test_preprocessing_variant_parity(
 ) -> None:
     """Every registered preprocessing variant must satisfy its declared parity tier."""
     cfg = _PRESETS[preset_name].preprocessing
-    ref = np.asarray(preprocess(t0_volume.raw_volume, cfg, t0_volume.voxel_um), dtype=np.float32)
+    ref = np.asarray(
+        preprocess(t0_volume.raw_volume, cfg, t0_volume.voxel_um, backend="cpu_ref"),
+        dtype=np.float32,
+    )
     cand = variant.fn(t0_volume.raw_volume, cfg, t0_volume.voxel_um)
 
     assert cand.dtype == np.float32
@@ -39,5 +42,8 @@ def test_preprocessing_variant_parity(
 def test_preprocessing_gpu_backend_smoke(t0_volume: SyntheticVolumeResult) -> None:
     """Placeholder GPU parity gate auto-skipped cleanly on CPU-only CI runners."""
     cfg = _PRESETS["default_fast"].preprocessing
-    ref = np.asarray(preprocess(t0_volume.raw_volume, cfg, t0_volume.voxel_um), dtype=np.float32)
+    ref = np.asarray(
+        preprocess(t0_volume.raw_volume, cfg, t0_volume.voxel_um, backend="cpu_ref"),
+        dtype=np.float32,
+    )
     assert ref.shape == t0_volume.raw_volume.shape

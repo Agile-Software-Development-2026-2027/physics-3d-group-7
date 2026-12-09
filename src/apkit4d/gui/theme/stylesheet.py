@@ -35,12 +35,12 @@ import tempfile
 from pathlib import Path
 
 from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QPushButton, QWidget
 
 from apkit4d.gui.constants import appearance, names
 from apkit4d.gui.models.pipeline_model import StepStatus
 from apkit4d.gui.theme import tokens
-from apkit4d.gui.theme.colors import mix, plain_button_colors
+from apkit4d.gui.theme.colors import focus_pen, mix, plain_button_colors, primary_button_colors
 from apkit4d.gui.theme.themes import STATUS_THEME_COLORS, THEME_COLORS, Theme
 
 ColorRole = QPalette.ColorRole
@@ -152,6 +152,17 @@ def set_style_property(widget: QWidget, name: str, value: object) -> None:
     widget.style().polish(widget)
 
 
+def make_primary(button: QPushButton) -> None:
+    """
+    Give ``button`` the look of the main action of its panel or dialog: filled with the accent color, like
+    the play button of the playback bar.
+
+    Args:
+        button: Push button of the main action. A panel or a dialog has at most one.
+    """
+    set_style_property(button, "primary", True)
+
+
 def _selectors(widgets: tuple[str, ...], state: str = "") -> str:
     """``widgets`` joined as one selector, each with the same pseudo-state, such as ":hover"."""
     return ", ".join(f"{widget}{state}" for widget in widgets)
@@ -194,6 +205,36 @@ def _buttons(palette: QPalette) -> str:
 {_selectors(_BUTTONS, ":hover")} {{ background-color: {_css(hovered)}; }}
 {_selectors(_BUTTONS, ":pressed")}, {_selectors(_BUTTONS, ":checked")} {{
     background-color: {_css(pressed)};
+}}
+"""
+    )
+
+
+def _primary_buttons(palette: QPalette) -> str:
+    """The button of the main action (``make_primary``): the colors of the play button of the playback bar."""
+    selector = '.QPushButton[flat="false"][primary="true"]'
+    states = {"": (False, False, True), ":hover": (False, True, True), ":pressed": (True, False, True)}
+    rules = ""
+    for state, (down, hovered, enabled) in states.items():
+        background, _, ink = primary_button_colors(palette, enabled=enabled, down=down, hovered=hovered)
+        rules += f"""
+{selector}{state} {{
+    background-color: {_css(background)};
+    color: {_css(ink)};
+    border-color: {_css(background)};
+}}"""
+    disabled_background, _, disabled_ink = primary_button_colors(
+        palette, enabled=False, down=False, hovered=False
+    )
+    ring = focus_pen(palette, primary=True).color()
+    return (
+        rules
+        + f"""
+{selector}:focus {{ border-color: {_css(ring)}; }}
+{selector}:disabled {{
+    background-color: {_css(disabled_background)};
+    color: {_css(disabled_ink)};
+    border-color: {_css(disabled_background)};
 }}
 """
     )
@@ -593,5 +634,6 @@ def build_stylesheet(palette: QPalette, theme: Theme) -> str:
         _group_boxes(palette),
         _feedback(palette),
         _segmented_tabs(palette),
+        _primary_buttons(palette),
     )
     return "".join(parts) + _scroll_bars(palette) + _sections(palette, theme) + _right_panel(palette)

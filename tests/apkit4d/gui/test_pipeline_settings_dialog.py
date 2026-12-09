@@ -1,8 +1,9 @@
 """Tests for the pipeline settings dialog."""
 
-from PySide6.QtWidgets import QDialogButtonBox, QLabel, QSpinBox
+from PySide6.QtWidgets import QComboBox, QDialogButtonBox, QLabel, QPushButton, QSpinBox
 
 from apkit4d.core import system
+from apkit4d.core.models import ExecutionBackend
 from apkit4d.gui.constants import names
 from apkit4d.gui.views.widgets.dialogs import pipeline_settings_dialog
 from apkit4d.gui.views.widgets.dialogs.pipeline_settings_dialog import PipelineSettingsDialog
@@ -63,3 +64,31 @@ def test_pipeline_settings_dialog_restore_defaults_ignores_unpatched_system_cap(
     buttons.button(QDialogButtonBox.StandardButton.RestoreDefaults).click()
 
     assert dialog.workers() == 9
+
+
+def test_ok_is_the_main_action(qtbot) -> None:
+    dialog = PipelineSettingsDialog(workers=2)
+    qtbot.addWidget(dialog)
+    buttons = dialog.findChild(QDialogButtonBox, names.PIPELINE_BUTTONS)
+    primary = [button for button in dialog.findChildren(QPushButton) if button.property("primary")]
+    assert primary == [buttons.button(QDialogButtonBox.StandardButton.Ok)]
+
+
+def test_pipeline_settings_dialog_engine_selector_and_restore_defaults(qtbot, monkeypatch) -> None:
+    """Engine combobox exposes CPU Fast / CPU Legacy and Restore Defaults resets to CPU Fast."""
+    monkeypatch.setattr(pipeline_settings_dialog, "physical_core_count", lambda: 8)
+    monkeypatch.setattr(pipeline_settings_dialog, "default_worker_count", lambda: 7)
+
+    dialog = PipelineSettingsDialog(workers=4, engine=ExecutionBackend.CPU_LEGACY)
+    qtbot.addWidget(dialog)
+
+    combo = dialog.findChild(QComboBox, names.PIPELINE_ENGINE_COMBO)
+    assert combo is not None
+    assert dialog.engine() == ExecutionBackend.CPU_LEGACY
+
+    buttons = dialog.findChild(QDialogButtonBox, names.PIPELINE_BUTTONS)
+    assert buttons is not None
+    buttons.button(QDialogButtonBox.StandardButton.RestoreDefaults).click()
+
+    assert dialog.engine() == ExecutionBackend.CPU_FAST
+    assert dialog.workers() == 7

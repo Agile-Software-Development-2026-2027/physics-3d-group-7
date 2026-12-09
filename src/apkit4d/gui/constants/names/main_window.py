@@ -5,6 +5,8 @@ Object names of the main window, its menus and its columns.
 # main window
 STATUS_BAR: str = "status_bar"
 FILE_MENU: str = "file_menu"
+IMPORT_PIPELINE_PARAMS_ACTION: str = "import_pipeline_params_action"
+EXPORT_PIPELINE_PARAMS_ACTION: str = "export_pipeline_params_action"
 OPEN_ACTION: str = "open_action"
 QUIT_ACTION: str = "quit_action"
 COLUMNS_SPLITTER: str = "columns_splitter"
