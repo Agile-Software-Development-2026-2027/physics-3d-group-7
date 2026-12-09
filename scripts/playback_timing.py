@@ -185,9 +185,11 @@ def print_report(
     measured_s: float,
     reached_end: bool,
 ) -> None:
+    battery = psutil.sensors_battery()  # a laptop on battery is slower
+    power = "" if battery is None else "  plugged in" if battery.power_plugged else "  ON BATTERY"
     print(
         f"\n{args.czi.name}  {platform.system()} {platform.machine()}  Python {platform.python_version()}  "
-        f"3D view {view_size[0]}x{view_size[1]} px"
+        f"3D view {view_size[0]}x{view_size[1]} px{power}"
     )
     ended = " (the recording ended)" if reached_end else ""
     loading = "full" if args.full else "lazy" if args.lazy else "default"
