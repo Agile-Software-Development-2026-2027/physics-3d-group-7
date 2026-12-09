@@ -7,11 +7,14 @@ from apkit4d.core.models import BgMode, PreprocessingConfig
 from apkit4d.detection.preprocessing import (
     clahe,
     denoise,
+    denoise_reference,
     gamma_correction,
     logarithmic_compression,
     normalize_intensity,
     preprocess,
+    preprocess_reference,
     subtract_background,
+    subtract_background_reference,
     suggest_window,
 )
 
@@ -390,3 +393,69 @@ def test_suggest_window_large_array_subsampling():
 
     lo, hi = suggest_window(vol, 5.0, 95.0, ignore_zeros=False)
     assert lo < hi
+
+
+def test_wide_gaussian_fft_matches_reference_exact_parity():
+    rng = np.random.default_rng(11)
+    vol = rng.uniform(0.0, 1000.0, size=(6, 64, 64)).astype(np.float32)
+    # sigma_xy = 60.0 / 2.812 ~= 21.34 >= 8.0 triggers 2D FFT path
+    cfg = PreprocessingConfig(bg_mode=BgMode.WIDE_GAUSSIAN, bg_sigma_xy_um=60.0)
+    voxel = (18.138, 2.812, 2.812)
+
+    ref = subtract_background_reference(vol.copy(), cfg, voxel)
+    opt = subtract_background(vol.copy(), cfg, voxel)
+    np.testing.assert_allclose(opt, ref, rtol=1e-5, atol=1e-3)
+
+
+@pytest.mark.parametrize("percentile", [0.0, 33.3, 50.0, 75.5, 100.0])
+def test_uint16_bincount_percentile_matches_reference(percentile: float):
+    rng = np.random.default_rng(23)
+    raw_u16 = rng.integers(0, 65535, size=(5, 37, 41), dtype=np.uint16)
+    raw_u16[:, :10, :10] = 0  # zero-inflated region
+    cfg = PreprocessingConfig(
+        bg_mode=BgMode.PERCENTILE_PER_SLICE,
+        bg_percentile=percentile,
+        normalization_enabled=True,
+        lowest_intensity=0.0,
+        highest_intensity=50000.0,
+    )
+    voxel = (18.138, 2.812, 2.812)
+
+    ref = preprocess_reference(raw_u16, cfg, voxel)
+    opt = preprocess(raw_u16, cfg, voxel, backend="cpu_opt")
+    np.testing.assert_allclose(opt, ref, rtol=1e-5, atol=1e-6)
+
+
+def test_multithreaded_denoise_and_fused_pipeline_match_reference():
+    rng = np.random.default_rng(37)
+    # > 1M voxels to exercise multi-threaded slab paths
+    raw_u16 = rng.integers(0, 4096, size=(16, 256, 256), dtype=np.uint16)
+    voxel = (18.138, 2.812, 2.812)
+
+    # Fused cast + norm + log + gamma (denoise=0, bg=NONE)
+    cfg_fused = PreprocessingConfig(
+        normalization_enabled=True,
+        lowest_intensity=50.0,
+        highest_intensity=3500.0,
+        logarithmic_compression_enabled=True,
+        gamma_correction_to_apply=0.8,
+    )
+    np.testing.assert_allclose(
+        preprocess(raw_u16, cfg_fused, voxel, backend="cpu_opt"),
+        preprocess_reference(raw_u16, cfg_fused, voxel),
+        rtol=1e-5,
+        atol=1e-6,
+    )
+
+    # Multi-threaded separable denoise
+    vol_f32 = raw_u16.astype(np.float32)
+    cfg_denoise = PreprocessingConfig(denoise_xy_scale_um=2.0, denoise_z_scale_um=10.0)
+    np.testing.assert_allclose(
+        denoise(vol_f32.copy(), cfg_denoise, voxel),
+        denoise_reference(vol_f32.copy(), cfg_denoise, voxel),
+        rtol=1e-5,
+        atol=1e-4,
+    )
+
+    with pytest.raises(ValueError, match="Unsupported preprocessing backend"):
+        preprocess(raw_u16[:1, :4, :4], cfg_fused, voxel, backend="invalid")  # type: ignore[arg-type]

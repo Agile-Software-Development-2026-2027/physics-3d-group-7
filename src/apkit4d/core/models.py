@@ -5,7 +5,7 @@ Data models and configurations for apkit4d tracking and batching pipeline.
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import ClassVar, Self
+from typing import ClassVar, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -13,6 +13,40 @@ from apkit4d.core.frame_range import FrameRange
 from apkit4d.core.roi import RegionOfInterest
 from apkit4d.core.system import default_worker_count
 from apkit4d.tracking.motion import compute_radius_from_side, compute_search_gate
+
+
+class ExecutionBackend(StrEnum):
+    """Execution backend for preprocessing, detection, and tracking."""
+
+    CPU_FAST = "cpu-fast"
+    CPU_LEGACY = "cpu-legacy"
+    GPU = "gpu"
+
+    def to_cpu_backend(self) -> Literal["cpu_opt", "cpu_ref"]:
+        """Resolve public engine enum to internal CPU backend identifier."""
+        if self == ExecutionBackend.CPU_FAST:
+            return "cpu_opt"
+        if self == ExecutionBackend.CPU_LEGACY:
+            return "cpu_ref"
+        raise NotImplementedError(
+            "GPU execution backend is not yet available (scheduled for Plan 03). "
+            "Use 'cpu-fast' or 'cpu-legacy'."
+        )
+
+
+def resolve_cpu_backend(backend: ExecutionBackend | str) -> Literal["cpu_opt", "cpu_ref"]:
+    """Normalize an ``ExecutionBackend`` or backend string to ``'cpu_opt'`` or ``'cpu_ref'``."""
+    if isinstance(backend, ExecutionBackend):
+        return backend.to_cpu_backend()
+    if backend in ("cpu_opt", "cpu-fast"):
+        return "cpu_opt"
+    if backend in ("cpu_ref", "cpu-legacy"):
+        return "cpu_ref"
+    if backend == "gpu":
+        return ExecutionBackend.GPU.to_cpu_backend()
+    raise ValueError(
+        f"Unsupported execution backend '{backend}'; expected 'cpu-fast', 'cpu-legacy', or 'gpu'."
+    )
 
 
 class LinkerType(StrEnum):
@@ -250,6 +284,10 @@ class BatchConfig(BaseModel):
         gt=0.0,
         le=1.0,
         description="Fraction of available system RAM allowed for worker processes.",
+    )
+    backend: ExecutionBackend = Field(
+        default=ExecutionBackend.CPU_FAST,
+        description="Execution backend ('cpu-fast', 'cpu-legacy', or 'gpu').",
     )
 
 

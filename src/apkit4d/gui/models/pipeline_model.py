@@ -8,6 +8,7 @@ import copy
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, assert_never
 
+from pydantic import BaseModel
 from PySide6.QtCore import QObject, Signal
 
 if TYPE_CHECKING:
@@ -20,6 +21,15 @@ from apkit4d.core.models import (
     RoiConfig,
     TrackingConfig,
 )
+
+
+class PipelinePreset(BaseModel):
+    """Serializable snapshot of the analysis parameters."""
+
+    roi: RoiConfig
+    preprocessing: PreprocessingConfig
+    detection: DetectionConfig
+    tracking: TrackingConfig
 
 
 class StepStatus(StrEnum):
@@ -269,6 +279,15 @@ class PipelineModel(QObject):
                 self._statuses[s] = StepStatus.IDLE
                 self._last_run_params[s] = {}
                 self.step_status_changed.emit(s, StepStatus.IDLE)
+
+    def capture_params(self) -> PipelinePreset:
+        """Capture the current analysis parameters, including pending edits in the model."""
+        return PipelinePreset(
+            roi=self.get_roi_params(),
+            preprocessing=self.get_preproc_params(),
+            detection=DetectionConfig(**self.get_step_params(PipelineStep.DETECTION)),
+            tracking=TrackingConfig(**self.get_step_params(PipelineStep.TRACKING)),
+        )
 
     def get_step_params(self, step: PipelineStep) -> dict[str, Any]:
         """Return a copy of the configuration dictionary for ``step``."""

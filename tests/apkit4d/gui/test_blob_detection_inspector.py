@@ -203,3 +203,8 @@ def test_blob_detection_inspector_set_params_blocks_signals_and_roundtrips(inspe
     assert inspector._diameter_xy.isEnabled()
     assert inspector._find_blobs_button.isEnabled()
     assert inspector._reset_button.isEnabled()
+
+
+def test_find_blobs_is_the_main_action(inspector) -> None:
+    primary = [button for button in inspector.findChildren(QPushButton) if button.property("primary")]
+    assert primary == [inspector.findChild(QPushButton, names.DETECTION_INSPECTOR_FIND_BLOBS_BUTTON)]

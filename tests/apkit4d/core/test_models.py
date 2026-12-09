@@ -9,7 +9,14 @@ import pytest
 from pydantic import ValidationError
 
 from apkit4d.core.frame_range import FrameRange
-from apkit4d.core.models import BatchConfig, LinkerType, RoiConfig, TrackingConfig
+from apkit4d.core.models import (
+    BatchConfig,
+    ExecutionBackend,
+    LinkerType,
+    RoiConfig,
+    TrackingConfig,
+    resolve_cpu_backend,
+)
 from apkit4d.core.roi import RegionOfInterest
 from apkit4d.core.system import default_worker_count
 
@@ -210,6 +217,23 @@ def test_tracking_config_resolve_for_dt_scales_from_max_speed() -> None:
     assert resolved.gap_dist_um == pytest.approx(12.5)
     assert resolved.min_len == 4
     assert resolved.max_speed_um_s == 100.0
+
+
+def test_execution_backend_enum_and_resolution() -> None:
+    """Verify ExecutionBackend defaults, CPU backend mapping, and GPU rejection."""
+    assert BatchConfig().backend == ExecutionBackend.CPU_FAST
+    assert BatchConfig(backend=ExecutionBackend.CPU_LEGACY).model_dump()["backend"] == "cpu-legacy"
+    assert resolve_cpu_backend(ExecutionBackend.CPU_FAST) == "cpu_opt"
+    assert resolve_cpu_backend(ExecutionBackend.CPU_LEGACY) == "cpu_ref"
+    assert resolve_cpu_backend("cpu-fast") == "cpu_opt"
+    assert resolve_cpu_backend("cpu-legacy") == "cpu_ref"
+    assert resolve_cpu_backend("cpu_opt") == "cpu_opt"
+    assert resolve_cpu_backend("cpu_ref") == "cpu_ref"
+
+    with pytest.raises(NotImplementedError, match="GPU execution backend"):
+        resolve_cpu_backend(ExecutionBackend.GPU)
+    with pytest.raises(ValueError, match="Unsupported execution backend"):
+        resolve_cpu_backend("invalid-engine")
 
 
 def test_tracking_config_resolve_for_dt_explicit_overrides() -> None:

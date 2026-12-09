@@ -5,7 +5,16 @@ from unittest.mock import MagicMock
 import numpy as np
 import pytest
 
-from apkit4d.io.czi import CziSource, _parse_iso, suggest_z_range
+from apkit4d.core.frame_range import FrameRange
+from apkit4d.core.roi import RegionOfInterest
+from apkit4d.io.czi import (
+    CziInfo,
+    CziSource,
+    PrefetchingFrameReader,
+    _parse_iso,
+    save_cropped_czi,
+    suggest_z_range,
+)
 
 
 @pytest.fixture
@@ -385,3 +394,158 @@ def test_suggest_z_range_empty_volume():
 
     with pytest.raises(ValueError, match="Volume must not be empty"):
         suggest_z_range(volume)
+
+
+def test_prefetching_frame_reader_order_early_close_and_error():
+    class _FakeSource:
+        def __init__(self, fail_at: int | None = None) -> None:
+            self.fail_at = fail_at
+            self.read_calls: list[int] = []
+
+        def read(self, t: int = 0) -> np.ndarray:
+            self.read_calls.append(t)
+            if self.fail_at is not None and t == self.fail_at:
+                raise RuntimeError(f"read failed at {t}")
+            return np.full((2, 3, 3), t, dtype=np.uint16)
+
+    # Full in-order consumption
+    src = _FakeSource()
+    with PrefetchingFrameReader(src, [0, 1, 2, 3, 4], max_prefetch=2) as reader:
+        out = [(t, int(vol[0, 0, 0])) for t, vol in reader]
+    assert out == [(0, 0), (1, 1), (2, 2), (3, 3), (4, 4)]
+
+    # Early exit does not deadlock the producer thread
+    src_early = _FakeSource()
+    with PrefetchingFrameReader(src_early, range(20), max_prefetch=2) as reader:
+        first_two = []
+        for t, vol in reader:
+            first_two.append((t, int(vol[0, 0, 0])))
+            if len(first_two) == 2:
+                break
+    assert first_two == [(0, 0), (1, 1)]
+
+    # Background read errors propagate cleanly to the consumer
+    src_err = _FakeSource(fail_at=2)
+    with (
+        pytest.raises(RuntimeError, match="read failed at 2"),
+        PrefetchingFrameReader(src_err, [0, 1, 2, 3], max_prefetch=2) as reader,
+    ):
+        list(reader)
+
+    with pytest.raises(ValueError, match="max_prefetch"):
+        PrefetchingFrameReader(src, [0], max_prefetch=0)
+
+
+class _InMemoryVolumeSource:
+    def __init__(self, data: np.ndarray, *, voxel_zyx=(2.0, 0.5, 0.5), dt_s: float | None = 0.25):
+        self._data = data
+        self.info = CziInfo(
+            path="memory.czi",
+            n_t=int(data.shape[0]),
+            n_z=int(data.shape[1]),
+            n_y=int(data.shape[2]),
+            n_x=int(data.shape[3]),
+            n_c=1,
+            dtype=str(data.dtype),
+            px_size_x=float(voxel_zyx[2]),
+            px_size_y=float(voxel_zyx[1]),
+            px_size_z=float(voxel_zyx[0]),
+            dt_s=dt_s,
+            dt_source="memory",
+        )
+
+    def read(self, t: int) -> np.ndarray:
+        return self._data[t]
+
+
+def test_save_cropped_czi_crops_space_and_time_and_roundtrips(tmp_path):
+    data = np.arange(5 * 6 * 8 * 10, dtype=np.uint16).reshape(5, 6, 8, 10)
+    source = _InMemoryVolumeSource(data, voxel_zyx=(2.0, 0.5, 0.5), dt_s=0.25)
+    roi = RegionOfInterest(x_min=1.0, x_max=3.0, y_min=1.0, y_max=2.5, z_min=2.0, z_max=6.0)
+    frame_range = FrameRange(1, 3)
+    progress_calls: list[tuple[int, int]] = []
+
+    out_path = tmp_path / "cropped.czi"
+    written = save_cropped_czi(
+        source,
+        out_path,
+        roi=roi,
+        frame_range=frame_range,
+        progress=lambda done, total: progress_calls.append((done, total)),
+    )
+
+    assert written == out_path
+    assert out_path.is_file()
+    assert progress_calls == [(1, 3), (2, 3), (3, 3)]
+
+    slices, _ = roi.to_voxel_slices((6, 8, 10), (2.0, 0.5, 0.5))
+    reopened = CziSource(out_path)
+    try:
+        assert reopened.info.n_t == 3
+        assert reopened.info.n_z == slices[0].stop - slices[0].start
+        assert reopened.info.n_y == slices[1].stop - slices[1].start
+        assert reopened.info.n_x == slices[2].stop - slices[2].start
+        assert reopened.info.dtype == "uint16"
+        assert reopened.info.px_size_x == pytest.approx(0.5)
+        assert reopened.info.px_size_y == pytest.approx(0.5)
+        assert reopened.info.px_size_z == pytest.approx(2.0)
+        assert reopened.info.dt_s == pytest.approx(0.25)
+
+        for out_t, src_t in enumerate(range(1, 4)):
+            assert np.array_equal(reopened.read(out_t), data[src_t][slices])
+    finally:
+        reopened.close()
+
+
+def test_save_cropped_czi_single_frame_full_volume(tmp_path):
+    data = np.arange(4 * 3 * 5 * 6, dtype=np.uint16).reshape(4, 3, 5, 6)
+    source = _InMemoryVolumeSource(data, dt_s=1.5)
+    out_path = tmp_path / "single_frame.czi"
+
+    save_cropped_czi(source, out_path, roi=None, frame_range=FrameRange(2, 2))
+
+    reopened = CziSource(out_path)
+    try:
+        assert reopened.info.n_t == 1
+        assert reopened.info.n_z == 3
+        assert reopened.info.n_y == 5
+        assert reopened.info.n_x == 6
+        assert reopened.info.dt_s is None
+        assert reopened.info.dt_source == "single frame"
+        assert np.array_equal(reopened.read(0), data[2])
+    finally:
+        reopened.close()
+
+
+@pytest.mark.parametrize("dtype", [np.uint8, np.float32])
+def test_save_cropped_czi_supports_uint8_and_float32(tmp_path, dtype):
+    data = np.arange(2 * 3 * 4 * 5, dtype=dtype).reshape(2, 3, 4, 5)
+    source = _InMemoryVolumeSource(data)
+    out_path = tmp_path / f"typed_{np.dtype(dtype).name}.czi"
+
+    save_cropped_czi(source, out_path)
+
+    reopened = CziSource(out_path)
+    try:
+        assert reopened.info.dtype == np.dtype(dtype).name
+        assert np.array_equal(reopened.read(0), data[0])
+        assert np.array_equal(reopened.read(1), data[1])
+    finally:
+        reopened.close()
+
+
+def test_save_cropped_czi_validates_inputs_and_cleans_up(tmp_path):
+    empty_source = _InMemoryVolumeSource(np.zeros((0, 3, 4, 5), dtype=np.uint16))
+    with pytest.raises(ValueError, match="empty recording"):
+        save_cropped_czi(empty_source, tmp_path / "empty.czi")
+
+    valid_source = _InMemoryVolumeSource(np.zeros((2, 3, 4, 5), dtype=np.uint16))
+    with pytest.raises(ValueError, match="out of bounds"):
+        save_cropped_czi(valid_source, tmp_path / "oob.czi", frame_range=FrameRange(0, 5))
+
+    bad_dtype_source = _InMemoryVolumeSource(np.zeros((2, 3, 4, 5), dtype=np.bool_))
+    dest = tmp_path / "bad_dtype.czi"
+    with pytest.raises(ValueError, match="Unsupported pixel dtype"):
+        save_cropped_czi(bad_dtype_source, dest)
+    assert not dest.exists()
+    assert list(tmp_path.glob("*.tmp")) == []

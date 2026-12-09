@@ -255,3 +255,15 @@ class TestRoiInspectorFrames:
 
         panel.set_stages_enabled(True)
         assert selector._start_frame.isEnabled()
+
+
+def test_accept_is_the_main_action(inspector) -> None:
+    assert inspector.findChild(QPushButton, names.ROI_INSPECTOR_ACCEPT_BUTTON).property("primary")
+
+
+def test_accept_and_save_cropped_czi_are_the_only_main_actions(inspector) -> None:
+    primary = {button for button in inspector.findChildren(QPushButton) if button.property("primary")}
+    assert primary == {
+        inspector.findChild(QPushButton, names.ROI_INSPECTOR_ACCEPT_BUTTON),
+        inspector.findChild(QPushButton, names.ROI_INSPECTOR_SAVE_BUTTON),
+    }

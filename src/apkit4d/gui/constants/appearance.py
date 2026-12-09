@@ -70,3 +70,7 @@ SLIDER_HEADROOM: int = (
 )  # the last pixel is a margin, so that the smoothed edge of the bubble is not cut
 
 HISTOGRAM_HEIGHT_RANGE: tuple[int, int] = (200, 250)
+
+# video export dialog
+VIDEO_PREVIEW_SIZE: tuple[int, int] = (480, 270)  # the preview of a frame is scaled to fit in this box
+DIALOG_SCREEN_SHARE: float = 0.9  # a dialog opens at most this share of the height of the screen

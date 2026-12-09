@@ -1,15 +1,26 @@
+import math
+import os
+import queue
 import re
+import tempfile
 import threading
 import xml.etree.ElementTree as ET
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Any, Protocol
 
 import czifile
 import dask.array as da
 import numpy as np
 from dask import delayed
+from pylibCZIrw import czi as pylibczi
+
+from apkit4d.core.frame_range import FrameRange
+from apkit4d.core.roi import RegionOfInterest
+from apkit4d.gui.constants.application import CZI_SUFFIX
 
 
 @dataclass
@@ -368,6 +379,305 @@ def suggest_z_range(vol: np.ndarray) -> tuple[int, int, np.ndarray]:
     return z_min, z_max, profile
 
 
-def save_cropped_czi() -> Path:
-    # TODO: implement
-    return Path("fakePath")
+class _ReadableFrameSource(Protocol):
+    """Minimal protocol for sequential frame readers supported by ``PrefetchingFrameReader``."""
+
+    def read(self, t: int = 0) -> np.ndarray: ...
+
+
+_PREFETCH_SENTINEL: object = object()
+
+
+class PrefetchingFrameReader:
+    """Asynchronous sequential frame prefetcher backed by a background thread and bounded queue.
+
+    Overlaps CZI disk reads and decompression with downstream CPU/GPU compute by reading
+    up to ``max_prefetch`` frames ahead. Supports early termination via ``close()`` or
+    context-manager exit without deadlocking the producer thread.
+    """
+
+    def __init__(
+        self,
+        source: _ReadableFrameSource,
+        frames: Iterable[int],
+        *,
+        max_prefetch: int = 4,
+    ) -> None:
+        """Initialize the prefetching reader.
+
+        Args:
+            source: Frame source exposing ``read(t) -> np.ndarray`` (e.g. ``CziSource``).
+            frames: Ordered iterable of frame indices to read.
+            max_prefetch: Maximum number of decoded volumes buffered ahead of consumption.
+        """
+        if max_prefetch < 1:
+            raise ValueError("max_prefetch must be >= 1")
+        self._source = source
+        self._frames = list(frames)
+        self._queue: queue.Queue[Any] = queue.Queue(maxsize=max_prefetch)
+        self._stop_event = threading.Event()
+        self._started = False
+        self._closed = False
+        self._thread: threading.Thread | None = None
+
+    def _producer_loop(self) -> None:
+        try:
+            for frame_idx in self._frames:
+                if self._stop_event.is_set():
+                    break
+                volume = self._source.read(frame_idx)
+                while not self._stop_event.is_set():
+                    try:
+                        self._queue.put((frame_idx, volume), timeout=0.05)
+                        break
+                    except queue.Full:
+                        continue
+        except BaseException as exc:
+            while not self._stop_event.is_set():
+                try:
+                    self._queue.put(exc, timeout=0.05)
+                    break
+                except queue.Full:
+                    continue
+        finally:
+            while True:
+                try:
+                    self._queue.put(_PREFETCH_SENTINEL, timeout=0.05)
+                    break
+                except queue.Full:
+                    if self._stop_event.is_set():
+                        # Drain one item so sentinel fits if consumer already stopped
+                        with suppress(queue.Empty):
+                            self._queue.get_nowait()
+
+    def _ensure_started(self) -> None:
+        if not self._started and not self._closed:
+            self._started = True
+            self._thread = threading.Thread(
+                target=self._producer_loop,
+                name="PrefetchingFrameReader",
+                daemon=True,
+            )
+            self._thread.start()
+
+    def __iter__(self) -> Iterator[tuple[int, np.ndarray]]:
+        self._ensure_started()
+        try:
+            while True:
+                item = self._queue.get()
+                if item is _PREFETCH_SENTINEL:
+                    break
+                if isinstance(item, BaseException):
+                    raise item
+                yield item
+        finally:
+            self.close()
+
+    def close(self) -> None:
+        """Stop prefetching early and join the background producer thread."""
+        if self._closed:
+            return
+        self._closed = True
+        self._stop_event.set()
+        if self._thread is not None and self._thread.is_alive():
+            # Drain buffered items so producer can exit immediately
+            while self._thread.is_alive():
+                with suppress(queue.Empty):
+                    self._queue.get_nowait()
+                self._thread.join(timeout=0.05)
+
+    def __enter__(self) -> PrefetchingFrameReader:
+        self._ensure_started()
+        return self
+
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        self.close()
+
+
+class _ReadableVolumeSource(Protocol):
+    """Minimal recording contract needed to export a spatial/temporal ROI to CZI."""
+
+    @property
+    def info(self) -> CziInfo: ...
+
+    def read(self, t: int) -> np.ndarray: ...
+
+
+def _resolve_writable_dtype(dtype: np.dtype[Any]) -> np.dtype[Any]:
+    """Return the native-endian NumPy scalar dtype supported by `pylibCZIrw`."""
+
+    normalized = np.dtype(dtype).newbyteorder("<")
+
+    if normalized not in pylibczi.CziWriter.GRAY_MAPPING:
+        raise ValueError(f"Unsupported pixel dtype for CZI export: {dtype}")
+
+    return normalized
+
+
+def _scale_um_to_meters(size_um: float) -> float:
+    """Convert positive finite spacing in micrometers to meters (0.0 if unavailable)."""
+
+    if math.isfinite(size_um) and size_um > 0.0:
+        return float(size_um) * 1e-6
+
+    return 0.0
+
+
+def _write_time_interval_metadata(czi_path: Path, dt_s: float) -> None:
+    """Populate `Information/Image/Dimensions/T` interval metadata via `pylibCZIrw`."""
+
+    with pylibczi.edit_czi(str(czi_path)) as editor, editor.edit_session() as builder:
+        root = ET.fromstring(builder.get_xml())
+        dimensions = root.find(".//Information/Image/Dimensions")
+
+        if dimensions is None:
+            image = root.find(".//Information/Image")
+
+            if image is None:
+                return
+
+            dimensions = ET.SubElement(image, "Dimensions")
+
+        t_el = dimensions.find("T")
+        if t_el is None:
+            t_el = ET.SubElement(dimensions, "T")
+
+        positions = t_el.find("Positions")
+        if positions is None:
+            positions = ET.SubElement(t_el, "Positions")
+
+        interval = positions.find("Interval")
+        if interval is None:
+            interval = ET.SubElement(positions, "Interval")
+
+        increment = interval.find("Increment")
+        if increment is None:
+            increment = ET.SubElement(interval, "Increment")
+        increment.text = repr(float(dt_s))
+
+        timespan = interval.find("TimeSpan")
+        if timespan is None:
+            timespan = ET.SubElement(interval, "TimeSpan")
+
+        value_el = timespan.find("Value")
+        if value_el is None:
+            value_el = ET.SubElement(timespan, "Value")
+        value_el.text = repr(float(dt_s))
+
+        unit_el = timespan.find("DefaultUnitFormat")
+        if unit_el is None:
+            unit_el = ET.SubElement(timespan, "DefaultUnitFormat")
+        unit_el.text = "s"
+
+        builder.set_xml(ET.tostring(root, encoding="unicode"))
+
+
+def save_cropped_czi(
+    source: _ReadableVolumeSource,
+    output_path: str | Path,
+    *,
+    roi: RegionOfInterest | None = None,
+    frame_range: FrameRange | None = None,
+    progress: Callable[[int, int], None] | None = None,
+) -> Path:
+    """Write a spatial and temporal subset of `source` to a new CZI file using `pylibCZIrw`.
+
+    Reads frames sequentially from `source`, applies the optional 3D `roi` crop,
+    and writes a self-contained uncompressed `.czi` file preserving voxel spacing,
+    pixel dtype, and time interval metadata.
+
+    Args:
+        source: Open recording providing `info` and `read(t)`.
+        output_path: Destination `.czi` file path.
+        roi: Optional 3D spatial Region of Interest in micrometers. If `None`,
+            the full spatial volume is exported.
+        frame_range: Optional zero-based inclusive frame range. If `None`, all
+            frames in `source` are exported.
+        progress: Optional callback invoked after each frame with `(done, total)`.
+
+    Returns:
+        The destination `Path` written.
+
+    Raises:
+        ValueError: If the recording has no frames, `frame_range` is out of bounds,
+            a frame is not 3D, or the pixel dtype is unsupported for CZI export.
+    """
+    info = source.info
+    if info.n_t <= 0:
+        raise ValueError("Cannot export CZI from an empty recording.")
+
+    selected_range = FrameRange.full(info.n_t) if frame_range is None else frame_range
+    if selected_range.start < 0 or selected_range.end >= info.n_t:
+        raise ValueError(
+            f"Frame range {selected_range.start}..{selected_range.end} is out of bounds for "
+            f"{info.n_t} frames."
+        )
+
+    slices: tuple[slice, slice, slice] | None = None
+    if roi is not None:
+        slices, _ = roi.to_voxel_slices((info.n_z, info.n_y, info.n_x), info.voxel)
+        out_z = int(slices[0].stop - slices[0].start)
+        out_y = int(slices[1].stop - slices[1].start)
+        out_x = int(slices[2].stop - slices[2].start)
+    else:
+        out_z, out_y, out_x = info.n_z, info.n_y, info.n_x
+
+    if out_z <= 0 or out_y <= 0 or out_x <= 0:
+        raise ValueError(f"Exported ROI volume must be non-empty, got shape {(out_z, out_y, out_x)}.")
+
+    dest = Path(output_path)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp_fd, tmp_name = tempfile.mkstemp(
+        dir=dest.parent,
+        prefix=f".{dest.stem}_",
+        suffix=CZI_SUFFIX,
+    )
+    os.close(tmp_fd)
+    tmp_path = Path(tmp_name)
+
+    try:
+        target_dtype: np.dtype[Any] | None = None
+        total_frames = selected_range.count
+
+        with pylibczi.create_czi(str(tmp_path), exist_ok=True) as writer:
+            for out_t, src_t in enumerate(range(selected_range.start, selected_range.end + 1)):
+                volume = np.asarray(source.read(src_t))
+                if volume.ndim != 3:
+                    raise ValueError(f"Expected 3D volume (Z, Y, X) for frame {src_t}, got {volume.shape}.")
+
+                cropped = volume[slices] if slices is not None else volume
+                if cropped.shape != (out_z, out_y, out_x):
+                    if slices is None and out_t == 0:
+                        out_z, out_y, out_x = cropped.shape
+                    else:
+                        raise ValueError(
+                            f"Inconsistent frame shape at frame {src_t}: "
+                            f"expected {(out_z, out_y, out_x)}, got {cropped.shape}."
+                        )
+
+                if target_dtype is None:
+                    target_dtype = _resolve_writable_dtype(cropped.dtype)
+
+                for z in range(out_z):
+                    plane = np.ascontiguousarray(cropped[z], dtype=target_dtype)
+                    if not writer.write(plane, plane={"T": out_t, "Z": z, "C": 0}):
+                        raise RuntimeError(f"Failed to write plane T={out_t}, Z={z} to CZI.")
+
+                if progress is not None:
+                    progress(out_t + 1, total_frames)
+
+            writer.write_metadata(
+                document_name=dest.stem,
+                scale_x=_scale_um_to_meters(info.px_size_x),
+                scale_y=_scale_um_to_meters(info.px_size_y),
+                scale_z=_scale_um_to_meters(info.px_size_z),
+            )
+
+        if total_frames >= 2 and info.dt_s is not None and math.isfinite(info.dt_s) and info.dt_s > 0.0:
+            _write_time_interval_metadata(tmp_path, info.dt_s)
+
+        os.replace(tmp_path, dest)
+        return dest
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise

@@ -24,13 +24,15 @@ import numpy as np
 import pandas as pd
 
 from apkit4d.batching.worker import (
+    RAM_PER_WORKER_GB,
     _detect_frames_worker,
     cap_workers,
-    detect_frame,
+    detect_volume,
+    estimate_worker_ram_gb,
 )
 from apkit4d.core.models import BatchConfig, DetectionConfig, PreprocessingConfig
 from apkit4d.core.system import clamp_worker_count, default_worker_count
-from apkit4d.io.czi import CziSource
+from apkit4d.io.czi import CziSource, PrefetchingFrameReader
 from apkit4d.io.table import table_path
 from apkit4d.pipeline.contracts import DetectionSink, SequenceDetectionResult
 from apkit4d.pipeline.frame_stages import coerce_roi
@@ -168,10 +170,38 @@ class BatchProcessor:
             chunk_size = self.config.chunk_size
             chunks = [frames[i : i + chunk_size] for i in range(0, len(frames), chunk_size)]
 
+            roi_used = coerce_roi(roi)
+            full_shape_zyx = (
+                int(getattr(info, "n_z", 0)),
+                int(getattr(info, "n_y", 0)),
+                int(getattr(info, "n_x", 0)),
+            )
+            if roi_used is not None and all(d > 0 for d in full_shape_zyx):
+                vz, vy, vx = info.voxel
+                nz_full, ny_full, nx_full = full_shape_zyx
+                z_span = roi_used.z_max - roi_used.z_min
+                y_span = roi_used.y_max - roi_used.y_min
+                x_span = roi_used.x_max - roi_used.x_min
+                eff_z = min(nz_full, max(1, int(round(z_span / vz)))) if vz > 0 else nz_full
+                eff_y = min(ny_full, max(1, int(round(y_span / vy)))) if vy > 0 else ny_full
+                eff_x = min(nx_full, max(1, int(round(x_span / vx)))) if vx > 0 else nx_full
+                eff_shape_zyx = (eff_z, eff_y, eff_x)
+            else:
+                eff_shape_zyx = full_shape_zyx
+
+            if self.config.ram_per_worker_gb == RAM_PER_WORKER_GB and all(d > 0 for d in eff_shape_zyx):
+                effective_ram_per_worker_gb = estimate_worker_ram_gb(
+                    eff_shape_zyx,
+                    preproc=self.preproc_params,
+                    blob=self.blob_params,
+                )
+            else:
+                effective_ram_per_worker_gb = self.config.ram_per_worker_gb
+
             requested_workers = clamp_worker_count(self.config.workers)
             capped_workers, reason = cap_workers(
                 requested_workers,
-                per_worker_gb=self.config.ram_per_worker_gb,
+                per_worker_gb=effective_ram_per_worker_gb,
                 ram_fraction=self.config.ram_cap_fraction,
             )
             actual_workers = min(capped_workers, max(1, len(chunks)))
@@ -207,20 +237,23 @@ class BatchProcessor:
 
             can_parallelize = file_path.is_file()
             if not can_parallelize or actual_workers <= 1 or len(chunks) <= 1:
-                for chunk in chunks:
-                    for frame_idx in chunk:
-                        detections = detect_frame(
-                            source,
+                with PrefetchingFrameReader(source, frames, max_prefetch=4) as reader:
+                    for frame_idx, volume in reader:
+                        detections = detect_volume(
+                            volume,
                             frame_idx,
+                            voxel_um=info.voxel,
+                            dt_s=info.dt_s,
                             pp=self.preproc_params,
                             bp=self.blob_params,
-                            roi=roi,
+                            roi=roi_used,
+                            backend=self.config.backend,
                         )
                         prepared = _prepare_frame_detections(detections, frame_idx, info.dt_s)
                         active_sink.on_frame_detections(frame_idx, prepared)
-                    completed_frames += len(chunk)
-                    if progress_callback is not None:
-                        progress_callback(completed_frames, len(frames))
+                        completed_frames += 1
+                        if progress_callback is not None:
+                            progress_callback(completed_frames, len(frames))
             else:
                 with ProcessPoolExecutor(max_workers=actual_workers) as executor:
                     future_to_chunk = {
@@ -232,6 +265,7 @@ class BatchProcessor:
                             bp_dict,
                             chunk,
                             roi,
+                            backend=self.config.backend,
                         ): chunk
                         for chunk in chunks
                     }
@@ -251,7 +285,6 @@ class BatchProcessor:
 
             elapsed_seconds = time.time() - time_start
             info_dict = asdict(info) if is_dataclass(info) else info.__dict__
-            roi_used = coerce_roi(roi)  # saved with the results, so that opening them restores it
 
             metadata: dict[str, Any] = {
                 "czi": str(file_path),
@@ -272,6 +305,8 @@ class BatchProcessor:
                 "elapsed_seconds": round(elapsed_seconds, 2),
                 "workers_used": actual_workers,
                 "worker_capping_reason": reason,
+                "estimated_ram_per_worker_gb": effective_ram_per_worker_gb,
+                "backend": self.config.backend.value,
             }
             return active_sink.finalize(metadata)
         finally:
