@@ -46,6 +46,9 @@ The steps are color coded to indicate their status:
 - <span class="pipeline-status pipeline-status--pending">Blue</span>: the step is waiting for previous steps to complete
 - <span class="pipeline-status pipeline-status--completed">Green</span>: the step has completed successfully
 
+> [!TIP]
+> The parameters of the whole pipeline can be imported and exported to and from a `.json` file that you can store on disk and share. In the _File_ entry of the menu bar you will find the corresponding actions. Note that if for example the pipeline contains a ROI that exceeds the size of the current volume, the pipeline parameters cannot be imported.
+
 ### Selecting a region of interest (ROI) and cropping a range of frames
 
 If you do not want to process the entire volume, you can select a region of interest (ROI) in the 3D view. To do so, click on the _Select ROI on 3D View_ button in the _Cropping & ROI_ section of the right panel. This will enable you to adjust a rectangular box around the region you want to process. Once you have selected the ROI, click on the _Accept_ button to confirm your selection. In the same panel you can also see the coordinates of the ROI you have selected, which you can also edit manually. You can later undo the cropping and return to the previous volume.
@@ -56,7 +59,11 @@ The **second histogram** shows the distribution of occurrences of intensity valu
 
 Other than selecting a ROI, you can also crop a range of frames to process. The rest of the processing will be restricted to the selected range of frames.
 
-![user-guide-roi](images/user_guide/roi.png)
+![Selecting a region of interest](images/user_guide/roi.png)
+
+#### Save a cropped CZI
+
+After selecting a region of interest and/or cropping the frame range, you can choose to save the result of such operations as a new `.czi` file via the _Save Cropped CZI_ button. The new `.czi` file will contain only the selected region of the original volume and the selected frame range.
 
 ### Preprocessing
 
