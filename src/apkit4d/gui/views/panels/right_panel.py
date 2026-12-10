@@ -463,9 +463,6 @@ class RightPanel(SidePanel):
         for section in self._sections:
             section.apply_theme(colors)
 
-        if detection_inspector := self.detection_inspector:
-            detection_inspector.apply_theme(colors)
-
     def _on_play_clicked(self, step: PipelineStep) -> None:
         """Handle play button click on stage header."""
         self.run_stage_requested.emit(step)

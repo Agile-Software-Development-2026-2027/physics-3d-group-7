@@ -24,6 +24,7 @@ cli-batching
 development-setup
 development-commands
 cli-benchmarking
+gpu-architecture
 gui-style
 gui-library-choice
 gui-background-work

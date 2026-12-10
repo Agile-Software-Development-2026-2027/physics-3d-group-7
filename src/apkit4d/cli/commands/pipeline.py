@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 import click
 
+from apkit4d.core.gpu import DEFAULT_VRAM_CAP_FRACTION, GpuMultiInstancePolicy
 from apkit4d.core.system import clamp_worker_count, default_worker_count
 
 if TYPE_CHECKING:
@@ -161,11 +162,37 @@ class _PipelineCommand(click.Command):
 )
 @click.option(
     "--engine",
-    type=click.Choice(["cpu-fast", "cpu-legacy", "gpu"], case_sensitive=False),
+    "--backend",
+    "engine",
+    type=click.Choice(["auto", "cpu-fast", "cpu-legacy", "gpu"], case_sensitive=False),
     default="cpu-fast",
     show_default=True,
     help="Execution backend for preprocessing, detection, and tracking "
-    + "('cpu-fast' exact optimized CPU, 'cpu-legacy' reference CPU, or 'gpu').",
+    + "('auto', 'cpu-fast' exact optimized CPU, 'cpu-legacy' reference CPU, or 'gpu').",
+)
+@click.option(
+    "--device",
+    type=click.STRING,
+    default=None,
+    help="Compute device selector ('auto', 'cpu', 'cuda', or 'cuda:<index>', e.g. 'cuda:0'). "
+    + "Overrides --engine/--backend when specified.",
+)
+@click.option(
+    "--gpu-mem-fraction",
+    type=click.FLOAT,
+    default=DEFAULT_VRAM_CAP_FRACTION,
+    show_default=True,
+    help="Maximum fraction of GPU VRAM (0.0 < value <= 1.0) allowed for CuPy.",
+)
+@click.option(
+    "--gpu-multi-instance",
+    type=click.Choice(
+        [GpuMultiInstancePolicy.COORDINATE.value, GpuMultiInstancePolicy.FALLBACK_CPU.value],
+        case_sensitive=False,
+    ),
+    default=GpuMultiInstancePolicy.COORDINATE.value,
+    show_default=True,
+    help="Policy when multiple apkit4d processes share a GPU ('coordinate' or 'fallback-cpu').",
 )
 @click.option(
     "--out",
@@ -197,6 +224,9 @@ def pipeline(
     chunk: int,
     format: str,
     engine: str,
+    device: str | None,
+    gpu_mem_fraction: float,
+    gpu_multi_instance: str,
     out: pathlib.Path | None,
     default_params: bool,
     params_output: pathlib.Path | None,
@@ -226,10 +256,14 @@ def pipeline(
         click.echo(f"Created params at: {path.resolve()}")
         return
 
-    from apkit4d.core.models import BatchConfig, ExecutionBackend
+    from apkit4d.core.models import BatchConfig
+
+    resolved_engine, gpu_device_id = _resolve_device_and_backend(engine, device)
+    if not (0.0 < gpu_mem_fraction <= 1.0):
+        raise click.BadParameter("Must be in (0.0, 1.0].", param_hint="--gpu-mem-fraction")
+    gpu_policy = GpuMultiInstancePolicy(gpu_multi_instance.lower())
 
     try:
-        resolved_engine = ExecutionBackend(engine.lower())
         resolved_engine.to_cpu_backend()
     except (NotImplementedError, ValueError) as exc:
         raise click.ClickException(str(exc)) from exc
@@ -243,6 +277,17 @@ def pipeline(
         raise click.BadParameter("Must be non-negative.", param_hint="--first-frame")
     if last_frame is not None and last_frame < 0:
         raise click.BadParameter("Must be non-negative.", param_hint="--last-frame")
+
+    batch_config = BatchConfig(
+        workers=workers,
+        chunk_size=chunk,
+        output_format=format,
+        backend=resolved_engine,
+        gpu_device_id=gpu_device_id,
+        gpu_mem_fraction=gpu_mem_fraction,
+        gpu_multi_instance_policy=gpu_policy,
+    )
+
     if czi or recording_json:
         if file or input_dir is not None or params is not None:
             raise click.UsageError("Use --czi and --json separately from FILE, --input-dir and --params.")
@@ -250,8 +295,7 @@ def pipeline(
             raise click.UsageError("--czi requires CZI recordings for detection or full analysis.")
 
         recordings = _pair_recording_parameters(czi, recording_json, input_order)
-        config = BatchConfig(workers=workers, chunk_size=chunk, output_format=format, backend=resolved_engine)
-        _process_recordings(recordings, first_frame, last_frame, config, out, only == "detection")
+        _process_recordings(recordings, first_frame, last_frame, batch_config, out, only == "detection")
         return
     if input_dir is not None:
         if file:
@@ -275,9 +319,8 @@ def pipeline(
         entry = _read_params(params) if params is not None else {}
         if not isinstance(entry, dict):
             raise click.ClickException("Parameters must be a JSON object.")
-        config = BatchConfig(workers=workers, chunk_size=chunk, output_format=format, backend=resolved_engine)
         recordings = [RecordingWithParams(path=path, params=entry) for path in file]
-        _process_recordings(recordings, first_frame, last_frame, config, out, only == "detection")
+        _process_recordings(recordings, first_frame, last_frame, batch_config, out, only == "detection")
         return
 
     recording = file[0]
@@ -298,10 +341,51 @@ def pipeline(
         _link(recording, entry, format, backend=resolved_engine)
         return
 
-    config = BatchConfig(workers=workers, chunk_size=chunk, output_format=format, backend=resolved_engine)
-    result = _detect(recording, entry, first_frame, last_frame, config, out)
+    result = _detect(recording, entry, first_frame, last_frame, batch_config, out)
     if only != "detection":
         _link(result.params_path, entry, format, backend=resolved_engine)
+
+
+def _resolve_device_and_backend(engine: str, device: str | None) -> tuple[Any, int]:
+    """Resolve CLI ``--engine``/``--backend`` and ``--device`` options into ``(ExecutionBackend, gpu_id)``."""
+    from apkit4d.core.models import ExecutionBackend
+
+    base_engine = ExecutionBackend(engine.lower())
+    if device is None:
+        return base_engine, 0
+
+    normalized = device.strip().lower()
+    if normalized == "cpu":
+        resolved = (
+            ExecutionBackend.CPU_LEGACY
+            if base_engine == ExecutionBackend.CPU_LEGACY
+            else ExecutionBackend.CPU_FAST
+        )
+        return resolved, 0
+    if normalized == "auto":
+        return ExecutionBackend.AUTO, 0
+    if normalized in {"cuda", "gpu"}:
+        return ExecutionBackend.GPU, 0
+    if normalized.startswith(("cuda:", "gpu:")):
+        _, _, idx_str = normalized.partition(":")
+        try:
+            idx = int(idx_str)
+        except ValueError as exc:
+            raise click.BadParameter(
+                f"Invalid CUDA device index in '{device}'; expected e.g. 'cuda:0'.",
+                param_hint="--device",
+            ) from exc
+        if idx < 0:
+            raise click.BadParameter(
+                f"CUDA device index must be non-negative; got '{device}'.",
+                param_hint="--device",
+            )
+        return ExecutionBackend.GPU, idx
+
+    raise click.BadParameter(
+        f"Unsupported device '{device}'; expected 'auto', 'cpu', 'cuda', or 'cuda:<index>'.",
+        param_hint="--device",
+    )
 
 
 def _pair_recording_parameters(
