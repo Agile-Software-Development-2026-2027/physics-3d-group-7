@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 from apkit4d.core.frame_range import FrameRange
 from apkit4d.gui.constants import names, texts
 from apkit4d.gui.views.widgets.frames_selector import FramesSelector
+from apkit4d.gui.views.widgets.reset_context_menu import install_reset_context_menu
 from apkit4d.gui.views.widgets.wheel_guard import install_wheel_guard
 
 _TABLE_FORMATS: tuple[str, ...] = ("parquet", "csv")
@@ -48,10 +49,12 @@ class BatchInspector(QWidget):
         layout.addRow(texts.BATCH_OUTPUT, directory)
         self.output_name = QLineEdit()
         self.output_name.setToolTip(texts.BATCH_OUTPUT_NAME_TOOLTIP)
+        install_reset_context_menu(self.output_name, "", self.output_name.setText)
         layout.addRow(texts.BATCH_OUTPUT_NAME, self.output_name)
         self.format = QComboBox()
         self.format.addItems(_TABLE_FORMATS)
         self.format.setCurrentText("parquet")
+        install_reset_context_menu(self.format, "parquet", self.format.setCurrentText)
         layout.addRow(texts.BATCH_FORMAT, self.format)
         self.frames_selector = FramesSelector(None)
         self.frames_selector.setToolTip(texts.BATCH_FRAMES_TOOLTIP)

@@ -223,7 +223,7 @@ def test_histogram_controller_drag_with_normalization_enabled(qtbot) -> None:
     histogram.lowest_line.setValue(45.0)  # drag lowest line
     histogram.lowest_line.sigDragged.emit(histogram.lowest_line)
 
-    assert preproc_section.lowest_instensity.value() == pytest.approx(45.0)
+    assert preproc_section.lowest_intensity.value() == pytest.approx(45.0)
     assert vol_ctrl._start_preprocessing.call_count == 1
 
     histogram.highest_line.setValue(850.0)  # drag highest line
@@ -273,7 +273,7 @@ def test_histogram_controller_drag_with_normalization_disabled(qtbot) -> None:
     histogram.lowest_line.sigDragged.emit(histogram.lowest_line)
 
     # PreprocessingSection value was updated
-    assert preproc_section.lowest_instensity.value() == pytest.approx(80.0)
+    assert preproc_section.lowest_intensity.value() == pytest.approx(80.0)
     # But preprocessing was NOT run because normalization_enabled is False
     assert vol_ctrl._start_preprocessing.call_count == 0
 
@@ -309,7 +309,7 @@ def test_histogram_drag_updates_model_without_circular_panel_signal(qtbot, monke
     histogram.lowest_line.setValue(60.0)
     histogram.lowest_line.sigDragged.emit(histogram.lowest_line)
 
-    assert preproc_section.lowest_instensity.value() == pytest.approx(60.0)
+    assert preproc_section.lowest_intensity.value() == pytest.approx(60.0)
     assert model.get_preproc_params().lowest_intensity == pytest.approx(60.0)
     assert panel_signals == []
     assert bounds_calls == []
