@@ -2,11 +2,6 @@
 
 This guide explains how to do most tasks using ApKit4D. It assumes you have already [obtained the software](getting-started).
 
-TODO:
-
-- update the screenshots when the appearance of the app changes through this sprint
-- mention appearance settings for the blob in [blob detection](#blob-detection)
-
 ## Overview of the ApKit4D Graphical User Interface (GUI)
 
 Right after starting the ApKit4D GUI, you will see the **main window**, which contains a menu bar, a left panel, a right panel, and a center panel.
@@ -14,7 +9,7 @@ Right after starting the ApKit4D GUI, you will see the **main window**, which co
 The **left panel** hosts three collapsible sections:
 
 1. _Appearance_: enables you to manipulate the visual appearance of the 3D view and the window in general;
-2. _Visualization Sub-ROI_: to select a sub-region of interest (ROI) in the 3D view after the processing has completed, thus allowing you to focus on a specific region of the results at a time;
+2. _Visualization Sub-ROI_: to select a [sub-region of interest](#the-visualization-sub-roi) (ROI) in the 3D view;
 3. _Histograms_: hosts three interactive histograms. During playback, the histograms are updated at each time frame.
 
 The **center panel** lets you drop a file to open and then displays its contents in an interactive **3D view**. Right under it there are the controls for the playback of the 4D recording, which allow you to play, pause, and navigate through the time dimension. Here you can move through time frames, adjust the playback speed by updating the frame per seconds (FPS) value, and change the palyback step which allows you to jump every n-th frame.
@@ -22,15 +17,16 @@ The **center panel** lets you drop a file to open and then displays its contents
 > [!TIP]
 > By hovering your mouse cursor on most of the controls, a tooltip will appear with a short description of its functionality.
 
+
 The **right panel** is home to the [pipeline](#running-the-processing-pipeline), consisting of five collapsible sections, each corresponding to a step in the processing pipeline, and each contains a set of controls that allow you to configure the parameters for that specific step. At the bottom end of the panel an interactive summary of the processing is found. This shows the current status of the processing, with estimated time of arrival (ETA) and progress bar.
 
-![main window](images/user_guide_window_overview.png)
+![main window](images/user_guide/window_overview.png)
 
 ## Loading a CZI file
 
-You can load a CZI file by either dragging and dropping it into the center panel or by using the **File > Open...** menu in the menu bar. Once the file is loaded, you will see its contents displayed in the 3D view and the histograms populated.
+You can load a CZI file by either dragging and dropping it into the center panel or by using the **File > Open...** menu in the menu bar. Once the file is loaded, you will see its contents displayed in the 3D view and at least the histogram of the _Raw ROI Intensities_ populated (the histogram of the _Preprocessed ROI intensities in [0, 1]_ is populated only if normalization is enabled under the _Preprocessing_ step of the pipeline. The histogram of the _LoG response of the candidates_ is populated only after carrying out blob detection on the current frame).
 
-![loading a CZI file](images/user_guide_loading_a_czi.png)
+![loading a CZI file](images/user_guide/loading_a_czi.png)
 
 ## The 3D view
 
@@ -44,12 +40,19 @@ By clicking on the ▶️ button on a step of the pipeline, you _run_ that step.
 
 Changing parameters of a step that is required for a later step will invalidate the later steps.
 
+> [!TIP]
+> You can reset most controls to their default value by accessing their context-menu by right-clicking on them.
+> ![Right click menu](images/user_guide/right_click_menu.png)
+
 The steps are color coded to indicate their status:
 
 - <span class="pipeline-status pipeline-status--idle">Gray</span>: the step has not been run yet
 - <span class="pipeline-status pipeline-status--running">Orange</span>: the step is currently running
 - <span class="pipeline-status pipeline-status--pending">Blue</span>: the step is waiting for previous steps to complete
 - <span class="pipeline-status pipeline-status--completed">Green</span>: the step has completed successfully
+
+> [!TIP]
+> The parameters of the whole pipeline can be imported and exported to and from a `.json` file that you can store on disk and share. In the _File_ entry of the menu bar you will find the corresponding actions. Note that if for example the pipeline contains a ROI that exceeds the size of the current volume, the pipeline parameters cannot be imported.
 
 ### Selecting a region of interest (ROI) and cropping a range of frames
 
@@ -61,13 +64,17 @@ The **second histogram** shows the distribution of occurrences of intensity valu
 
 Other than selecting a ROI, you can also crop a range of frames to process. The rest of the processing will be restricted to the selected range of frames.
 
-![user-guide-roi](images/user_guide_roi.png)
+![Selecting a region of interest](images/user_guide/roi.png)
+
+#### Save a cropped CZI
+
+After selecting a region of interest and/or cropping the frame range, you can choose to save the results of such operations as a new `.czi` file via the _Save Cropped CZI_ button. The new `.czi` file will contain only the selected region of the original volume and the selected frame range.
 
 ### Preprocessing
 
 The preprocessing takes the ROI and applies a series of filters to it. The filters are applied in the exact order they are listed in the _Preprocessing_ section of the right panel. Changing any of the parameters will have an immediately visible effect on the 3D view, and invalidate the later steps of the pipeline.
 
-![user guide preprocessing](images/user_guide_preproc.png)
+![user guide preprocessing](images/user_guide/preproc.png)
 
 > [!NOTE]
 > Normalization is required for the rest of the pipeline. It should remain enabled almost all the time.
@@ -80,7 +87,9 @@ The **third histogram** plots the response of the blob detection algorithm. The 
 
 You can find blobs on each frame you move to by enabling the _Find blobs (current frame)_ checkbox. Or you can find blobs on all frames in batch by clicking the ▶️ button.
 
-![blob detection](images/user_guide_blob_detection.png)
+From the _Appearance_ section you can adjust the size of the displayed blobs (_Blob size_) and their color (_Blob color_).
+
+![blob detection](images/user_guide/blob_detection.png)
 
 ### Tracking and linking
 
@@ -90,14 +99,14 @@ Other than the linear assignment problem (LAP) we also have two greedy algorithm
 
 For the tracking, the _Appearance_ section lets you change
 
-- the coloring strategy of the paths
+- the strategy for coloring the paths
   - by _Speed_: the color of the path is based on the speed of the blob,
   - by _Path_: the color of the path is based on the path ID, so each path has a different color,
   - _Flat_: all paths have the same color, which you can choose from the color picker
 - the color map used to color the paths based on speed
 - and the trail length, i.e. how many previous frames to show for each path.
 
-![tracking and linking](images/user_guide_tracking_linking.png)
+![tracking and linking](images/user_guide/tracking_linking.png)
 
 ### Exporting the results
 
@@ -109,28 +118,26 @@ Three files will be produced in the example in the image below:
 - `Experiment-933-Crop-01_blobs_params.json`
 - `Experiment-933-Crop-01_tracks.parquet`
 
-The `..._tracks.parquet` file contains the information about the tracked and linked blobs, and the `..._blobs.parquet` file contains the detected blobs' information. 
+The `..._tracks.parquet` file contains the information about the tracked and linked blobs, and the `..._blobs.parquet` file contains the detected blobs' information.
 
 > [!WARNING]
-> The `..._blobs_params.json` file contains the parameters for the whole pipeline and references the other two files, so make sure to keep them together if you move them around.
+> The `..._blobs_params.json` file contains the parameters for the whole pipeline and references the other two files and the `.czi`, so make sure to keep them together if you move them around.
 
 Here you can also reduce the frame range further, by discarding the results for some of the computed frames, whose results won't be exported.
 
-![exporting the results](images/user_guide_export.png)
+![exporting the results](images/user_guide/export.png)
 
 ## The Visualization Sub-ROI
 
-The [ROI](#selecting-a-region-of-interest-roi-and-cropping-a-range-of-frames) excludes a portion of the original volume, ignores it, discards it. Only what remains is considered for processing.
+The [ROI](#selecting-a-region-of-interest-roi-and-cropping-a-range-of-frames) selectable at the beginning of the [pipeline](#running-the-processing-pipeline) excludes a portion of the original volume, ignores it, discards it. Only what remains is considered for processing and [saving](#save-a-cropped-czi).
 
-The **Visualization Sub-ROI** applies the same concepts but limits it to visualization: the volume outside the Sub-ROI is not discarded, and preprocessing results are still saved for it.
+The **Visualization Sub-ROI** applies the same concepts but limits it to visualization: the volume outside the Sub-ROI is not discarded, and preprocessing results are still saved for it. Instead, you can adjust the opacity of the objects outside of the sub-ROI, so that you can focus further on a specific region of the preexisting ROI. The Sub-ROI is retained when [exporting a video](#exporting-a-recording-as-a-video).
 
-The Sub-ROI is helpful to focus further on a specific region of the preexisting ROI. The Sub-ROI is retained when [exporting a video](#exporting-a-recording-as-a-video).
-
-![Visualization Sub-ROI](images/user_guide_sub_roi.png)
+![Visualization Sub-ROI](images/user_guide/sub_roi.png)
 
 ## Layers
 
-```{image} images/user_guide_layers.png
+```{image} images/user_guide/layers.png
 :alt: layers
 :width: 30%
 :align: right
@@ -142,13 +149,13 @@ Layers are useful when you want to focus on a specific aspect of the results. Th
 
 ## Exporting a recording as a video
 
-```{image} images/user_guide_export_video.png
+```{image} images/user_guide/export_video.png
 :alt: export video dialog
 :width: 50%
 :align: left
 ```
 
-If you have a file loaded, you can export a video of the recording by using the **File > Export as video...** menu in the menu bar. You can choose the output file name, as well as the frame range to export. The exported video will show the 3D view as it is currently configured, so you can use the [Layers](#layers) and you can adjust the zoom and rotation directly.
+If you have a file loaded, you can export a video of the recording by using the **File > Export as video...** menu in the menu bar. The exported video will show the 3D view as it is currently configured, so you can use the [Layers](#layers) and you can adjust the zoom and rotation directly.
 
 The export video dialog lets you choose a range of frames to include in the video. This range must be contained in the range set in the [first step of the pipeline](#selecting-a-region-of-interest-roi-and-cropping-a-range-of-frames).
 
@@ -177,9 +184,9 @@ At any time you can add other files by navigating to **File > Add files...**.
 > [!NOTE]
 > In general, **File > Open...** _replaces_ the current opened file(s).
 
-Right after loading more than one `.czi` file the _Multi-file processing_ pane will appear. You can toggle its visibility independently from the menu bar at **View > Multi-file processing**.
+Right after loading more than one `.czi` file the _Multi-file processing_ pane will appear. You can toggle its visibility independently from the menu bar at **View > Multi-file processing**. Here, you will be able to switch between the processed files by double-clicking on each of them.
 
-In the pane, for each file you can apply the _Common settings_ or some specific settings for it. When you are done, you press the **Run** button.
+In the pane, for the currently selected file, visible in the 3D view, you can apply the _Common settings_ or some settings specific for it. When you are done, you press the **Run** button.
 
 Once processing completes it will save the results separately for each input `.czi` file. In the example pictured below it stores the following file hierarchy
 
@@ -196,6 +203,6 @@ multi
         └── Experiment-933-Crop-02_tracks.parquet
 ```
 
-You will also be able to jump through the processed files by double-clicking on each of them. Here you will be able to see the results of the processing in the 3D view. Note that the line in bold corresponds to the currently selected file.
+At this point, when switching between the files, you will be able to see the results of the processing in the 3D view. Note that the entry in bold corresponds to the currently selected file.
 
-![Multi file processing](images/user_guide_multi.png)
+![Multi file processing](images/user_guide/multi.png)

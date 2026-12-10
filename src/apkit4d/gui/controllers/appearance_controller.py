@@ -90,8 +90,13 @@ class AppearanceController(QObject):
         panel.appearance_section.colormap_chosen.connect(view.set_colormap)
         panel.appearance_section.opacity_changed.connect(view.set_volume_opacity)
         panel.appearance_section.background_chosen.connect(self.set_background)
+        panel.appearance_section.background_reset_requested.connect(self.reset_background)
         panel.appearance_section.outline_chosen.connect(self.set_outline_color)
+        panel.appearance_section.outline_reset_requested.connect(self.reset_outline_color)
         panel.appearance_section.trajectory_flat_color_chosen.connect(self.set_trajectory_flat_color)
+        panel.appearance_section.trajectory_flat_color_reset_requested.connect(
+            self.reset_trajectory_flat_color
+        )
         panel.appearance_section.blob_size_changed.connect(view.set_blob_size)
         panel.appearance_section.blob_color_chosen.connect(self.set_blob_color)
 
@@ -121,6 +126,11 @@ class AppearanceController(QObject):
         self._background = color
         self._apply_colors()
 
+    def reset_background(self) -> None:
+        """Restore the background to following the active theme."""
+        self._background = None
+        self._apply_colors()
+
     def set_outline_color(self, color: str) -> None:
         """
         Use ``color`` for the outline from now on, whatever the background.
@@ -131,6 +141,11 @@ class AppearanceController(QObject):
         self._outline = color
         self._apply_colors()
 
+    def reset_outline_color(self) -> None:
+        """Restore the outline to following the background."""
+        self._outline = None
+        self._apply_colors()
+
     def set_trajectory_flat_color(self, color: str) -> None:
         """
         Use ``color`` for the flat color of the trajectories from now on, whatever the theme or outline.
@@ -139,6 +154,11 @@ class AppearanceController(QObject):
             color: A color name or a hex code.
         """
         self._trajectory_flat_color = color
+        self._apply_colors()
+
+    def reset_trajectory_flat_color(self) -> None:
+        """Restore the flat trajectory color to following the outline."""
+        self._trajectory_flat_color = None
         self._apply_colors()
 
     def set_blob_color(self, color: str) -> None:

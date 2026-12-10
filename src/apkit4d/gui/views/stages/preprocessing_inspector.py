@@ -15,8 +15,8 @@ from PySide6.QtWidgets import (
 from apkit4d.core.models import BgMode, PreprocessingConfig
 from apkit4d.gui.constants import names, texts
 from apkit4d.gui.views.widgets.accordion import AccordionSection
-from apkit4d.gui.views.widgets.debounced_slider import DebouncedSlider
 from apkit4d.gui.views.widgets.frame_slider import FrameSlider
+from apkit4d.gui.views.widgets.reset_context_menu import install_reset_context_menu
 from apkit4d.gui.views.widgets.v_separator import VSeparator
 from apkit4d.gui.views.widgets.wheel_guard import install_wheel_guard
 
@@ -80,7 +80,7 @@ class PreprocessingInspector(AccordionSection):
             for dependent in (
                 self.bg_percentile,
                 self.bg_sigma_xy_um,
-                self.lowest_instensity,
+                self.lowest_intensity,
                 self.highest_intensity,
                 self.suggest_window_btn,
                 self.clahe_enabled,
@@ -104,7 +104,7 @@ class PreprocessingInspector(AccordionSection):
             bg_percentile=self.bg_percentile.value(),
             bg_sigma_xy_um=self.bg_sigma_xy_um.value(),
             normalization_enabled=self.normalization_enabled.isChecked(),
-            lowest_intensity=self.lowest_instensity.value(),
+            lowest_intensity=self.lowest_intensity.value(),
             highest_intensity=self.highest_intensity.value(),
             logarithmic_compression_enabled=self.logarithmic_compression_enabled.isChecked(),
             gamma_correction_to_apply=round(self.gamma_correction_to_apply.value() / 100.0, 2),
@@ -130,8 +130,8 @@ class PreprocessingInspector(AccordionSection):
             self.bg_sigma_xy_um.setValue(params.bg_sigma_xy_um)
         with QSignalBlocker(self.normalization_enabled):
             self.normalization_enabled.setChecked(params.normalization_enabled)
-        with QSignalBlocker(self.lowest_instensity):
-            self.lowest_instensity.setValue(params.lowest_intensity)
+        with QSignalBlocker(self.lowest_intensity):
+            self.lowest_intensity.setValue(params.lowest_intensity)
         with QSignalBlocker(self.highest_intensity):
             self.highest_intensity.setValue(params.highest_intensity)
         with QSignalBlocker(self.logarithmic_compression_enabled):
@@ -156,7 +156,7 @@ class PreprocessingInspector(AccordionSection):
         self.bg_sigma_xy_um.setEnabled(bg_mode == BgMode.WIDE_GAUSSIAN.value)
 
         normalization_on = self.normalization_enabled.isChecked()
-        self.lowest_instensity.setEnabled(normalization_on)
+        self.lowest_intensity.setEnabled(normalization_on)
         self.highest_intensity.setEnabled(normalization_on)
         self.clahe_enabled.setEnabled(normalization_on)  # normalization is required for CLAHE
         self.suggest_window_btn.setEnabled(normalization_on)
@@ -202,6 +202,9 @@ class PreprocessingInspector(AccordionSection):
         self.denoise_xy_box.setSingleStep(0.5)
         self.denoise_xy_box.setDecimals(2)
         self.denoise_xy_box.setValue(defaults.denoise_xy_scale_um)
+        install_reset_context_menu(
+            self.denoise_xy_box, defaults.denoise_xy_scale_um, self.denoise_xy_box.setValue
+        )
         self.denoise_xy_box.valueChanged.connect(
             lambda val: self.param_changed.emit("denoise_xy_scale_um", val)
         )
@@ -218,6 +221,9 @@ class PreprocessingInspector(AccordionSection):
         self.denoise_z_box.setSingleStep(0.5)
         self.denoise_z_box.setDecimals(2)
         self.denoise_z_box.setValue(defaults.denoise_z_scale_um)
+        install_reset_context_menu(
+            self.denoise_z_box, defaults.denoise_z_scale_um, self.denoise_z_box.setValue
+        )
         self.denoise_z_box.valueChanged.connect(
             lambda val: self.param_changed.emit("denoise_z_scale_um", val)
         )
@@ -236,6 +242,7 @@ class PreprocessingInspector(AccordionSection):
         for mode in BgMode:
             self.bg_mode.addItem(mode.value)
         self.bg_mode.setCurrentText(defaults.bg_mode.value)
+        install_reset_context_menu(self.bg_mode, defaults.bg_mode.value, self.bg_mode.setCurrentText)
         self.bg_mode.currentTextChanged.connect(self._on_bg_mode_changed)
         self._add_field(
             form,
@@ -250,6 +257,7 @@ class PreprocessingInspector(AccordionSection):
         self.bg_percentile.setSingleStep(1.0)
         self.bg_percentile.setDecimals(1)
         self.bg_percentile.setValue(defaults.bg_percentile)
+        install_reset_context_menu(self.bg_percentile, defaults.bg_percentile, self.bg_percentile.setValue)
         self.bg_percentile.setEnabled(defaults.bg_mode == BgMode.PERCENTILE_PER_SLICE)
         self.bg_percentile.valueChanged.connect(lambda val: self.param_changed.emit("bg_percentile", val))
         self._add_field(
@@ -265,6 +273,7 @@ class PreprocessingInspector(AccordionSection):
         self.bg_sigma_xy_um.setSingleStep(5.0)
         self.bg_sigma_xy_um.setDecimals(1)
         self.bg_sigma_xy_um.setValue(defaults.bg_sigma_xy_um)
+        install_reset_context_menu(self.bg_sigma_xy_um, defaults.bg_sigma_xy_um, self.bg_sigma_xy_um.setValue)
         self.bg_sigma_xy_um.setEnabled(defaults.bg_mode == BgMode.WIDE_GAUSSIAN)
         self.bg_sigma_xy_um.valueChanged.connect(lambda val: self.param_changed.emit("bg_sigma_xy_um", val))
         self._add_field(
@@ -280,24 +289,30 @@ class PreprocessingInspector(AccordionSection):
         self.normalization_enabled.setToolTip(texts.PREPROC_NORMALIZATION_TOGGLE_TOOLTIP)
         self.normalization_enabled.setChecked(defaults.normalization_enabled)
         self.normalization_enabled.setObjectName(names.PREPROC_NORMALIZATION_ENABLED_FIELD)
+        install_reset_context_menu(
+            self.normalization_enabled, defaults.normalization_enabled, self.normalization_enabled.setChecked
+        )
         self.normalization_enabled.toggled.connect(self._on_normalization_toggled)
         form.addRow(self.normalization_enabled)
 
         # 3. Intensity Windowing
-        self.lowest_instensity = QDoubleSpinBox()
-        self.lowest_instensity.setEnabled(defaults.normalization_enabled)
-        self.lowest_instensity.setObjectName(names.PREPROC_LOWEST_INTENSITY_FIELD)
-        self.lowest_instensity.setRange(0.0, 100000.0)
-        self.lowest_instensity.setSingleStep(10.0)
-        self.lowest_instensity.setDecimals(1)
-        self.lowest_instensity.setValue(defaults.lowest_intensity)
-        self.lowest_instensity.valueChanged.connect(
+        self.lowest_intensity = QDoubleSpinBox()
+        self.lowest_intensity.setEnabled(defaults.normalization_enabled)
+        self.lowest_intensity.setObjectName(names.PREPROC_LOWEST_INTENSITY_FIELD)
+        self.lowest_intensity.setRange(0.0, 100000.0)
+        self.lowest_intensity.setSingleStep(10.0)
+        self.lowest_intensity.setDecimals(1)
+        self.lowest_intensity.setValue(defaults.lowest_intensity)
+        install_reset_context_menu(
+            self.lowest_intensity, defaults.lowest_intensity, self.lowest_intensity.setValue
+        )
+        self.lowest_intensity.valueChanged.connect(
             lambda val: self.param_changed.emit("lowest_intensity", val)
         )
         self._add_field(
             form,
             texts.LABEL_PREPROC_LOWEST_INTENSITY,
-            self.lowest_instensity,
+            self.lowest_intensity,
             texts.PREPROC_NORMALIZATION_TOGGLE_TOOLTIP,
         )
 
@@ -308,6 +323,9 @@ class PreprocessingInspector(AccordionSection):
         self.highest_intensity.setSingleStep(10.0)
         self.highest_intensity.setDecimals(1)
         self.highest_intensity.setValue(defaults.highest_intensity)
+        install_reset_context_menu(
+            self.highest_intensity, defaults.highest_intensity, self.highest_intensity.setValue
+        )
         self.highest_intensity.valueChanged.connect(
             lambda val: self.param_changed.emit("highest_intensity", val)
         )
@@ -327,6 +345,11 @@ class PreprocessingInspector(AccordionSection):
         self.logarithmic_compression_enabled.setObjectName(names.PREPROC_LOG_COMPRESSION_CHECKBOX)
         self.logarithmic_compression_enabled.setToolTip(texts.PREPROC_LOGARITHMIC_COMPRESSION_TOOLTIP)
         self.logarithmic_compression_enabled.setChecked(defaults.logarithmic_compression_enabled)
+        install_reset_context_menu(
+            self.logarithmic_compression_enabled,
+            defaults.logarithmic_compression_enabled,
+            self.logarithmic_compression_enabled.setChecked,
+        )
         self.logarithmic_compression_enabled.toggled.connect(
             lambda checked: self.param_changed.emit("logarithmic_compression_enabled", checked)
         )
@@ -340,13 +363,17 @@ class PreprocessingInspector(AccordionSection):
         gamma_layout.setContentsMargins(0, 0, 0, 0)
         gamma_layout.setSpacing(8)
 
-        self.gamma_correction_to_apply = DebouncedSlider(200)
+        self.gamma_correction_to_apply = FrameSlider(preview=False)
         self.gamma_correction_to_apply.setObjectName(names.PREPROC_GAMMA_FIELD)
         self.gamma_correction_to_apply.setRange(10, 500)
-        self.gamma_correction_to_apply.setSingleStep(5)
+        install_reset_context_menu(
+            self.gamma_correction_to_apply,
+            int(round(defaults.gamma_correction_to_apply * 100.0)),
+            self.gamma_correction_to_apply.setValue,
+        )
         with QSignalBlocker(self.gamma_correction_to_apply):
             self.gamma_correction_to_apply.setValue(int(round(defaults.gamma_correction_to_apply * 100.0)))
-        self.gamma_correction_to_apply.value_debounced.connect(self._on_gamma_slider_changed)
+        self.gamma_correction_to_apply.valueChanged.connect(self._on_gamma_slider_changed)
 
         self.gamma_value_label = QLabel(f"{defaults.gamma_correction_to_apply:.2f}")
         self.gamma_value_label.setFixedWidth(36)
@@ -370,6 +397,7 @@ class PreprocessingInspector(AccordionSection):
         self.clahe_enabled.setObjectName(names.PREPROC_CLAHE_CHECKBOX)
         self.clahe_enabled.setToolTip(texts.PREPROC_CLAHE_TOOLTIP)
         self.clahe_enabled.setChecked(defaults.clahe_enabled)
+        install_reset_context_menu(self.clahe_enabled, defaults.clahe_enabled, self.clahe_enabled.setChecked)
         self.clahe_enabled.toggled.connect(self._on_clahe_toggled)
         self.clahe_enabled.setEnabled(defaults.normalization_enabled)
         form.addRow(self.clahe_enabled)
@@ -380,6 +408,7 @@ class PreprocessingInspector(AccordionSection):
         self.clahe_clip.setSingleStep(0.005)
         self.clahe_clip.setDecimals(3)
         self.clahe_clip.setValue(defaults.clahe_clip)
+        install_reset_context_menu(self.clahe_clip, defaults.clahe_clip, self.clahe_clip.setValue)
         self.clahe_clip.setEnabled(defaults.clahe_enabled)
         self.clahe_clip.valueChanged.connect(lambda val: self.param_changed.emit("clahe_clip", val))
         self._add_field(
@@ -395,6 +424,9 @@ class PreprocessingInspector(AccordionSection):
         self.clahe_kernel_xy_um.setSingleStep(10.0)
         self.clahe_kernel_xy_um.setDecimals(1)
         self.clahe_kernel_xy_um.setValue(defaults.clahe_kernel_xy_um)
+        install_reset_context_menu(
+            self.clahe_kernel_xy_um, defaults.clahe_kernel_xy_um, self.clahe_kernel_xy_um.setValue
+        )
         self.clahe_kernel_xy_um.setEnabled(defaults.clahe_enabled)
         self.clahe_kernel_xy_um.valueChanged.connect(
             lambda val: self.param_changed.emit("clahe_kernel_xy_um", val)
@@ -433,13 +465,13 @@ class PreprocessingInspector(AccordionSection):
         self.reset_requested.emit()
 
     def set_intensity_window(self, low: float, high: float):
-        self.lowest_instensity.setValue(low)
+        self.lowest_intensity.setValue(low)
         self.highest_intensity.setValue(high)
 
     def set_lowest_intensity(self, low: float) -> None:
         """Update lowest intensity value in the spinbox without emitting signals."""
-        with QSignalBlocker(self.lowest_instensity):
-            self.lowest_instensity.setValue(low)
+        with QSignalBlocker(self.lowest_intensity):
+            self.lowest_intensity.setValue(low)
 
     def set_highest_intensity(self, high: float) -> None:
         """Update highest intensity value in the spinbox without emitting signals."""

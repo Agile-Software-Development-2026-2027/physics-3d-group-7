@@ -6,8 +6,7 @@ swimming algae.
 This site contains setup instructions, project guides, and an
 API reference generated from the Python source and docstrings.
 
-See the [README on GitHub](https://github.com/Agile-Software-Development-2026-2027/physics-3d-group-7#readme)
-for the full project overview.
+See also the [repository on GitHub](https://github.com/Agile-Software-Development-2026-2027/physics-3d-group-7).
 
 ```{toctree}
 :maxdepth: 2
@@ -25,6 +24,7 @@ cli-batching
 development-setup
 development-commands
 cli-benchmarking
+gpu-architecture
 gui-style
 gui-library-choice
 gui-background-work

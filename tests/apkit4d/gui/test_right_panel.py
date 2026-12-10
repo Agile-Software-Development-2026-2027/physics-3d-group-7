@@ -361,20 +361,20 @@ def test_all_right_panel_stages_disabled_until_czi_loaded(qtbot, qapp) -> None:
     assert not panel.batch_inspector.isEnabled()
 
 
-def test_all_accordions_have_unified_reset_to_defaults_button(qtbot) -> None:
+def test_accordion_reset_buttons_match_their_labels(qtbot) -> None:
     panel = RightPanel()
     qtbot.addWidget(panel)
 
-    reset_names = (
-        names.ROI_INSPECTOR_RESET_BUTTON,
-        names.PREPROC_RESET,
-        names.DETECTION_INSPECTOR_RESET_BUTTON,
-        names.TRACKING_INSPECTOR_RESET_BUTTON,
-        names.BATCH_INSPECTOR_RESET_BUTTON,
+    reset_labels = (
+        (names.ROI_INSPECTOR_RESET_BUTTON, texts.INSPECTOR_BUTTON_RESET_ROI),
+        (names.PREPROC_RESET, texts.PREPROC_RESET),
+        (names.DETECTION_INSPECTOR_RESET_BUTTON, texts.BUTTON_RESET_DEFAULTS),
+        (names.TRACKING_INSPECTOR_RESET_BUTTON, texts.INSPECTOR_BUTTON_RESET_TRACKING),
+        (names.BATCH_INSPECTOR_RESET_BUTTON, texts.BUTTON_RESET_DEFAULTS),
     )
-    for button_name in reset_names:
+    for button_name, expected_label in reset_labels:
         btn = find_widget(panel, QPushButton, button_name)
-        assert btn.text() == texts.BUTTON_RESET_DEFAULTS
+        assert btn.text() == expected_label
 
 
 def test_detection_reset_restores_model_and_inspector_defaults(qtbot) -> None:

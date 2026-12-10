@@ -69,10 +69,8 @@ def test_widget_changes_emits_signal(right_panel: RightPanel, qtbot):
     catcher.clear()
 
     section.gamma_correction_to_apply.setValue(185)
-    assert catcher.last() is None
-
-    qtbot.waitUntil(lambda: catcher.last() is not None, timeout=2000)
     step, name, value = catcher.last()
+    assert step == PipelineStep.PREPROCESSING.value
     assert name == "gamma_correction_to_apply"
     assert abs(value - 1.85) < 0.001
     assert section.gamma_value_label.text() == "1.85"
@@ -136,7 +134,7 @@ def test_set_intensity_window_updates_spinboxes_and_emits_params(right_panel: Ri
 
     section.set_intensity_window(42.5, 875.0)
 
-    assert section.lowest_instensity.value() == pytest.approx(42.5)
+    assert section.lowest_intensity.value() == pytest.approx(42.5)
     assert section.highest_intensity.value() == pytest.approx(875.0)
     assert (PipelineStep.PREPROCESSING.value, "lowest_intensity", 42.5) in catcher.signals
     assert (PipelineStep.PREPROCESSING.value, "highest_intensity", 875.0) in catcher.signals
@@ -167,7 +165,7 @@ def test_clicking_suggest_window_populates_ui_and_updates_model(qtbot, qapp) -> 
     with qtbot.waitSignal(vol_ctrl.window_suggested, timeout=5000):
         section.suggest_window_btn.click()
 
-    lo = section.lowest_instensity.value()
+    lo = section.lowest_intensity.value()
     hi = section.highest_intensity.value()
     assert lo == pytest.approx(10.99, rel=1e-2)
     assert hi == pytest.approx(999.001, rel=1e-2)
@@ -209,6 +207,6 @@ def test_set_lowest_and_highest_intensity_block_signals(qtbot) -> None:
     section.set_lowest_intensity(125.0)
     section.set_highest_intensity(950.0)
 
-    assert section.lowest_instensity.value() == pytest.approx(125.0)
+    assert section.lowest_intensity.value() == pytest.approx(125.0)
     assert section.highest_intensity.value() == pytest.approx(950.0)
     assert emitted == []
