@@ -4,14 +4,14 @@ from typing import override
 import numpy as np
 import pyqtgraph as pg
 from numpy.typing import NDArray
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QWidget
 
 from apkit4d.core.models import DetectionConfig
 from apkit4d.gui.constants import texts
 from apkit4d.gui.constants.appearance import HISTOGRAM_HEIGHT_RANGE
 from apkit4d.gui.theme import ThemeColors
+from apkit4d.gui.views.histograms.plot_style import style_bars, style_bound, style_plot
 
 
 class SeedResponseHistogram(pg.PlotWidget):
@@ -113,29 +113,10 @@ class SeedResponseHistogram(pg.PlotWidget):
     def apply_theme(self, colors: ThemeColors) -> None:
         """Update background, axes, bars and threshold line colors."""
 
-        self.setBackground(colors.raised_base)
-
-        axis_pen = pg.mkPen(color=colors.text, width=1)
-        text_pen = pg.mkPen(color=colors.text)
-
-        bottom_axis = self.getAxis("bottom")
-        bottom_axis.setPen(axis_pen)
-        bottom_axis.setTextPen(text_pen)
-
-        left_axis = self.getAxis("left")
-        left_axis.setPen(axis_pen)
-        left_axis.setTextPen(text_pen)
-
-        bar_pen = pg.mkPen(colors.highlight, width=1.5)
-        brush_color = QColor(colors.highlight)
-        brush_color.setAlpha(90)
-        bar_brush = pg.mkBrush(brush_color)
-        self._bars.setOpts(pen=bar_pen, brush=bar_brush)
-
-        self._lo_g_threshold_line.setPen(
-            pg.mkPen(color=colors.highest_bound_hist, width=2, style=Qt.PenStyle.DashLine)
-        )
-        self._lo_g_threshold_line.setHoverPen(pg.mkPen(color=colors.highest_bound_hist, width=4))
+        style_plot(self, colors)
+        pen, brush = style_bars(colors)
+        self._bars.setOpts(pen=pen, brush=brush)
+        style_bound(self._lo_g_threshold_line, colors.threshold_line_hist)
         self._lo_g_threshold_line.label.setColor(colors.text)
 
         self.setTitle("", color=colors.text, size="9pt")

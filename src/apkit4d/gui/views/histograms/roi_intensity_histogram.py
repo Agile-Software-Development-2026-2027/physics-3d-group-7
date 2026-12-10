@@ -10,12 +10,13 @@ from typing import override
 import numpy as np
 import pyqtgraph as pg
 from numpy.typing import NDArray
-from PySide6.QtCore import QSignalBlocker, Qt, Signal
+from PySide6.QtCore import QSignalBlocker, Signal
 from PySide6.QtWidgets import QWidget
 
 from apkit4d.gui.constants import names, texts
 from apkit4d.gui.theme.themes import ThemeColors
 from apkit4d.gui.views.histograms.intensity_histogram import IntensityHistogram
+from apkit4d.gui.views.histograms.plot_style import style_bound
 
 
 def compute_intensity_histogram(
@@ -238,16 +239,8 @@ class RoiIntensityHistogram(IntensityHistogram):
     @override
     def apply_theme(self, colors: ThemeColors) -> None:
         super().apply_theme(colors)
-
-        self._lowest_line.setPen(
-            pg.mkPen(color=colors.lowest_bound_hist, width=2, style=Qt.PenStyle.DashLine)
-        )
-        self._lowest_line.setHoverPen(pg.mkPen(color=colors.lowest_bound_hist, width=4))
-
-        self._highest_line.setPen(
-            pg.mkPen(color=colors.highest_bound_hist, width=2, style=Qt.PenStyle.DashLine)
-        )
-        self._highest_line.setHoverPen(pg.mkPen(color=colors.highest_bound_hist, width=4))
+        style_bound(self._lowest_line, colors.lowest_bound_hist)
+        style_bound(self._highest_line, colors.highest_bound_hist)
 
     @override
     def _render_title(self) -> None:
