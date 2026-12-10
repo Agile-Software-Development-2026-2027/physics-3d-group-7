@@ -593,6 +593,7 @@ def test_pipeline_settings_action_requests_settings(window, qtbot):
 
 
 def test_pipeline_settings_action_updates_workers(window, qapp, monkeypatch):
+    from apkit4d.core.gpu import GpuMultiInstancePolicy
     from apkit4d.core.models import ExecutionBackend
     from apkit4d.gui.controllers import main_controller
 
@@ -600,6 +601,9 @@ def test_pipeline_settings_action_updates_workers(window, qapp, monkeypatch):
     dialog.exec.return_value = QDialog.DialogCode.Accepted
     dialog.workers.return_value = 1
     dialog.engine.return_value = ExecutionBackend.CPU_LEGACY
+    dialog.gpu_device_id.return_value = 1
+    dialog.gpu_mem_fraction.return_value = 0.6
+    dialog.gpu_multi_instance_policy.return_value = GpuMultiInstancePolicy.FALLBACK_CPU
 
     dialog_class = MagicMock(return_value=dialog)
     monkeypatch.setattr(main_controller, "PipelineSettingsDialog", dialog_class)
@@ -607,13 +611,26 @@ def test_pipeline_settings_action_updates_workers(window, qapp, monkeypatch):
     controller = MainController(window, qapp, window, view=MagicMock())
     initial_workers = controller.workers
     initial_engine = controller.engine
+    initial_gpu_device_id = controller.gpu_device_id
+    initial_gpu_mem_fraction = controller.gpu_mem_fraction
+    initial_gpu_policy = controller.gpu_multi_instance_policy
 
     window.findChild(QAction, names.PIPELINE_SETTINGS_ACTION).trigger()
 
-    dialog_class.assert_called_once_with(initial_workers, window, engine=initial_engine)
+    dialog_class.assert_called_once_with(
+        initial_workers,
+        window,
+        engine=initial_engine,
+        gpu_device_id=initial_gpu_device_id,
+        gpu_mem_fraction=initial_gpu_mem_fraction,
+        gpu_multi_instance_policy=initial_gpu_policy,
+    )
     dialog.exec.assert_called_once_with()
     assert controller.workers == 1
     assert controller.engine == ExecutionBackend.CPU_LEGACY
+    assert controller.gpu_device_id == 1
+    assert controller.gpu_mem_fraction == 0.6
+    assert controller.gpu_multi_instance_policy == GpuMultiInstancePolicy.FALLBACK_CPU
 
 
 def test_pipeline_settings_action_cancel_preserves_workers(window, qapp, monkeypatch):

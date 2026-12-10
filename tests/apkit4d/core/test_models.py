@@ -224,7 +224,9 @@ def test_execution_backend_enum_and_resolution() -> None:
     assert BatchConfig().backend == ExecutionBackend.CPU_FAST
     assert BatchConfig(backend=ExecutionBackend.CPU_LEGACY).model_dump()["backend"] == "cpu-legacy"
     assert resolve_cpu_backend(ExecutionBackend.CPU_FAST) == "cpu_opt"
+    assert resolve_cpu_backend(ExecutionBackend.AUTO) == "cpu_opt"
     assert resolve_cpu_backend(ExecutionBackend.CPU_LEGACY) == "cpu_ref"
+    assert resolve_cpu_backend("auto") == "cpu_opt"
     assert resolve_cpu_backend("cpu-fast") == "cpu_opt"
     assert resolve_cpu_backend("cpu-legacy") == "cpu_ref"
     assert resolve_cpu_backend("cpu_opt") == "cpu_opt"

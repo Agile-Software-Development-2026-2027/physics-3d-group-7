@@ -621,3 +621,64 @@ def test_pipeline_engine_flag_forwards_backend_and_rejects_gpu(runner, tmp_path)
     )
     assert res_gpu.exit_code != 0
     assert "GPU execution backend" in res_gpu.output
+
+
+def test_pipeline_device_backend_and_gpu_flags(runner, tmp_path):
+    from apkit4d.core.gpu import GpuMultiInstancePolicy
+    from apkit4d.core.models import ExecutionBackend
+
+    czi = tmp_path / "sample.czi"
+    czi.touch()
+    detected = SimpleNamespace(num_blobs=0, num_frames=1, table_path=None, params_path=None)
+
+    with patch("apkit4d.batching.processor.run_batch", return_value=detected) as mock_run:
+        res = runner.invoke(
+            cli,
+            [
+                "pipeline",
+                str(czi),
+                "--only",
+                "detection",
+                "--backend",
+                "auto",
+                "--gpu-mem-fraction",
+                "0.6",
+                "--gpu-multi-instance",
+                "fallback-cpu",
+            ],
+        )
+
+    assert res.exit_code == 0, res.output
+    cfg = mock_run.call_args.kwargs["config"]
+    assert cfg.backend == ExecutionBackend.AUTO
+    assert cfg.gpu_mem_fraction == 0.6
+    assert cfg.gpu_multi_instance_policy == GpuMultiInstancePolicy.FALLBACK_CPU
+
+    with patch("apkit4d.batching.processor.run_batch", return_value=detected) as mock_run_cpu:
+        res_cpu = runner.invoke(
+            cli,
+            ["pipeline", str(czi), "--only", "detection", "--device", "cpu"],
+        )
+    assert res_cpu.exit_code == 0, res_cpu.output
+    assert mock_run_cpu.call_args.kwargs["config"].backend == ExecutionBackend.CPU_FAST
+
+    res_cuda = runner.invoke(
+        cli,
+        ["pipeline", str(czi), "--only", "detection", "--device", "cuda:1"],
+    )
+    assert res_cuda.exit_code != 0
+    assert "GPU execution backend" in res_cuda.output
+
+    res_bad_dev = runner.invoke(
+        cli,
+        ["pipeline", str(czi), "--only", "detection", "--device", "tpu:0"],
+    )
+    assert res_bad_dev.exit_code != 0
+    assert "--device" in res_bad_dev.output
+
+    res_bad_mem = runner.invoke(
+        cli,
+        ["pipeline", str(czi), "--only", "detection", "--gpu-mem-fraction", "1.5"],
+    )
+    assert res_bad_mem.exit_code != 0
+    assert "--gpu-mem-fraction" in res_bad_mem.output
