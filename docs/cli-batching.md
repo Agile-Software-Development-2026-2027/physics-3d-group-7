@@ -65,6 +65,28 @@ Missing fields use their default values. For a single recording, omitting `--par
 
 CLI frame options (`--first-frame`, `--last-frame`) override the JSON values. If both new and legacy frame keys are present, the new keys take precedence.
 
+## Compute backend & GPU options
+
+`apkit4d pipeline` supports executiong the pipeline with different backends and GPU runtime, all controllable from the cli:
+
+```bash
+apkit4d pipeline recording.czi --backend auto --gpu-mem-fraction 0.75 --gpu-multi-instance coordinate
+apkit4d pipeline recording.czi --device cpu --workers 8
+apkit4d pipeline recording.czi --device cuda:0 --gpu-mem-fraction 0.6 --gpu-multi-instance fallback-cpu
+```
+
+| Option | Values / Default | Description |
+| :--- | :--- | :--- |
+| `--engine`, `--backend` | `auto`, `cpu-fast` *(default)*, `cpu-legacy`, `gpu` | Execution backend for preprocessing, detection, and tracking. `--backend` is an alias for `--engine`; the default is cpu-fast and not auto for consistency.   |
+| `--device` | `auto`, `cpu`, `cuda`, `cuda:<index>` *(optional)* | Compute device selector (e.g. `cuda:0`). Overrides `--engine`/`--backend` when specified. (this assumes you know the id of the device you plan to use on multi-gpu systems)       |
+| `--gpu-mem-fraction` | `0.0 < value <= 1.0` *(default: `0.75`)* | Maximum percentage of total GPU VRAM that CuPy may allocate. |
+| `--gpu-multi-instance` | `coordinate` *(default)*, `fallback-cpu` | Policy when multiple `apkit4d` processes share the same GPU (`coordinate` yields between chunks; `fallback-cpu` falls back to CPU immediately on contention). IMPORTANT, havint multiple istances of apkit4d with coordinate will tank the performance. |
+
+Batch runs record the resolved backend, detected GPU metadata, and any runtime fallback reason
+under `execution_telemetry` and `execution_fallback` in `<stem>.json`. See
+[GPU Architecture & Resilience](gpu-architecture.md) for details on VRAM budgeting,
+multi-instance coordination, and overlapping Z-slab tiling.
+
 ## GUI batch export
 
 The Batch stage uses the normal pipeline execution order. Choose CSV/Parquet

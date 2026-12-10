@@ -414,6 +414,21 @@ class MainController(QObject):
         """Configured execution engine for preprocessing, detection, and tracking."""
         return self._engine
 
+    @property
+    def gpu_device_id(self) -> int:
+        """Configured CUDA device index for GPU execution."""
+        return self._gpu_device_id
+
+    @property
+    def gpu_mem_fraction(self) -> float:
+        """Configured maximum fraction of GPU VRAM allowed for CuPy."""
+        return self._gpu_mem_fraction
+
+    @property
+    def gpu_multi_instance_policy(self) -> GpuMultiInstancePolicy:
+        """Configured policy when multiple apkit4d instances share a GPU."""
+        return self._gpu_multi_instance_policy
+
     def _show_video_export_dialog(self) -> None:
         dialog = VideoExportDialog(self._video_export_controller, self._window)
         dialog.exec()
