@@ -56,4 +56,4 @@ class PreprocessedIntensityHistogram(IntensityHistogram):
     @override
     def _render_title(self) -> None:
         self._current_title = texts.HISTOGRAM_PREPROC_TITLE
-        self.setTitle(self._current_title, color=self._theme_colors.text, size="9pt")
+        self.setTitle(self._current_title)

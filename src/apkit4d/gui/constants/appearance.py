@@ -70,6 +70,10 @@ SLIDER_HEADROOM: int = (
 )  # the last pixel is a margin, so that the smoothed edge of the bubble is not cut
 
 HISTOGRAM_HEIGHT_RANGE: tuple[int, int] = (200, 250)
+HISTOGRAM_LINE_WIDTH: float = 1.5  # outline of the bars of a histogram
+HISTOGRAM_FILL_OPACITY: float = 0.35  # of the accent color inside the bars, from 0 (invisible) to 1 (solid)
+HISTOGRAM_BOUND_WIDTH: int = 2  # dashed line of a bound or of a threshold that can be dragged
+HISTOGRAM_BOUND_HOVER_WIDTH: int = 4  # the same line while the mouse is over it
 
 # video export dialog
 VIDEO_PREVIEW_SIZE: tuple[int, int] = (480, 270)  # the preview of a frame is scaled to fit in this box

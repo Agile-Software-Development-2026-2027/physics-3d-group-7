@@ -4,12 +4,12 @@ import numpy as np
 import pyqtgraph as pg
 from numpy.typing import NDArray
 from PySide6.QtCore import Signal
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QWidget
 
 from apkit4d.gui.constants import texts
 from apkit4d.gui.constants.appearance import HISTOGRAM_HEIGHT_RANGE
 from apkit4d.gui.theme import DEFAULT_THEME, THEME_COLORS, ThemeColors
+from apkit4d.gui.views.histograms.plot_style import style_bars, style_plot
 
 
 class IntensityHistogram(pg.PlotWidget):
@@ -77,21 +77,10 @@ class IntensityHistogram(pg.PlotWidget):
 
     def apply_theme(self, colors: ThemeColors) -> None:
         self._theme_colors = colors
-        self.setBackground(colors.raised_base)
-
-        axis_pen = pg.mkPen(color=colors.text, width=1)
-        text_pen = pg.mkPen(color=colors.text)
-
-        for axis_name in ("bottom", "left"):
-            axis = self.getAxis(axis_name)
-            axis.setPen(axis_pen)
-            axis.setTextPen(text_pen)
-
-        curve_pen = pg.mkPen(color=colors.highlight, width=1.5)
-        c = QColor(colors.highlight)
-        c.setAlpha(90)
-        self._curve_item.setPen(curve_pen)
-        self._curve_item.setBrush(pg.mkBrush(c))
+        style_plot(self, colors)
+        pen, brush = style_bars(colors)
+        self._curve_item.setPen(pen)
+        self._curve_item.setBrush(brush)
         self._render_title()
 
     @override

@@ -49,7 +49,7 @@ What goes in each folder:
 | `views/panels/` | The three columns of the window: `side_panel` (base of the two side columns), `left_panel`, `center_panel` (3D view and playback bar), `right_panel` (the pipeline). | The content of a single stage or section: it goes in its own module. |
 | `views/stages/` | The inspector of each stage of the pipeline, in the right column: ROI, preprocessing, blob detection, linking, batch. | Sections of the left column. |
 | `views/display/` | Sections of the left column that change how the 3D view shows the data, such as the visualization sub-ROI. | The histograms, which have their folder. |
-| `views/histograms/` | The histograms of the left column and the section that holds them. They are pyqtgraph plots, themed with `apply_theme`. | |
+| `views/histograms/` | The histograms of the left column and the section that holds them. They are pyqtgraph plots, themed with `apply_theme` and the functions of `plot_style.py`. | |
 | `views/playback/` | The playback bar and its parts. It paints its own controls and is the reference of the look. | |
 | `views/widgets/` | Reusable widgets that know nothing about the application: `accordion`, `scroll_area`, `grip_splitter`, `frame_slider`, `icon_button`, `number_stepper`, ... A new generic widget goes here. | Widgets that know a stage, a file or a controller. |
 | `views/widgets/dialogs/` | Dialog windows (video export, performance settings). | |
@@ -154,7 +154,11 @@ Follow these steps, in this order:
    `[status="running"]`. `set_style_property` also restyles the widget, which Qt does not do by itself
    when a property changes.
 4. **Use `apply_theme(colors)` only for what the stylesheet cannot reach**: the pyqtgraph plots of the
-   histograms, for example. The panels call it on their sections when `theme_changed` is emitted.
+   histograms, for example. The panels call it on their sections when `theme_changed` is emitted. A
+   histogram does not choose its own colors and fonts: it calls the functions of
+   `views/histograms/plot_style.py` (`style_plot` for the background, the axes and the title,
+   `style_bars` for the bars, `style_bound` for a line that can be dragged), which take them from the
+   theme and the tokens, so all the plots look the same.
 5. **Paint by hand only for a new kind of control** (as the playback bar does with `IconButton`,
    `LabeledButton`, `NumberStepper`, `FrameSlider`). In `paintEvent`, take the colors from
    `plain_button_colors` / `primary_button_colors` / `focus_pen` with `self.palette()`, and the sizes
@@ -205,8 +209,6 @@ These steps of the unification were left out to keep the pull requests small:
 
 - **Labels**: align the labels of the forms of the inspectors in the same way, with the spacing of
   the tokens.
-- **Histograms**: take the colors and fonts of the pyqtgraph plots from the palette and the tokens,
-  instead of their own values.
 - **Dialogs**: check that the dialogs (video export, performance settings, message boxes) use only
   standard controls and the spacing of the tokens.
 - **Video export dialog**: `views/widgets/dialogs/video_export_dialog.py` imports constants and the
