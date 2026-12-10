@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QWidget
 from apkit4d.core.models import DetectionConfig
 from apkit4d.gui.constants import texts
 from apkit4d.gui.constants.appearance import HISTOGRAM_HEIGHT_RANGE
-from apkit4d.gui.theme import ThemeColors
+from apkit4d.gui.theme import DEFAULT_THEME, THEME_COLORS, ThemeColors
 from apkit4d.gui.views.histograms.plot_style import style_bars, style_bound, style_plot
 
 
@@ -34,7 +34,6 @@ class SeedResponseHistogram(pg.PlotWidget):
         self._threshold = DetectionConfig.LOG_THRESHOLD_MIN
         self._moved_by_code = False  # True while the code, not the user, moves the line
 
-        self.setBackground(None)
         self.setMenuEnabled(True)
         self.hideButtons()
         self.setLimits(yMin=0, xMin=0)
@@ -65,6 +64,7 @@ class SeedResponseHistogram(pg.PlotWidget):
 
         self._update_range()
         self._update_title()
+        self.apply_theme(THEME_COLORS[DEFAULT_THEME])
 
     @property
     def threshold(self) -> float:
@@ -118,8 +118,6 @@ class SeedResponseHistogram(pg.PlotWidget):
         self._bars.setOpts(pen=pen, brush=brush)
         style_bound(self._lo_g_threshold_line, colors.threshold_line_hist)
         self._lo_g_threshold_line.label.setColor(colors.text)
-
-        self.setTitle("", color=colors.text, size="9pt")
 
     def _redraw_bars(self) -> None:
         if self._values.size == 0:

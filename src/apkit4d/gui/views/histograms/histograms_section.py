@@ -6,6 +6,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel, QSizePolicy, QWidget
 
 from apkit4d.gui.constants import names, texts
+from apkit4d.gui.theme import tokens
 from apkit4d.gui.theme.themes import DEFAULT_THEME, THEME_COLORS, ThemeColors
 from apkit4d.gui.views.histograms.preprocessed_intensity_histogram import PreprocessedIntensityHistogram
 from apkit4d.gui.views.histograms.roi_intensity_histogram import RoiIntensityHistogram
@@ -70,7 +71,7 @@ class HistogramsSection(AccordionSection):
         tip.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
         tip.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
         font = tip.font()
-        font.setPointSize(8)
+        font.setPointSizeF(tokens.SMALL_FONT_POINTS)
         tip.setFont(font)
         self.add_widget(tip)
 

@@ -246,7 +246,7 @@ class RoiIntensityHistogram(IntensityHistogram):
     def _render_title(self) -> None:
         title = texts.HISTOGRAM_ROI_TITLE.format(frac_sat=self._frac_sat)
         self._current_title = title
-        self.setTitle(title, color=self._theme_colors.text, size="9pt")
+        self.setTitle(title)
 
     @override
     def _x_max(self) -> float:
