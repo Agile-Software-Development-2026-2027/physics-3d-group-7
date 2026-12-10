@@ -18,6 +18,8 @@ While this is not truly our use case this gives the idea of what problem this tr
 """
 
 import logging
+import os
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -31,6 +33,10 @@ logger = logging.getLogger(__name__)
 
 UNMATCHED_COST: float = 1e12  # Alias of legacy BIG
 SPARSE_LAP_THRESHOLD: int = 64  # Switch to augmented sparse CSR LAP above this component dimension
+PARALLEL_MIN_COMPONENTS: int = 256  # Minimum ambiguous components to engage ThreadPoolExecutor
+PARALLEL_MIN_HEAVY_COMPONENTS: int = 2  # Minimum sparse-CSR components to engage ThreadPoolExecutor
+PARALLEL_SMALL_CHUNK_SIZE: int = 256  # Small components grouped per worker task to limit Future overhead
+PARALLEL_MAX_WORKERS: int = 8  # Cap default worker threads to avoid oversubscription overhead
 
 
 @dataclass(frozen=True)
@@ -390,29 +396,151 @@ def decompose_bipartite_graph(
     )
 
 
+def _resolve_lap_workers(
+    ambiguous_components: tuple[AmbiguousComponent, ...],
+    max_workers: int | None,
+    sparse_threshold: int = SPARSE_LAP_THRESHOLD,
+) -> int:
+    """Return worker thread count for ambiguous component solving (1 = sequential)."""
+    if max_workers is not None and max_workers <= 1:
+        return 1
+
+    n_ambig = len(ambiguous_components)
+    if n_ambig < 2:
+        return 1
+
+    n_heavy = sum(
+        1
+        for comp in ambiguous_components
+        if max(len(comp.unique_rows), len(comp.unique_cols)) > sparse_threshold
+        and len(comp.unique_rows) > 1
+        and len(comp.unique_cols) > 1
+    )
+    if n_heavy < PARALLEL_MIN_HEAVY_COMPONENTS and n_ambig < PARALLEL_MIN_COMPONENTS:
+        return 1
+
+    cpu_count = os.cpu_count() or 1
+    cap = min(PARALLEL_MAX_WORKERS, cpu_count) if max_workers is None else min(max_workers, cpu_count)
+    return max(1, min(cap, n_ambig))
+
+
+def _solve_component_batch(
+    batch: list[tuple[int, AmbiguousComponent]],
+    costs_arr: NDArray[np.float32] | NDArray[np.float64],
+    sparse_threshold: int,
+) -> list[tuple[int, list[tuple[int, int]]]]:
+    """Solve a contiguous batch of ambiguous components on a worker thread."""
+    return [
+        (
+            idx,
+            _solve_ambiguous_component(
+                comp,
+                costs_arr[comp.edge_indices],
+                sparse_threshold=sparse_threshold,
+            ),
+        )
+        for idx, comp in batch
+    ]
+
+
+def _solve_ambiguous_components_parallel(
+    ambiguous_components: tuple[AmbiguousComponent, ...],
+    costs_arr: NDArray[np.float32] | NDArray[np.float64],
+    num_workers: int,
+    *,
+    sparse_threshold: int = SPARSE_LAP_THRESHOLD,
+) -> list[list[tuple[int, int]]]:
+    """Solve independent ambiguous components concurrently while preserving component order.
+
+    Heavy sparse-CSR components are submitted as individual tasks so they do not block
+    smaller components, while small components are chunked into batches of
+    ``PARALLEL_SMALL_CHUNK_SIZE`` to minimize Future scheduling overhead. Both SciPy
+    solvers release the GIL in C++.
+    """
+    tasks: list[list[tuple[int, AmbiguousComponent]]] = []
+    small_batch: list[tuple[int, AmbiguousComponent]] = []
+
+    for idx, comp in enumerate(ambiguous_components):
+        is_heavy = (
+            max(len(comp.unique_rows), len(comp.unique_cols)) > sparse_threshold
+            and len(comp.unique_rows) > 1
+            and len(comp.unique_cols) > 1
+        )
+        if is_heavy:
+            if small_batch:
+                tasks.append(small_batch)
+                small_batch = []
+            tasks.append([(idx, comp)])
+        else:
+            small_batch.append((idx, comp))
+            if len(small_batch) >= PARALLEL_SMALL_CHUNK_SIZE:
+                tasks.append(small_batch)
+                small_batch = []
+
+    if small_batch:
+        tasks.append(small_batch)
+
+    logger.debug(
+        "Solving %d ambiguous LAP components across %d tasks using %d threads",
+        len(ambiguous_components),
+        len(tasks),
+        num_workers,
+    )
+
+    per_comp_matches: list[list[tuple[int, int]]] = [[] for _ in range(len(ambiguous_components))]
+    with ThreadPoolExecutor(max_workers=num_workers) as executor:
+        futures = [
+            executor.submit(_solve_component_batch, task, costs_arr, sparse_threshold) for task in tasks
+        ]
+        for fut in futures:
+            for idx, matches in fut.result():
+                per_comp_matches[idx] = matches
+
+    return per_comp_matches
+
+
 def solve_decomposed_lap(
     decomposition: BipartiteGraphDecomposition,
     costs: NDArray[np.float32] | NDArray[np.float64],
+    *,
+    max_workers: int | None = None,
 ) -> NDArray[np.int32]:
     """Solve minimum-cost bipartite assignment using a pre-computed graph decomposition.
 
     Preserves the exact component-sorted pair ordering of ``solve_sparse_lap_reference``.
+    Automatically parallelizes across independent components via ``ThreadPoolExecutor``
+    when the graph contains enough ambiguous or heavy sparse-CSR components to amortize
+    thread dispatch. Pass ``max_workers=1`` to force sequential execution.
     """
     if not decomposition.ambiguous_components:
         return decomposition.trivial_pairs.copy()
 
     costs_arr = np.asarray(costs)
+    num_workers = _resolve_lap_workers(decomposition.ambiguous_components, max_workers)
+
     matched_pairs: list[tuple[int, int]] = []
     t_idx = 0
     n_trivial = len(decomposition.trivial_comp_indices)
     trivial_pairs = decomposition.trivial_pairs
     trivial_comp_indices = decomposition.trivial_comp_indices
 
-    for comp in decomposition.ambiguous_components:
-        while t_idx < n_trivial and trivial_comp_indices[t_idx] < comp.comp_index:
-            matched_pairs.append((int(trivial_pairs[t_idx, 0]), int(trivial_pairs[t_idx, 1])))
-            t_idx += 1
-        matched_pairs.extend(_solve_ambiguous_component(comp, costs_arr[comp.edge_indices]))
+    if num_workers > 1:
+        per_comp_matches = _solve_ambiguous_components_parallel(
+            decomposition.ambiguous_components,
+            costs_arr,
+            num_workers,
+        )
+        for comp, comp_matches in zip(decomposition.ambiguous_components, per_comp_matches, strict=True):
+            while t_idx < n_trivial and trivial_comp_indices[t_idx] < comp.comp_index:
+                matched_pairs.append((int(trivial_pairs[t_idx, 0]), int(trivial_pairs[t_idx, 1])))
+                t_idx += 1
+            matched_pairs.extend(comp_matches)
+    else:
+        for comp in decomposition.ambiguous_components:
+            while t_idx < n_trivial and trivial_comp_indices[t_idx] < comp.comp_index:
+                matched_pairs.append((int(trivial_pairs[t_idx, 0]), int(trivial_pairs[t_idx, 1])))
+                t_idx += 1
+            matched_pairs.extend(_solve_ambiguous_component(comp, costs_arr[comp.edge_indices]))
 
     while t_idx < n_trivial:
         matched_pairs.append((int(trivial_pairs[t_idx, 0]), int(trivial_pairs[t_idx, 1])))
