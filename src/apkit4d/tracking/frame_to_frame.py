@@ -100,6 +100,99 @@ def evaluate_mc_stability_reference(
     return {k: v / num_resamples for k, v in pair_counts.items()}
 
 
+def _evaluate_mc_stability_array(
+    predicted_positions: NDArray[np.float32],
+    current_positions: NDArray[np.float32],
+    candidate_rows: NDArray[np.int32],
+    candidate_cols: NDArray[np.int32],
+    matched_pairs: NDArray[np.int32],
+    sigma: NDArray[np.float32],
+    num_resamples: int,
+    rng: np.random.Generator,
+    lap_solver: LAPSolver = solve_sparse_lap,
+    decomposition: BipartiteGraphDecomposition | None = None,
+) -> NDArray[np.float64]:
+    """Compute Monte Carlo connection stability as a 1D array aligned with ``matched_pairs``."""
+    if num_resamples <= 0 or len(matched_pairs) == 0:
+        return np.empty(0, dtype=np.float64)
+
+    if lap_solver is not solve_sparse_lap:
+        ref_map = evaluate_mc_stability_reference(
+            predicted_positions=predicted_positions,
+            current_positions=current_positions,
+            candidate_rows=candidate_rows,
+            candidate_cols=candidate_cols,
+            matched_pairs=matched_pairs,
+            sigma=sigma,
+            num_resamples=num_resamples,
+            rng=rng,
+            lap_solver=lap_solver,
+        )
+        return np.fromiter(
+            (ref_map.get((int(a), int(b)), 0.0) for a, b in matched_pairs),
+            dtype=np.float64,
+            count=len(matched_pairs),
+        )
+
+    num_active = len(predicted_positions)
+    num_current = len(current_positions)
+    decomp = (
+        decomposition
+        if decomposition is not None
+        else decompose_bipartite_graph(candidate_rows, candidate_cols, num_active, num_current)
+    )
+
+    mp_rows = matched_pairs[:, 0]
+    mp_cols = matched_pairs[:, 1]
+    n_matched = len(mp_rows)
+    matched_col = np.full(num_active, -1, dtype=np.int32)
+    matched_col[mp_rows] = mp_cols
+    matched_pos = np.full(num_active, -1, dtype=np.int32)
+    matched_pos[mp_rows] = np.arange(n_matched, dtype=np.int32)
+
+    counts = np.zeros(n_matched, dtype=np.int32)
+
+    # Trivial 1-source / 1-target components always match under any finite perturbation
+    if len(decomp.trivial_pairs) > 0:
+        t_rows = decomp.trivial_pairs[:, 0]
+        t_cols = decomp.trivial_pairs[:, 1]
+        hit = matched_col[t_rows] == t_cols
+        if np.any(hit):
+            counts[matched_pos[t_rows[hit]]] = num_resamples
+
+    if not decomp.ambiguous_components:
+        # Advance RNG identically to the reference loop so downstream frames stay bit-exact
+        for _ in range(num_resamples):
+            rng.normal(0.0, sigma, size=predicted_positions.shape)
+        return counts / float(num_resamples)
+
+    # Gather only ambiguous edges once across all resamples
+    edge_slices: list[tuple[int, int]] = []
+    edge_parts: list[NDArray[np.intp]] = []
+    offset = 0
+    for comp in decomp.ambiguous_components:
+        n_comp_edges = len(comp.edge_indices)
+        edge_slices.append((offset, offset + n_comp_edges))
+        edge_parts.append(comp.edge_indices)
+        offset += n_comp_edges
+
+    ambig_edge_indices = np.concatenate(edge_parts)
+    ambig_rows = candidate_rows[ambig_edge_indices]
+    ambig_cur = current_positions[candidate_cols[ambig_edge_indices]]
+
+    for _ in range(num_resamples):
+        noise = rng.normal(0.0, sigma, size=predicted_positions.shape).astype(np.float32)
+        perturbed_pred = predicted_positions + noise
+        ambig_costs = np.sum((perturbed_pred[ambig_rows] - ambig_cur) ** 2, axis=1)
+
+        for comp, (start_e, end_e) in zip(decomp.ambiguous_components, edge_slices, strict=True):
+            for r_a, r_b in _solve_ambiguous_component(comp, ambig_costs[start_e:end_e]):
+                if matched_col[r_a] == r_b:
+                    counts[matched_pos[r_a]] += 1
+
+    return counts / float(num_resamples)
+
+
 def evaluate_mc_stability(
     predicted_positions: NDArray[np.float32],
     current_positions: NDArray[np.float32],
@@ -136,70 +229,24 @@ def evaluate_mc_stability(
     Returns:
         Mapping of (track_idx, det_idx) to fraction of resamples where the match held.
     """
-    if num_resamples <= 0 or len(matched_pairs) == 0:
-        return {}
-
-    if lap_solver is not solve_sparse_lap:
-        return evaluate_mc_stability_reference(
-            predicted_positions=predicted_positions,
-            current_positions=current_positions,
-            candidate_rows=candidate_rows,
-            candidate_cols=candidate_cols,
-            matched_pairs=matched_pairs,
-            sigma=sigma,
-            num_resamples=num_resamples,
-            rng=rng,
-            lap_solver=lap_solver,
-        )
-
-    num_active = len(predicted_positions)
-    num_current = len(current_positions)
-    decomp = (
-        decomposition
-        if decomposition is not None
-        else decompose_bipartite_graph(candidate_rows, candidate_cols, num_active, num_current)
+    scores = _evaluate_mc_stability_array(
+        predicted_positions=predicted_positions,
+        current_positions=current_positions,
+        candidate_rows=candidate_rows,
+        candidate_cols=candidate_cols,
+        matched_pairs=matched_pairs,
+        sigma=sigma,
+        num_resamples=num_resamples,
+        rng=rng,
+        lap_solver=lap_solver,
+        decomposition=decomposition,
     )
-
-    pair_counts: dict[tuple[int, int], int] = {(int(a), int(b)): 0 for a, b in matched_pairs}
-
-    # Trivial 1-source / 1-target components always match under any finite perturbation
-    for t_a, t_b in decomp.trivial_pairs:
-        pair_key = (int(t_a), int(t_b))
-        if pair_key in pair_counts:
-            pair_counts[pair_key] = num_resamples
-
-    if not decomp.ambiguous_components:
-        # Advance RNG identically to the reference loop so downstream frames stay bit-exact
-        for _ in range(num_resamples):
-            rng.normal(0.0, sigma, size=predicted_positions.shape)
-        return {k: v / num_resamples for k, v in pair_counts.items()}
-
-    # Gather only ambiguous edges once across all resamples
-    edge_slices: list[tuple[int, int]] = []
-    edge_parts: list[NDArray[np.intp]] = []
-    offset = 0
-    for comp in decomp.ambiguous_components:
-        n_comp_edges = len(comp.edge_indices)
-        edge_slices.append((offset, offset + n_comp_edges))
-        edge_parts.append(comp.edge_indices)
-        offset += n_comp_edges
-
-    ambig_edge_indices = np.concatenate(edge_parts)
-    ambig_rows = candidate_rows[ambig_edge_indices]
-    ambig_cur = current_positions[candidate_cols[ambig_edge_indices]]
-
-    for _ in range(num_resamples):
-        noise = rng.normal(0.0, sigma, size=predicted_positions.shape).astype(np.float32)
-        perturbed_pred = predicted_positions + noise
-        ambig_costs = np.sum((perturbed_pred[ambig_rows] - ambig_cur) ** 2, axis=1)
-
-        for comp, (start_e, end_e) in zip(decomp.ambiguous_components, edge_slices, strict=True):
-            for r_a, r_b in _solve_ambiguous_component(comp, ambig_costs[start_e:end_e]):
-                pair_key = (r_a, r_b)
-                if pair_key in pair_counts:
-                    pair_counts[pair_key] += 1
-
-    return {k: v / num_resamples for k, v in pair_counts.items()}
+    if len(scores) == 0:
+        return {}
+    return {
+        (int(a), int(b)): float(score)
+        for a, b, score in zip(matched_pairs[:, 0], matched_pairs[:, 1], scores, strict=True)
+    }
 
 
 def compute_assignment_margins_reference(
@@ -252,33 +299,17 @@ def compute_assignment_margins_reference(
     return margins, candidate_counts
 
 
-def compute_assignment_margins(
+def _compute_assignment_margins_arrays(
     predicted_positions: NDArray[np.float32],
     current_positions: NDArray[np.float32],
     candidate_rows: NDArray[np.int32],
     candidate_cols: NDArray[np.int32],
     matched_pairs: NDArray[np.int32],
     sigma: NDArray[np.float32],
-) -> tuple[dict[tuple[int, int], float], dict[int, int]]:
-    """
-    Compute ambiguity margins and candidate counts for accepted matches.
-
-    The margin is the distance to the closest alternative candidate minus the distance
-    to the chosen candidate, normalized by the effective sigma.
-
-    Args:
-        predicted_positions: (A, 3) predicted positions.
-        current_positions: (B, 3) observed positions.
-        candidate_rows: (E,) candidate edge source indices.
-        candidate_cols: (E,) candidate edge target indices.
-        matched_pairs: (K, 2) chosen matches.
-        sigma: (3,) coordinate uncertainties.
-
-    Returns:
-        Tuple of (margin_dict, candidate_counts_per_track).
-    """
+) -> tuple[NDArray[np.float64], NDArray[np.intp]]:
+    """Vectorized core for assignment margins aligned with ``matched_pairs`` and track counts."""
     if len(matched_pairs) == 0:
-        return {}, {}
+        return np.empty(0, dtype=np.float64), np.empty(0, dtype=np.intp)
 
     num_active = len(predicted_positions)
     num_current = len(current_positions)
@@ -315,6 +346,47 @@ def compute_assignment_margins(
     ).astype(np.float64)
     alt_vals = np.minimum(best_alt_track[mp_rows], best_alt_det[mp_cols])
     margin_vals = np.where(np.isfinite(alt_vals), (alt_vals - chosen_dists) / sigma_eff, np.inf)
+    return margin_vals, counts_arr
+
+
+def compute_assignment_margins(
+    predicted_positions: NDArray[np.float32],
+    current_positions: NDArray[np.float32],
+    candidate_rows: NDArray[np.int32],
+    candidate_cols: NDArray[np.int32],
+    matched_pairs: NDArray[np.int32],
+    sigma: NDArray[np.float32],
+) -> tuple[dict[tuple[int, int], float], dict[int, int]]:
+    """
+    Compute ambiguity margins and candidate counts for accepted matches.
+
+    The margin is the distance to the closest alternative candidate minus the distance
+    to the chosen candidate, normalized by the effective sigma.
+
+    Args:
+        predicted_positions: (A, 3) predicted positions.
+        current_positions: (B, 3) observed positions.
+        candidate_rows: (E,) candidate edge source indices.
+        candidate_cols: (E,) candidate edge target indices.
+        matched_pairs: (K, 2) chosen matches.
+        sigma: (3,) coordinate uncertainties.
+
+    Returns:
+        Tuple of (margin_dict, candidate_counts_per_track).
+    """
+    if len(matched_pairs) == 0:
+        return {}, {}
+
+    margin_vals, counts_arr = _compute_assignment_margins_arrays(
+        predicted_positions=predicted_positions,
+        current_positions=current_positions,
+        candidate_rows=candidate_rows,
+        candidate_cols=candidate_cols,
+        matched_pairs=matched_pairs,
+        sigma=sigma,
+    )
+    mp_rows = matched_pairs[:, 0]
+    mp_cols = matched_pairs[:, 1]
 
     margins: dict[tuple[int, int], float] = {}
     candidate_counts: dict[int, int] = {}
@@ -523,9 +595,9 @@ def link_consecutive_frames(
     coords = det[POSITION_COLUMNS].to_numpy(dtype=np.float32)
     rng = np.random.default_rng(seed)
 
-    active_labels: list[int] = []
-    active_positions: list[NDArray[np.float32]] = []
-    active_velocities: list[NDArray[np.float32]] = []
+    active_labels = np.empty(0, dtype=np.int32)
+    active_positions = np.empty((0, 3), dtype=np.float32)
+    active_velocities = np.empty((0, 3), dtype=np.float32)
     num_tracks = 0
     gate_squared = config.max_dist_um**2
     use_decomposed = lap_solver is solve_sparse_lap
@@ -539,24 +611,28 @@ def link_consecutive_frames(
         current_coords = coords[start_i:end_i]
         matched_pairs = np.empty((0, 2), dtype=np.int32)
 
-        if active_labels:
+        if len(active_labels) > 0:
             pred_positions = predict_positions_ema(
-                positions=np.array(active_positions, dtype=np.float32),
-                velocities=np.array(active_velocities, dtype=np.float32),
+                positions=active_positions,
+                velocities=active_velocities,
             )
             spatial_index = create_spatial_index(current_coords)
             candidates: list[list[int]] = spatial_index.query_radius(pred_positions, config.max_dist_um)
 
-            row_list: list[int] = []
-            col_list: list[int] = []
-            for track_idx, match_cand in enumerate(candidates):
-                for det_idx in match_cand:
-                    row_list.append(track_idx)
-                    col_list.append(det_idx)
+            cand_lengths = np.fromiter(
+                (len(cands) for cands in candidates),
+                dtype=np.intp,
+                count=len(candidates),
+            )
+            total_cands = int(cand_lengths.sum())
 
-            if row_list:
-                cand_rows = np.array(row_list, dtype=np.int32)
-                cand_cols = np.array(col_list, dtype=np.int32)
+            if total_cands > 0:
+                cand_rows = np.repeat(np.arange(len(active_labels), dtype=np.int32), cand_lengths)
+                cand_cols = np.fromiter(
+                    (det_idx for cands in candidates for det_idx in cands),
+                    dtype=np.int32,
+                    count=total_cands,
+                )
                 costs = np.sum((pred_positions[cand_rows] - current_coords[cand_cols]) ** 2, axis=1)
                 valid_mask = costs <= gate_squared
                 cand_rows = cand_rows[valid_mask]
@@ -574,24 +650,26 @@ def link_consecutive_frames(
                         cand_rows, cand_cols, costs, len(active_labels), len(current_coords)
                     )
 
-                if config.mc_resamples > 0 and len(matched_pairs) > 0:
-                    stabilities = evaluate_mc_stability(
-                        pred_positions,
-                        current_coords,
-                        cand_rows,
-                        cand_cols,
-                        matched_pairs,
-                        sigma,
-                        config.mc_resamples,
-                        rng,
-                        lap_solver,
-                        decomposition=decomposition,
-                    )
-                    for a, b in matched_pairs:
-                        reliability[start_i + int(b)] = stabilities.get((int(a), int(b)), 0.0)
-
                 if len(matched_pairs) > 0:
-                    margins, cand_counts = compute_assignment_margins(
+                    mp_rows = matched_pairs[:, 0]
+                    mp_cols = matched_pairs[:, 1]
+                    global_matched_idx = start_i + mp_cols
+
+                    if config.mc_resamples > 0:
+                        reliability[global_matched_idx] = _evaluate_mc_stability_array(
+                            pred_positions,
+                            current_coords,
+                            cand_rows,
+                            cand_cols,
+                            matched_pairs,
+                            sigma,
+                            config.mc_resamples,
+                            rng,
+                            lap_solver,
+                            decomposition=decomposition,
+                        )
+
+                    margin_vals, cand_counts = _compute_assignment_margins_arrays(
                         pred_positions,
                         current_coords,
                         cand_rows,
@@ -599,48 +677,59 @@ def link_consecutive_frames(
                         matched_pairs,
                         sigma,
                     )
-                    for a, b in matched_pairs:
-                        ia, ib = int(a), int(b)
-                        margin_sigma[start_i + ib] = margins.get((ia, ib), np.nan)
-                        candidate_count[start_i + ib] = cand_counts.get(ia, 0)
+                    margin_sigma[global_matched_idx] = margin_vals
+                    candidate_count[global_matched_idx] = cand_counts[mp_rows]
 
                     # Residuals: how much the prediction actually deviated on this frame
-                    residuals = np.abs(
-                        current_coords[matched_pairs[:, 1]] - pred_positions[matched_pairs[:, 0]]
-                    )
+                    residuals = np.abs(current_coords[mp_cols] - pred_positions[mp_rows])
                     sigma = update_adaptive_sigma(residuals, sigma)
 
-        # Track lists are rebuilt from scratch each frame: only tracks with a detection
-        # in THIS frame remain active (either continued or newly initiated). Tracks left
-        # without a match close here; gap closing handles reconnecting any missing detections.
-        next_labels: list[int] = []
-        next_positions: list[NDArray[np.float32]] = []
-        next_velocities: list[NDArray[np.float32]] = []
-        matched_detections = set(matched_pairs[:, 1].tolist()) if len(matched_pairs) else set()
+        # Track arrays are rebuilt from scratch each frame: only tracks with a detection
+        # in THIS frame remain active (matched tracks first in matched_pairs order, followed
+        # by newly initiated tracks in ascending detection index order — identical to reference).
+        n_cur = len(current_coords)
+        if len(matched_pairs) > 0:
+            mp_rows = matched_pairs[:, 0]
+            mp_cols = matched_pairs[:, 1]
+            matched_labels = active_labels[mp_rows]
+            matched_pos = current_coords[mp_cols]
+            displacements = matched_pos - active_positions[mp_rows]
+            matched_vel = update_velocity_ema(
+                active_velocities[mp_rows],
+                displacements,
+                config.velocity_smoothing,
+            )
+            labels[start_i + mp_cols] = matched_labels
 
-        for a, b in matched_pairs:
-            ia, ib = int(a), int(b)
-            new_pos = current_coords[ib]
-            displacement = new_pos - active_positions[ia]
-            updated_vel = update_velocity_ema(active_velocities[ia], displacement, config.velocity_smoothing)
+            is_matched = np.zeros(n_cur, dtype=bool)
+            is_matched[mp_cols] = True
+            unmatched_idx = np.flatnonzero(~is_matched)
+        else:
+            matched_labels = np.empty(0, dtype=np.int32)
+            matched_pos = np.empty((0, 3), dtype=np.float32)
+            matched_vel = np.empty((0, 3), dtype=np.float32)
+            unmatched_idx = np.arange(n_cur, dtype=np.intp)
 
-            next_labels.append(active_labels[ia])
-            next_positions.append(new_pos)
-            next_velocities.append(updated_vel)
-            labels[start_i + ib] = active_labels[ia]
+        n_unmatched = len(unmatched_idx)
+        if n_unmatched > 0:
+            new_labels = np.arange(num_tracks, num_tracks + n_unmatched, dtype=np.int32)
+            num_tracks += n_unmatched
+            labels[start_i + unmatched_idx] = new_labels
+            new_pos = current_coords[unmatched_idx]
+            new_vel = np.zeros((n_unmatched, 3), dtype=np.float32)
 
-        for det_pos_idx in range(len(current_coords)):
-            if det_pos_idx in matched_detections:
-                continue
-            labels[start_i + det_pos_idx] = num_tracks
-            next_labels.append(num_tracks)
-            next_positions.append(current_coords[det_pos_idx])
-            next_velocities.append(np.zeros(3, dtype=np.float32))
-            num_tracks += 1
-
-        active_labels = next_labels
-        active_positions = next_positions
-        active_velocities = next_velocities
+            if len(matched_labels) > 0:
+                active_labels = np.concatenate((matched_labels, new_labels))
+                active_positions = np.concatenate((matched_pos, new_pos), axis=0)
+                active_velocities = np.concatenate((matched_vel, new_vel), axis=0)
+            else:
+                active_labels = new_labels
+                active_positions = new_pos
+                active_velocities = new_vel
+        else:
+            active_labels = matched_labels
+            active_positions = matched_pos
+            active_velocities = matched_vel
 
     return FrameLinkResult(
         labels=labels,

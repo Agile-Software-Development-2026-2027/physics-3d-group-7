@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 import pytest
 
 from apkit4d.analysis.metrics import compute_track_statistics, compute_track_statistics_reference
 from apkit4d.benchmarks.datasets import SyntheticTrackingResult, get_tracking_presets
+from apkit4d.benchmarks.metrics import ParityTier
+from apkit4d.core.models import TrackingConfig
 from apkit4d.tracking.linker import ParticleLinker
 from tests.apkit4d.parity.conftest import (
     TRACKING_VARIANTS,
@@ -52,3 +55,54 @@ def test_tracking_variant_parity(
     ref_stats = compute_track_statistics_reference(ref_tracks)
     cand_stats = compute_track_statistics(cand_tracks)
     pd.testing.assert_frame_equal(ref_stats, cand_stats, check_exact=False, rtol=1e-5, atol=1e-6)
+
+
+def test_tracking_dense_gap_percolation_tier1_parity() -> None:
+    """Verify full ParticleLinker Tier 1 parity when gap closing percolates > 64 segments."""
+    rng = np.random.default_rng(2026)
+    n_particles = 80
+    n_frames = 12
+    positions = rng.uniform(0.0, 40.0, size=(n_particles, 3)).astype(np.float32)
+    velocities = rng.uniform(-1.5, 1.5, size=(n_particles, 3)).astype(np.float32)
+
+    records: list[dict[str, float | int]] = []
+    det_label = 1
+    for f in range(n_frames):
+        # Drop ~25% of detections per frame to create many broken segments that percolate in GC
+        present = rng.random(n_particles) > 0.25
+        for p in np.flatnonzero(present):
+            pos = positions[p] + velocities[p] * f + rng.normal(0.0, 0.2, size=3)
+            records.append(
+                {
+                    "frame": f,
+                    "t_s": f * 0.05,
+                    "label": det_label,
+                    "z_um": float(pos[0]),
+                    "y_um": float(pos[1]),
+                    "x_um": float(pos[2]),
+                }
+            )
+            det_label += 1
+
+    detections = pd.DataFrame(records)
+    cfg = TrackingConfig(
+        max_dist_um=10.0,
+        max_gap=3,
+        gap_dist_um=15.0,
+        min_len=3,
+        mc_resamples=10,
+    )
+
+    ref_res = ParticleLinker(config=cfg, backend="cpu_ref").link(detections, seed=0, compute_stats=True)
+    opt_res = ParticleLinker(config=cfg, backend="cpu_opt").link(detections, seed=0, compute_stats=True)
+
+    assert_track_parity(ref_res.tracks, opt_res.tracks, tier=ParityTier.TIER_1_EXACT, match_by="label")
+    for col in ("reliability", "margin_sigma", "candidate_count"):
+        pd.testing.assert_series_equal(
+            ref_res.tracks[col],
+            opt_res.tracks[col],
+            check_exact=False,
+            rtol=1e-5,
+            atol=1e-6,
+        )
+    pd.testing.assert_frame_equal(ref_res.stats, opt_res.stats, check_exact=False, rtol=1e-5, atol=1e-6)
