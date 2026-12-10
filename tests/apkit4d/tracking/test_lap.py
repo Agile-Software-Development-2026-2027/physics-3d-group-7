@@ -8,6 +8,7 @@ Note:
 import numpy as np
 
 from apkit4d.tracking.lap import (
+    SPARSE_LAP_THRESHOLD,
     UNMATCHED_COST,
     decompose_bipartite_graph,
     solve_decomposed_lap,
@@ -114,3 +115,53 @@ class TestSolveSparseLAP:
             ref = solve_sparse_lap_reference(rows, cols, costs, n_a, n_b)
             opt = solve_decomposed_lap(decomp, costs)
             np.testing.assert_array_equal(opt, ref)
+
+    def test_sparse_csr_exact_parity_square_and_rectangular(self) -> None:
+        """Verify augmented sparse CSR path (> SPARSE_LAP_THRESHOLD) matches dense reference."""
+        rng = np.random.default_rng(123)
+        for n_a, n_b in ((90, 90), (85, 110), (110, 85)):
+            assert max(n_a, n_b) > SPARSE_LAP_THRESHOLD
+            # Build a single connected sparse backbone plus random cross-edges
+            edge_set: set[tuple[int, int]] = set()
+            n_min = min(n_a, n_b)
+            for i in range(n_min):
+                edge_set.add((i, i))
+                if i + 1 < n_b:
+                    edge_set.add((i, i + 1))
+                if i + 1 < n_a:
+                    edge_set.add((i + 1, i))
+            for _ in range(2 * max(n_a, n_b)):
+                edge_set.add((int(rng.integers(0, n_a)), int(rng.integers(0, n_b))))
+
+            edges = sorted(edge_set)
+            rows = np.array([e[0] for e in edges], dtype=np.int32)
+            cols = np.array([e[1] for e in edges], dtype=np.int32)
+            costs = rng.uniform(0.0, 50.0, size=len(edges)).astype(np.float32)
+            costs[0] = 0.0  # Explicitly test exact zero-weight edge preservation
+
+            ref = solve_sparse_lap_reference(rows, cols, costs, n_a, n_b)
+            opt = solve_sparse_lap(rows, cols, costs, n_a, n_b)
+            np.testing.assert_array_equal(opt, ref)
+
+    def test_sparse_csr_duplicate_edges_negative_and_unmatched_costs(self) -> None:
+        """Verify sparse CSR handles duplicate edges (last-write-wins), negatives, and UNMATCHED_COST."""
+        n = SPARSE_LAP_THRESHOLD + 12
+        # Connected chain of n nodes with a few duplicate edges and high-cost edges
+        rows_list = list(range(n)) + list(range(n - 1)) + [0, 5, 10]
+        cols_list = list(range(n)) + list(range(1, n)) + [0, 6, 10]
+        costs_list = (
+            [float(i % 7) - 2.0 for i in range(n)]
+            + [10.0 + float(i % 5) for i in range(n - 1)]
+            + [-5.0, 0.25, UNMATCHED_COST]  # Overwrite (0,0), (5,6), and disable (10,10)
+        )
+        rows = np.array(rows_list, dtype=np.int32)
+        cols = np.array(cols_list, dtype=np.int32)
+        costs = np.array(costs_list, dtype=np.float32)
+
+        ref = solve_sparse_lap_reference(rows, cols, costs, n, n)
+        opt = solve_sparse_lap(rows, cols, costs, n, n)
+        np.testing.assert_array_equal(opt, ref)
+
+        # All-unmatched large component must return empty matches
+        high_costs = np.full(len(rows), UNMATCHED_COST * 2.0, dtype=np.float32)
+        assert len(solve_sparse_lap(rows, cols, high_costs, n, n)) == 0

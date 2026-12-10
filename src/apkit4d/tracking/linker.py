@@ -30,7 +30,7 @@ from apkit4d.tracking.frame_to_frame import (
     link_consecutive_frames,
     link_consecutive_frames_reference,
 )
-from apkit4d.tracking.gap_closing import close_trajectory_gaps
+from apkit4d.tracking.gap_closing import close_trajectory_gaps, close_trajectory_gaps_reference
 from apkit4d.tracking.greedy import link_consecutive_frames_greedy
 from apkit4d.tracking.lap import LAPSolver, solve_sparse_lap, solve_sparse_lap_reference
 
@@ -226,7 +226,8 @@ class ParticleLinker:
         )
         num_segments_f2f = int(len(np.unique(f2f_res.labels)))
 
-        consolidated_labels = close_trajectory_gaps(
+        gap_close_fn = close_trajectory_gaps_reference if self.backend == "cpu_ref" else close_trajectory_gaps
+        consolidated_labels = gap_close_fn(
             detections=det,
             segment_labels=f2f_res.labels,
             config=config,

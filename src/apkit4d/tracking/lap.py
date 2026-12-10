@@ -17,16 +17,20 @@ This module is part of the LAP solver that follows this concept:
 While this is not truly our use case this gives the idea of what problem this tries to achieve.
 """
 
+import logging
 from dataclasses import dataclass
 from typing import Protocol
 
 import numpy as np
 from numpy.typing import NDArray
 from scipy.optimize import linear_sum_assignment
-from scipy.sparse import coo_matrix
-from scipy.sparse.csgraph import connected_components
+from scipy.sparse import coo_matrix, csr_matrix
+from scipy.sparse.csgraph import connected_components, min_weight_full_bipartite_matching
+
+logger = logging.getLogger(__name__)
 
 UNMATCHED_COST: float = 1e12  # Alias of legacy BIG
+SPARSE_LAP_THRESHOLD: int = 64  # Switch to augmented sparse CSR LAP above this component dimension
 
 
 @dataclass(frozen=True)
@@ -167,11 +171,88 @@ def solve_sparse_lap_reference(
     return np.array(matched_pairs, dtype=np.int32)
 
 
-def _solve_ambiguous_component(
+def _solve_component_sparse_csr(
     comp: AmbiguousComponent,
     w_comp: NDArray[np.float32] | NDArray[np.float64],
 ) -> list[tuple[int, int]]:
-    """Solve a single pre-decomposed ambiguous component with star fast-paths."""
+    """Solve a large ambiguous component via exact augmented sparse CSR matching.
+
+    For ``n_rows <= n_cols``, builds an ``n_rows x (n_cols + n_rows)`` sparse CSR matrix
+    containing real edges ``(r, c)`` with strictly positive shifted weights ``w + shift``
+    plus dedicated dummy unmatched edges ``(r, n_cols + r)`` with weight
+    ``UNMATCHED_COST + shift``. When ``n_rows > n_cols``, solves the transposed
+    ``n_cols x (n_rows + n_cols)`` problem. Every feasible partial matching of ``K``
+    real edges has total shifted cost equal to the dense ``UNMATCHED_COST``-padded cost
+    plus the constant ``min(n_rows, n_cols) * shift``, guaranteeing Tier 1 exact
+    optimality in ``O(E + N)`` memory instead of ``O(N^2)``.
+    """
+    n_rows = len(comp.unique_rows)
+    n_cols = len(comp.unique_cols)
+    inv_r = np.asarray(comp.inv_rows, dtype=np.int32)
+    inv_c = np.asarray(comp.inv_cols, dtype=np.int32)
+    w64 = np.asarray(w_comp, dtype=np.float64)
+
+    # Deduplicate parallel edges keeping the last entry (matches dense cost_matrix[r, c] = w)
+    if len(inv_r) > 1:
+        keys = inv_r.astype(np.int64) * n_cols + inv_c.astype(np.int64)
+        _, rev_first = np.unique(keys[::-1], return_index=True)
+        if len(rev_first) < len(keys):
+            keep_idx = (len(keys) - 1) - rev_first
+            inv_r = inv_r[keep_idx]
+            inv_c = inv_c[keep_idx]
+            w64 = w64[keep_idx]
+
+    valid_mask = w64 < UNMATCHED_COST
+    if not np.any(valid_mask):
+        return []
+    inv_r = inv_r[valid_mask]
+    inv_c = inv_c[valid_mask]
+    w64 = w64[valid_mask]
+
+    shift = 1.0 - min(0.0, float(w64.min()))
+    w_shifted = w64 + shift
+    dummy_w = UNMATCHED_COST + shift
+
+    logger.debug(
+        "Solving sparse CSR LAP component (%d x %d, %d edges)",
+        n_rows,
+        n_cols,
+        len(inv_r),
+    )
+
+    if n_rows <= n_cols:
+        dummy_r = np.arange(n_rows, dtype=np.int32)
+        dummy_c = np.arange(n_cols, n_cols + n_rows, dtype=np.int32)
+        all_r = np.concatenate((inv_r, dummy_r))
+        all_c = np.concatenate((inv_c, dummy_c))
+        all_w = np.concatenate((w_shifted, np.full(n_rows, dummy_w, dtype=np.float64)))
+        mat = csr_matrix((all_w, (all_r, all_c)), shape=(n_rows, n_cols + n_rows))
+        row_ind, col_ind = min_weight_full_bipartite_matching(mat)
+        return [
+            (int(comp.unique_rows[r_i]), int(comp.unique_cols[c_i]))
+            for r_i, c_i in zip(row_ind, col_ind, strict=True)
+            if c_i < n_cols
+        ]
+
+    dummy_c = np.arange(n_cols, dtype=np.int32)
+    dummy_r = np.arange(n_rows, n_rows + n_cols, dtype=np.int32)
+    all_r = np.concatenate((inv_c, dummy_c))
+    all_c = np.concatenate((inv_r, dummy_r))
+    all_w = np.concatenate((w_shifted, np.full(n_cols, dummy_w, dtype=np.float64)))
+    mat = csr_matrix((all_w, (all_r, all_c)), shape=(n_cols, n_rows + n_cols))
+    col_ind, row_ind = min_weight_full_bipartite_matching(mat)
+    real_pairs = [(int(r_i), int(c_i)) for r_i, c_i in zip(row_ind, col_ind, strict=True) if r_i < n_rows]
+    real_pairs.sort(key=lambda pair: pair[0])
+    return [(int(comp.unique_rows[r_i]), int(comp.unique_cols[c_i])) for r_i, c_i in real_pairs]
+
+
+def _solve_ambiguous_component(
+    comp: AmbiguousComponent,
+    w_comp: NDArray[np.float32] | NDArray[np.float64],
+    *,
+    sparse_threshold: int = SPARSE_LAP_THRESHOLD,
+) -> list[tuple[int, int]]:
+    """Solve a single pre-decomposed ambiguous component with star and sparse CSR fast-paths."""
     n_rows = len(comp.unique_rows)
     n_cols = len(comp.unique_cols)
 
@@ -192,6 +273,9 @@ def _solve_ambiguous_component(
         if col_costs[best_r] < UNMATCHED_COST:
             return [(int(comp.unique_rows[best_r]), int(comp.unique_cols[0]))]
         return []
+
+    if max(n_rows, n_cols) > sparse_threshold:
+        return _solve_component_sparse_csr(comp, w_comp)
 
     cost_matrix = np.full((n_rows, n_cols), UNMATCHED_COST, dtype=np.float64)
     cost_matrix[comp.inv_rows, comp.inv_cols] = w_comp
