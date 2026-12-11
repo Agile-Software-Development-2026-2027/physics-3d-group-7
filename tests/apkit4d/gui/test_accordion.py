@@ -1,5 +1,5 @@
 """
-Unit tests for the AccordionSection, ModernScrollArea, and AccordionDemo components.
+Unit tests for the AccordionSection and ModernScrollArea widgets.
 """
 
 from PySide6.QtWidgets import QFrame, QLabel, QPushButton, QWidget
@@ -15,7 +15,6 @@ from apkit4d.gui.theme.themes import (
     Theme,
 )
 from apkit4d.gui.views.widgets.accordion import (
-    AccordionDemo,
     AccordionSection,
 )
 from apkit4d.gui.views.widgets.scroll_area import ModernScrollArea
@@ -195,22 +194,6 @@ def test_modern_scroll_area(qtbot) -> None:
     assert scroll_area.frameShape() == QFrame.Shape.NoFrame
     assert scroll_area.widgetResizable()
     assert scroll_area.objectName() == names.MODERN_SCROLL_AREA
-
-
-def test_accordion_demo(qtbot) -> None:
-    demo = AccordionDemo()
-    qtbot.addWidget(demo)
-
-    assert demo.active_theme == Theme.DARK
-    assert len(demo._sections) == 9
-
-    # Toggle theme to light
-    demo.toggle_theme()
-    assert demo.active_theme == Theme.LIGHT
-
-    # Set explicit theme
-    demo.set_theme(Theme.DARK)
-    assert demo.active_theme == Theme.DARK
 
 
 def test_accordion_section_configurable_header_actions(qtbot) -> None:

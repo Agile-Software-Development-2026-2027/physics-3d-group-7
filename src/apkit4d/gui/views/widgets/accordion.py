@@ -6,15 +6,12 @@ Provides collapsible accordion sections with smooth height animations.
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Callable
 
 from PySide6.QtCore import QEasingCurve, QParallelAnimationGroup, QPropertyAnimation, Qt, Signal
 from PySide6.QtWidgets import (
-    QApplication,
     QFrame,
     QHBoxLayout,
-    QLabel,
     QPushButton,
     QSizePolicy,
     QVBoxLayout,
@@ -24,14 +21,9 @@ from PySide6.QtWidgets import (
 from apkit4d.gui.constants import names, texts
 from apkit4d.gui.models.pipeline_model import StepStatus
 from apkit4d.gui.theme import (
-    DEFAULT_THEME,
-    THEME_COLORS,
-    Theme,
     ThemeColors,
-    apply_theme,
 )
 from apkit4d.gui.theme.stylesheet import set_style_property
-from apkit4d.gui.views.widgets.scroll_area import ModernScrollArea
 
 _NO_HEIGHT_LIMIT: int = 16777215  # the largest height of a widget in Qt (QWIDGETSIZE_MAX)
 
@@ -321,95 +313,3 @@ class AccordionSection(QWidget):
         Args:
             colors: Colors of the active theme.
         """
-
-
-class AccordionDemo(QWidget):
-    """
-    Demo window showcasing the accordion layout and theme connectivity.
-
-    Args:
-        parent: Optional parent widget.
-    """
-
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.setWindowTitle("PySide6 Accordion Layout")
-        self.resize(420, 560)
-
-        self._active_theme: Theme = DEFAULT_THEME
-        self._sections: list[AccordionSection] = []
-
-        # Window main layout
-        window_layout = QVBoxLayout(self)
-        window_layout.setContentsMargins(12, 12, 12, 12)
-        window_layout.setSpacing(10)
-
-        # Theme switcher toolbar
-        toolbar_layout = QHBoxLayout()
-        self._theme_label = QLabel(f"Active Theme: {self._active_theme.value.title()}")
-        self._theme_toggle_btn = QPushButton(texts.BUTTON_THEME)
-        self._theme_toggle_btn.clicked.connect(self.toggle_theme)
-
-        toolbar_layout.addWidget(self._theme_label)
-        toolbar_layout.addStretch()
-        toolbar_layout.addWidget(self._theme_toggle_btn)
-        window_layout.addLayout(toolbar_layout)
-
-        # Scroll area with modern scrollbar
-        self.scroll_area = ModernScrollArea()
-        self.scroll_area.setObjectName(names.MODERN_SCROLL_AREA)
-
-        scroll_content = QWidget()
-        scroll_content.setObjectName(names.SCROLL_CONTENT)
-        self.accordion_layout = QVBoxLayout(scroll_content)
-        self.accordion_layout.setContentsMargins(5, 5, 5, 5)
-        self.accordion_layout.setSpacing(6)
-
-        # Sample sections
-        for i in range(1, 10):
-            section = AccordionSection(f"Section {i}")
-            for j in range(1, 4):
-                section.add_widget(QLabel(f"Item {j} in Section {i}"))
-            self.accordion_layout.addWidget(section)
-            self._sections.append(section)
-
-        # Add a stretch at the bottom to force items up when collapsed
-        self.accordion_layout.addStretch()
-
-        self.scroll_area.setWidget(scroll_content)
-        window_layout.addWidget(self.scroll_area)
-
-    @property
-    def active_theme(self) -> Theme:
-        """The currently displayed theme in the demo."""
-        return self._active_theme
-
-    def toggle_theme(self) -> None:
-        """Toggle between Light and Dark themes."""
-        self.set_theme(self._active_theme.opposite)
-
-    def set_theme(self, theme: Theme) -> None:
-        """
-        Switch application theme and re-style demo components.
-
-        Args:
-            theme: Target theme to apply.
-        """
-        self._active_theme = theme
-        app = QApplication.instance()
-        if isinstance(app, QApplication):
-            apply_theme(app, theme)
-
-        self._theme_label.setText(f"Active Theme: {theme.value.title()}")
-        for section in self._sections:
-            section.apply_theme(THEME_COLORS[theme])
-
-
-if __name__ == "__main__":
-    app = QApplication.instance()
-    if not isinstance(app, QApplication):
-        app = QApplication(sys.argv)
-    apply_theme(app, DEFAULT_THEME)
-    demo = AccordionDemo()
-    demo.show()
-    sys.exit(app.exec())
