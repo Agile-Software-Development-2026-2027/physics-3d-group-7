@@ -4,11 +4,11 @@ import inspect
 import logging
 from collections.abc import Mapping
 from dataclasses import replace
-from typing import Any, cast
+from typing import Any
 
 import numpy as np
+from numpy.typing import NDArray
 
-from apkit4d.core.image import Image
 from apkit4d.core.models import (
     DetectionConfig,
     ExecutionBackend,
@@ -64,7 +64,7 @@ def coerce_blob_params(params: DetectionConfig | Mapping[str, Any] | None) -> De
 
 
 def crop_frame(
-    raw_volume: Image[np.float32],
+    raw_volume: NDArray[np.float32],
     frame: int,
     voxel_um: VoxelSize3D,
     roi: RegionOfInterest | None = None,
@@ -86,7 +86,7 @@ def crop_frame(
         int(slices[1].start or 0),
         int(slices[2].start or 0),
     )
-    cropped_volume = cast(Image[np.float32], raw_volume[slices])
+    cropped_volume = raw_volume[slices]
     return CroppedFrame(
         frame=frame,
         raw_roi_volume=cropped_volume,
@@ -112,7 +112,7 @@ def preprocess_frame(
 
 
 def prepare_frame(
-    volume: Image[np.float32],
+    volume: NDArray[np.float32],
     frame: int,
     voxel: VoxelSize3D,
     roi: RegionOfInterest | None,

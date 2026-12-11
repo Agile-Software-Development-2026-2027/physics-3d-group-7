@@ -25,10 +25,10 @@ from typing import Final, Literal, cast
 
 import numpy as np
 import pandas as pd
+from numpy.typing import NDArray
 from scipy import ndimage
 from skimage.segmentation import watershed
 
-from apkit4d.core.image import Image
 from apkit4d.core.models import DetectionConfig
 
 DetectionBackend = Literal["cpu_opt", "cpu_ref"]
@@ -74,31 +74,31 @@ def _sigmas(p: DetectionConfig, voxel_dims: tuple[float, float, float]) -> tuple
 
 
 def log_response_reference(
-    img: Image[np.float32],
+    img: NDArray[np.float32],
     p: DetectionConfig,
     voxel_dim: tuple[float, float, float],
-) -> tuple[Image[np.float32], Image[np.float32]]:
+) -> tuple[NDArray[np.float32], NDArray[np.float32]]:
     """Reference implementation of scale-normalized -LoG response using ``ndimage.correlate1d``.
 
     Retained side-by-side for ``cpu_ref`` benchmarking and Tier 1 parity validation.
     """
     sigmas = _sigmas(p, voxel_dim)
-    smoothed = cast(Image[np.float32], ndimage.gaussian_filter(img.astype(np.float32, copy=False), sigmas))
+    smoothed = cast(NDArray[np.float32], ndimage.gaussian_filter(img.astype(np.float32, copy=False), sigmas))
 
     response = np.zeros_like(smoothed)
     kernel = [1.0, -2.0, 1.0]
     for ax, sigma in enumerate(sigmas):
         response -= (sigma**2) * cast(
-            Image[np.float32], ndimage.correlate1d(smoothed, weights=kernel, axis=ax, mode="nearest")
+            NDArray[np.float32], ndimage.correlate1d(smoothed, weights=kernel, axis=ax, mode="nearest")
         )
     return smoothed, response
 
 
 def log_response(
-    img: Image[np.float32],
+    img: NDArray[np.float32],
     p: DetectionConfig,
     voxel_dim: tuple[float, float, float],
-) -> tuple[Image[np.float32], Image[np.float32]]:
+) -> tuple[NDArray[np.float32], NDArray[np.float32]]:
     """Computes the opposite of the Laplacian of the Gaussian (-LoG) response
     for a 3D image volume using a cache-friendly vectorized 2nd-derivative stencil.
 
@@ -116,7 +116,7 @@ def log_response(
         to the centers of the cells.
     """
     sigmas = _sigmas(p, voxel_dim)
-    smoothed = cast(Image[np.float32], ndimage.gaussian_filter(img.astype(np.float32, copy=False), sigmas))
+    smoothed = cast(NDArray[np.float32], ndimage.gaussian_filter(img.astype(np.float32, copy=False), sigmas))
 
     wz = np.float32(sigmas[0] ** 2)
     wy = np.float32(sigmas[1] ** 2)
@@ -160,7 +160,7 @@ def log_response(
     return smoothed, response
 
 
-def _ellipsoid(radii: tuple[float, float, float]) -> Image[np.bool_]:
+def _ellipsoid(radii: tuple[float, float, float]) -> NDArray[np.bool_]:
     """Creates an ellipsoid in a space of boolean points.
 
     Args:
@@ -180,7 +180,7 @@ def _ellipsoid(radii: tuple[float, float, float]) -> Image[np.bool_]:
 
 
 def find_seeds_reference(
-    response: Image[np.float32],
+    response: NDArray[np.float32],
     p: DetectionConfig,
     voxel_dim: tuple[float, float, float],
     threshold: float | None = None,
@@ -204,7 +204,7 @@ def find_seeds_reference(
 
 
 def find_seeds(
-    response: Image[np.float32],
+    response: NDArray[np.float32],
     p: DetectionConfig,
     voxel_dim: tuple[float, float, float],
     threshold: float | None = None,
@@ -296,8 +296,8 @@ def find_seeds(
 
 
 def watershed_from_seeds_reference(
-    smoothed: Image[np.float32], seeds: np.ndarray[tuple[int, int], np.dtype[np.int64]], p: DetectionConfig
-) -> Image[np.int32]:
+    smoothed: NDArray[np.float32], seeds: np.ndarray[tuple[int, int], np.dtype[np.int64]], p: DetectionConfig
+) -> NDArray[np.int32]:
     """Reference implementation of full-volume watershed segmentation.
 
     Retained side-by-side for ``cpu_ref`` benchmarking and Tier 1 parity validation.
@@ -314,8 +314,8 @@ def watershed_from_seeds_reference(
 
 
 def watershed_from_seeds(
-    smoothed: Image[np.float32], seeds: np.ndarray[tuple[int, int], np.dtype[np.int64]], p: DetectionConfig
-) -> Image[np.int32]:
+    smoothed: NDArray[np.float32], seeds: np.ndarray[tuple[int, int], np.dtype[np.int64]], p: DetectionConfig
+) -> NDArray[np.int32]:
     """Flood the Gaussian smoothed image from the seeds using exact component decomposition.
 
     Decomposes the foreground mask into 6-connected components (matching
@@ -347,7 +347,7 @@ def watershed_from_seeds(
     mask = smoothed > p.grow_frac * float(seed_val.min())
 
     # 6-connectivity matches skimage.segmentation.watershed default connectivity=1
-    cc, n_cc = cast(tuple[Image[np.int32], int], ndimage.label(mask))
+    cc, n_cc = cast(tuple[NDArray[np.int32], int], ndimage.label(mask))
     if n_cc == 0:
         return np.zeros(smoothed.shape, dtype=np.int32)
 
@@ -365,7 +365,7 @@ def watershed_from_seeds(
     single_mask = counts[valid_seed_cc] == 1
     if np.any(single_mask):
         cc_to_label[valid_seed_cc[single_mask]] = valid_seed_ids[single_mask]
-    labels = cast(Image[np.int32], cc_to_label[cc])
+    labels = cc_to_label[cc]
 
     # Multi-seed components: run watershed only on each component's tight bounding box
     multi_mask = counts[valid_seed_cc] >= 2
@@ -410,7 +410,7 @@ def watershed_from_seeds(
 
 
 def max_by_label(
-    labels: Image[np.int32], values: Image[np.float32], n_lab: int
+    labels: NDArray[np.int32], values: NDArray[np.float32], n_lab: int
 ) -> np.ndarray[tuple[int, ...], np.dtype[np.float32]]:
     """Finds the maximum intensity for each labelled region. 0 is the background.
 
@@ -436,7 +436,7 @@ def _stats_from_nonzero(
     yi: np.ndarray[tuple[int], np.dtype[np.intp]],
     xi: np.ndarray[tuple[int], np.dtype[np.intp]],
     nonzero_labels: np.ndarray[tuple[int], np.dtype[np.int32]],
-    intensity: Image[np.float32],
+    intensity: NDArray[np.float32],
     n_lab: int,
 ) -> dict[str, np.ndarray[tuple[int, ...], np.dtype[np.number]]]:
     """Compute per-label statistics directly from pre-extracted nonzero voxel coordinates."""
@@ -476,7 +476,7 @@ def _stats_from_nonzero(
 
 
 def stats_by_label(
-    labels: Image[np.int32], intensity: Image[np.float32], n_lab: int
+    labels: NDArray[np.int32], intensity: NDArray[np.float32], n_lab: int
 ) -> dict[str, np.ndarray[tuple[int, ...], np.dtype[np.number]]]:
     """Computes statistics for each region and thus in turn for each blob.
 
@@ -496,14 +496,14 @@ def stats_by_label(
 
 
 def find_blobs_reference(
-    image: Image[np.float32],
+    image: NDArray[np.float32],
     p: DetectionConfig,
     voxel_dim: tuple[float, float, float],
     intensity=None,
     frame: int = 0,
     offset=(0, 0, 0),
     return_labels: bool = False,
-) -> tuple[pd.DataFrame, Image[np.int32] | None, Image[np.float32]]:
+) -> tuple[pd.DataFrame, NDArray[np.int32] | None, NDArray[np.float32]]:
     """Reference implementation of 3D blob detection.
 
     Retained side-by-side for ``cpu_ref`` benchmarking and Tier 1 parity validation.
@@ -568,7 +568,7 @@ def find_blobs_reference(
 
 
 def find_blobs(
-    image: Image[np.float32],
+    image: NDArray[np.float32],
     p: DetectionConfig,
     voxel_dim: tuple[float, float, float],
     intensity=None,
@@ -576,7 +576,7 @@ def find_blobs(
     offset=(0, 0, 0),
     return_labels: bool = False,
     backend: DetectionBackend = "cpu_opt",
-) -> tuple[pd.DataFrame, Image[np.int32] | None, Image[np.float32]]:
+) -> tuple[pd.DataFrame, NDArray[np.int32] | None, NDArray[np.float32]]:
     """Blob detection in a preprocessed 3D image volume, where (z, x, y) in [0, 1].
 
     Args:

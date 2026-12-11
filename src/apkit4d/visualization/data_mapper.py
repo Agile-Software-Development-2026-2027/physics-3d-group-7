@@ -10,7 +10,6 @@ import pandas as pd
 import pyvista as pv
 from numpy.typing import NDArray
 
-from apkit4d.core.image import Image
 from apkit4d.visualization.color_mode import TrajectoryColorMode
 
 TRAJECTORY_REQUIRED_COLUMNS: tuple[str, ...] = ("track_id", "frame", "x_um", "y_um", "z_um")
@@ -283,7 +282,7 @@ def _resolve_trajectory_rgb(
 
 
 def create_volume_grid(
-    img_array: Image[np.float32] | Image[np.uint16],
+    img_array: NDArray[np.float32] | NDArray[np.uint16],
     voxel_size: tuple[float, float, float],
     offset: tuple[float, float, float] = (0, 0, 0),
 ) -> pv.ImageData:

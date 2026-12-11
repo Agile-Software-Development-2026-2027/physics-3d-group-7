@@ -28,7 +28,6 @@ from attr import dataclass
 from numpy.typing import NDArray
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from apkit4d.core.image import Image
 from apkit4d.core.models import ExecutionBackend, PreprocessingConfig
 from apkit4d.core.roi import RegionOfInterest, voxel_center_bounds
 from apkit4d.gui.constants import texts
@@ -92,8 +91,8 @@ class PreparedVolume:
     is_image_normalized: bool
     frame: int
     voxel: tuple[float, float, float]  # (z, y, x) in micrometers
-    roi_volume: Image[np.float32]  # cropped, raw: for the weighted centroid
-    image: Image[np.float32]  # cropped, preprocessed: what the algorithm looks at
+    roi_volume: NDArray[np.float32]  # cropped, raw: for the weighted centroid
+    image: NDArray[np.float32]  # cropped, preprocessed: what the algorithm looks at
     offset: tuple[int, int, int]  # origin of the crop in voxels (z, y, x)
 
 
@@ -166,10 +165,10 @@ class VolumeController(QObject):
         self._current_frame: int = 0
 
         # the unaltered raw volume read from the CZI
-        self._current_full_volume: Image[np.float32] | None = None
+        self._current_full_volume: NDArray[np.float32] | None = None
 
         # the volume obtained via taking the ROI from the full volume
-        self._current_roi_volume: Image[np.float32] | None = None
+        self._current_roi_volume: NDArray[np.float32] | None = None
 
         # origin of the roi, None = (0, 0, 0)
         self._current_roi_origin: tuple[float, float, float] | None = None
@@ -190,7 +189,7 @@ class VolumeController(QObject):
         self._suggest_runner.failed.connect(self._on_suggest_window_failed)
 
     @property
-    def current_roi_volume(self) -> Image[np.float32] | None:
+    def current_roi_volume(self) -> NDArray[np.float32] | None:
         """The volume obtained via taking the ROI from the full volume."""
         return self._current_roi_volume
 
@@ -582,7 +581,7 @@ class VolumeController(QObject):
         if first_frame:
             self.first_frame_loaded.emit()
 
-    def _apply_roi_and_show(self, full_volume: Image[np.float32]) -> None:
+    def _apply_roi_and_show(self, full_volume: NDArray[np.float32]) -> None:
         """Extract the ROI slice from ``full_volume``, then preprocess or display it."""
         from apkit4d.pipeline.frame_stages import crop_frame
 
@@ -616,7 +615,7 @@ class VolumeController(QObject):
     def _show(
         self,
         frame: int,
-        volume: Image[np.float32],
+        volume: NDArray[np.float32],
         origin: tuple[float, float, float] | None,
         force_update: bool = False,
     ) -> bool:

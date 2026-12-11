@@ -11,7 +11,6 @@ import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
-from apkit4d.core.image import Image
 from apkit4d.core.models import PreprocessingConfig
 from apkit4d.core.roi import Origin3D, VoxelSize3D
 
@@ -34,7 +33,7 @@ class CroppedFrame:
     """Output of Stage 1 (ROI Cropping) for a single frame."""
 
     frame: int
-    raw_roi_volume: Image[np.float32]
+    raw_roi_volume: NDArray[np.float32]
     voxel_um: VoxelSize3D
     origin_xyz_um: Origin3D
     voxel_offset_zyx: tuple[int, int, int]
@@ -45,7 +44,7 @@ class PreprocessedFrame:
     """Output of Stage 2 (Preprocessing) for a single frame."""
 
     cropped: CroppedFrame
-    image: Image[np.float32]
+    image: NDArray[np.float32]
     params: PreprocessingConfig
 
     @property
@@ -74,7 +73,7 @@ class FrameDetectionResult:
     frame: int
     detections: pd.DataFrame
     seeds_response: NDArray[np.float32] = field(default_factory=lambda: np.empty(0, dtype=np.float32))
-    labels: Image[np.int32] | None = None
+    labels: NDArray[np.int32] | None = None
 
 
 # Maybe: Stage 4 (Linking)
