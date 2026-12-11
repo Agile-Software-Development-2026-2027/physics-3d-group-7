@@ -7,8 +7,8 @@ from unittest.mock import MagicMock
 import pytest
 from click.testing import CliRunner
 
+from apkit4d.benchmarks import runner as benchmark_runner
 from apkit4d.cli import cli
-from apkit4d.cli.commands import benchmark as benchmark_cmd
 
 
 def test_apkit4d_benchmark_is_registered() -> None:
@@ -17,7 +17,7 @@ def test_apkit4d_benchmark_is_registered() -> None:
 
 def test_benchmark_forwards_args_to_runner_cli(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_runner_cli = MagicMock()
-    monkeypatch.setattr(benchmark_cmd.benchmark_runner, "cli", fake_runner_cli)
+    monkeypatch.setattr(benchmark_runner, "cli", fake_runner_cli)
 
     runner = CliRunner()
     result = runner.invoke(cli, ["benchmark", "--suite", "detection", "--synthetic", "small"])

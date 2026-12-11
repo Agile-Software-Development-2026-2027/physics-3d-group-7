@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import click
 
-from apkit4d.benchmarks import runner as benchmark_runner
-
 __all__ = ["benchmark"]
 
 
@@ -18,6 +16,8 @@ __all__ = ["benchmark"]
 @click.pass_context
 def benchmark(ctx: click.Context) -> None:
     """Delegate execution and CLI arguments to ``apkit4d.benchmarks.runner:cli``."""
+    from apkit4d.benchmarks import runner as benchmark_runner
+
     benchmark_runner.cli.main(
         args=list(ctx.args),
         prog_name=ctx.command_path,
