@@ -1,6 +1,6 @@
 [project]
 name = "apkit4d"
-version = "0.1.0"
+version = "1.0.0"
 description = "Visualize and analyze 4D microscopy recordings of swimming algae"
 license = "MIT"
 license-files = ["LICENSE"]
