@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - SCRUM-179
     tags:
       - 'v*'
       - '!v*.nightly.*'
