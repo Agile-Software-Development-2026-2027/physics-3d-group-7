@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 ## Architecture & UI
 
 * The application follows strictly the `MVC` and `Pipes And Filter` pattern, to follow them properly remember to avoid putting everything into a single controller, and avoid switching to other execution pipelines; specialized processing on external hardware may allows breaking `Pipes And Filter` like running the whole pipeline on the GPU or multiple GPU (though kernels would still allow `Pipes And Filter` to be enforced in this case)
