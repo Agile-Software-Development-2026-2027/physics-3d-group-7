@@ -31,9 +31,9 @@ rules read as ``[status="running"]``.
 """
 
 import math
-import tempfile
 from pathlib import Path
 
+import platformdirs
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QLabel, QPushButton, QWidget
 
@@ -57,7 +57,7 @@ _ARROW_AREA: int = 24  # width of the area of the arrow of a drop-down list
 # around the items of the open list: with the padding of the items, the texts of the list start where
 # the text of the closed field starts
 _LIST_PADDING: int = tokens.SPACING // 2
-_ARROW_FOLDER: Path = Path(tempfile.gettempdir()) / "apkit4d"
+_ARROW_FOLDER: Path = Path(platformdirs.user_cache_dir("apkit4d")) / "theme"
 # a chevron with the stroke of the icons of the playback bar, in their square of 20 units
 _ARROW_SVG: str = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">'

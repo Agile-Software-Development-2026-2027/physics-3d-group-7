@@ -4,6 +4,7 @@ Unit tests for the stylesheet of the whole application.
 
 from pathlib import Path
 
+import platformdirs
 import pytest
 from PySide6.QtCore import QRect, QSize, Qt
 from PySide6.QtGui import QColor
@@ -23,7 +24,7 @@ from apkit4d.gui.constants import appearance, names
 from apkit4d.gui.theme import tokens
 from apkit4d.gui.theme.apply import apply_theme, build_palette
 from apkit4d.gui.theme.colors import focus_pen, plain_button_colors, primary_button_colors
-from apkit4d.gui.theme.stylesheet import build_stylesheet, make_primary, make_warning
+from apkit4d.gui.theme.stylesheet import _ARROW_FOLDER, build_stylesheet, make_primary, make_warning
 from apkit4d.gui.theme.themes import DARK_COLORS, LIGHT_COLORS, THEME_COLORS, Theme
 from apkit4d.gui.views.widgets.accordion import AccordionSection
 from apkit4d.gui.views.widgets.color_button import ColorButton
@@ -38,6 +39,10 @@ THEMES = pytest.mark.parametrize("theme", [Theme.LIGHT, Theme.DARK], ids=["light
 
 def _css(color: QColor) -> str:
     return f"rgba({color.red()}, {color.green()}, {color.blue()}, {color.alpha()})"
+
+
+def test_icon_cache_is_in_the_current_users_cache_directory() -> None:
+    assert Path(platformdirs.user_cache_dir("apkit4d")) / "theme" == _ARROW_FOLDER
 
 
 @THEMES

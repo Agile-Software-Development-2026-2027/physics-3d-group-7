@@ -1,9 +1,9 @@
 import numpy as np
 import pandas as pd
 import pytest
+from numpy.typing import NDArray
 from scipy import ndimage
 
-from apkit4d.core.image import Image
 from apkit4d.core.models import DetectionConfig
 from apkit4d.detection.blob_detection import (
     DETECTION_COLUMNS,
@@ -186,7 +186,7 @@ def test_find_blobs_returns_empty_df_and_seed_response_when_image_is_below_thres
     assert len(seed_resp) == 0
 
 
-def give_me_a_smooth_blob(size: tuple[int, int, int], spread: float) -> Image[np.float32]:
+def give_me_a_smooth_blob(size: tuple[int, int, int], spread: float) -> NDArray[np.float32]:
     z, y, x = size[0] // 2, size[1] // 2, size[2] // 2
     zz, yy, xx = np.ogrid[-z : z + 1, -y : y + 1, -x : x + 1]
     blob = np.exp(-(zz**2 + yy**2 + xx**2) / spread).astype(np.float32)  # better not to ask...

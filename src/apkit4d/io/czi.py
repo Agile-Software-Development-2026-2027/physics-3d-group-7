@@ -10,7 +10,7 @@ from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Protocol, Self
 
 import czifile
 import dask.array as da
@@ -486,7 +486,7 @@ class PrefetchingFrameReader:
                     self._queue.get_nowait()
                 self._thread.join(timeout=0.05)
 
-    def __enter__(self) -> PrefetchingFrameReader:
+    def __enter__(self) -> Self:
         self._ensure_started()
         return self
 

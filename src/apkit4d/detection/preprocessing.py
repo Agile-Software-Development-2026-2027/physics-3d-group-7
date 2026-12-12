@@ -13,11 +13,11 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Literal
 
 import numpy as np
+from numpy.typing import NDArray
 from scipy import fft as sp_fft
 from scipy import ndimage
 from skimage.exposure import equalize_adapthist
 
-from apkit4d.core.image import Image
 from apkit4d.core.models import BgMode, PreprocessingConfig
 
 PreprocessingBackend = Literal["cpu_opt", "cpu_ref"]
@@ -45,10 +45,10 @@ def _gaussian_1d_kernel_fft(sigma: float, fft_len: int, *, real: bool) -> np.nda
 
 
 def _wide_gaussian_2d_fft_inplace(
-    vol: Image[np.float32],
+    vol: NDArray[np.float32],
     sigma_y: float,
     sigma_x: float,
-) -> Image[np.float32]:
+) -> NDArray[np.float32]:
     """Subtract a 2D XY Gaussian blur in-place using batched ``scipy.fft.rfft2``.
 
     Uses the exact discrete truncated Gaussian kernel of ``ndimage.gaussian_filter``
@@ -117,7 +117,7 @@ def _percentile_per_slice_uint16(vol_u16: np.ndarray, q: float) -> np.ndarray:
     return out
 
 
-def _percentile_per_slice_float32(vol: Image[np.float32], q: float) -> np.ndarray:
+def _percentile_per_slice_float32(vol: NDArray[np.float32], q: float) -> np.ndarray:
     """Compute exact per-slice linear-interpolated percentiles on ``float32`` without full-volume copy."""
     nz, ny, nx = vol.shape
     n_pix = ny * nx
@@ -174,8 +174,8 @@ def sigmas_to_voxels(
 
 
 def denoise_reference(
-    vol: Image[np.float32], p: PreprocessingConfig, voxel_dim: tuple[float, float, float]
-) -> Image[np.float32]:
+    vol: NDArray[np.float32], p: PreprocessingConfig, voxel_dim: tuple[float, float, float]
+) -> NDArray[np.float32]:
     """Reference single-threaded Gaussian denoising.
 
     Retained side-by-side for ``cpu_ref`` benchmarking and Tier 1 parity validation.
@@ -189,8 +189,8 @@ def denoise_reference(
 
 
 def denoise(
-    vol: Image[np.float32], p: PreprocessingConfig, voxel_dim: tuple[float, float, float]
-) -> Image[np.float32]:
+    vol: NDArray[np.float32], p: PreprocessingConfig, voxel_dim: tuple[float, float, float]
+) -> NDArray[np.float32]:
     """Smooths out ``vol`` via separable Gaussian filtering, parallelized across slabs on large volumes.
 
     Executes the exact same 1D ``ndimage.gaussian_filter1d`` passes in ``(z, y, x)`` order
@@ -244,8 +244,8 @@ def denoise(
 
 
 def subtract_background_reference(
-    smoothed: Image[np.float32], p: PreprocessingConfig, voxel_dim: tuple[float, float, float]
-) -> Image[np.float32]:
+    smoothed: NDArray[np.float32], p: PreprocessingConfig, voxel_dim: tuple[float, float, float]
+) -> NDArray[np.float32]:
     """Reference background subtraction using ``np.percentile`` and spatial ``ndimage.gaussian_filter``."""
     match p.bg_mode:
         case BgMode.NONE:
@@ -263,8 +263,8 @@ def subtract_background_reference(
 
 
 def subtract_background(
-    smoothed: Image[np.float32], p: PreprocessingConfig, voxel_dim: tuple[float, float, float]
-) -> Image[np.float32]:
+    smoothed: NDArray[np.float32], p: PreprocessingConfig, voxel_dim: tuple[float, float, float]
+) -> NDArray[np.float32]:
     """Removes background noise from the already smoothed volume.
 
     It does different things based on ``p.bg_mode``:
@@ -298,7 +298,7 @@ def subtract_background(
     return np.clip(smoothed, 0, None, out=smoothed)  # no allocation
 
 
-def normalize_intensity(volume: Image[np.float32], p: PreprocessingConfig) -> Image[np.float32]:
+def normalize_intensity(volume: NDArray[np.float32], p: PreprocessingConfig) -> NDArray[np.float32]:
     """Normalizes intensities in [0.0, 1.0]"""
 
     np.subtract(volume, np.float32(p.lowest_intensity), out=volume)
@@ -308,7 +308,7 @@ def normalize_intensity(volume: Image[np.float32], p: PreprocessingConfig) -> Im
     return np.clip(volume, 0.0, 1.0, dtype=np.float32, out=volume)
 
 
-def logarithmic_compression(volume: Image[np.float32]) -> Image[np.float32]:
+def logarithmic_compression(volume: NDArray[np.float32]) -> NDArray[np.float32]:
     """Highlights dim details and dims bright peaks"""
 
     k = 1000.0
@@ -318,7 +318,7 @@ def logarithmic_compression(volume: Image[np.float32]) -> Image[np.float32]:
     return volume
 
 
-def gamma_correction(volume: Image[np.float32], p: PreprocessingConfig) -> Image[np.float32]:
+def gamma_correction(volume: NDArray[np.float32], p: PreprocessingConfig) -> NDArray[np.float32]:
     """Applies non-linear gamma correction if gamma != 1.0."""
 
     if p.gamma_correction_to_apply == 1.0:
@@ -327,8 +327,8 @@ def gamma_correction(volume: Image[np.float32], p: PreprocessingConfig) -> Image
 
 
 def clahe(
-    volume: Image[np.float32], p: PreprocessingConfig, voxel_dim: tuple[float, float, float]
-) -> Image[np.float32]:
+    volume: NDArray[np.float32], p: PreprocessingConfig, voxel_dim: tuple[float, float, float]
+) -> NDArray[np.float32]:
     """Applies Contrast Limited Adaptive Histogram Equalization (CLAHE).
 
     CLAHE is an algorithm for local contrast enhancement.
@@ -343,8 +343,8 @@ def clahe(
 
 
 def preprocess_reference(
-    vol_roi: Image[np.float32], p: PreprocessingConfig, voxel_dim: tuple[float, float, float]
-) -> Image[np.float32]:
+    vol_roi: NDArray[np.float32], p: PreprocessingConfig, voxel_dim: tuple[float, float, float]
+) -> NDArray[np.float32]:
     """Reference preprocessing pipeline.
 
     Retained side-by-side for ``cpu_ref`` benchmarking and Tier 1 parity validation.
@@ -363,11 +363,11 @@ def preprocess_reference(
 
 
 def preprocess(
-    vol_roi: Image[np.float32],
+    vol_roi: NDArray[np.float32],
     p: PreprocessingConfig,
     voxel_dim: tuple[float, float, float],
     backend: PreprocessingBackend = "cpu_opt",
-) -> Image[np.float32]:
+) -> NDArray[np.float32]:
     """Applies a preprocessing pipeline on a raw but sliced volume.
 
     Most of these steps are carried out in arbitrary units (AU).
@@ -475,7 +475,7 @@ def preprocess(
 
 
 def suggest_window(
-    volume: Image[np.float32] | Image[np.uint16],
+    volume: NDArray[np.float32] | NDArray[np.uint16],
     low_percentile: float = 1.0,
     high_percentile: float = 99.9,
     ignore_zeros: bool = True,
